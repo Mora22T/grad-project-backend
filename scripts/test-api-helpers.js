@@ -35,8 +35,8 @@ export async function stopServer() {
 }
 
 // Sends one request to the test server and returns status, headers and parsed JSON.
-export async function call(method, path, { body, cookie, raw } = {}) {
-  const headers = {};
+export async function call(method, path, { body, cookie, raw, headers: extra } = {}) {
+  const headers = { ...extra };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (cookie) headers.Cookie = cookie;
   const res = await fetch(`${base}${path}`, {
