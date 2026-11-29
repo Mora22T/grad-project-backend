@@ -155,7 +155,16 @@ import {
   listQuerySchema,
   putDecision,
 } from "../controllers/offeringDecision.controller.js";
-import { academicData } from "../controllers/student.controller.js";
+import {
+  academicData,
+  expectedOfferingsQuerySchema,
+  getExpectedOffering,
+  getExpectedOfferings,
+  getMyCourses,
+  getStudentDashboard,
+  myCoursesQuerySchema,
+  termQuerySchema,
+} from "../controllers/student.controller.js";
 import { getCoordinatorDataGaps } from "../controllers/dataGap.controller.js";
 import {
   decisionHistoryQuerySchema,
@@ -239,6 +248,31 @@ apiRouter.get(
   authenticate,
   requireRole("student"),
   academicData,
+);
+const student = [authenticate, requireRole("student")];
+apiRouter.get(
+  "/student/dashboard",
+  ...student,
+  validate({ query: termQuerySchema }),
+  getStudentDashboard,
+);
+apiRouter.get(
+  "/student/my-courses",
+  ...student,
+  validate({ query: myCoursesQuerySchema }),
+  getMyCourses,
+);
+apiRouter.get(
+  "/student/expected-offerings",
+  ...student,
+  validate({ query: expectedOfferingsQuerySchema }),
+  getExpectedOfferings,
+);
+apiRouter.get(
+  "/student/expected-offerings/:courseId",
+  ...student,
+  validate({ query: termQuerySchema }),
+  getExpectedOffering,
 );
 
 // Coordinator only
