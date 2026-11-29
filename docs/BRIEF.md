@@ -1,6 +1,6 @@
 # ACOPS Graduation Project: Claude Code Brief
 
-Snapshot date: 2026-11-27 (first written 2026-11-26 from the planning chat, the repos and the uploaded data files; sections 4, 6, 8, 10, 11 and 12 updated 2026-11-27).
+Snapshot date: 2026-11-29 (first written 2026-11-26 from the planning chat, the repos and the uploaded data files; sections 4, 6, 8, 10, 11 and 12 updated 2026-11-27; sections 6, 8, 9 and 10 updated 2026-11-28/29).
 Owner: Omar (OtamaOmar). Read this first. Treat it as the current truth. Where it conflicts with `docs/*.md` in the repo, **this file wins**, except `docs/api-contract.md` and `contracts/errors.md`, which were rewritten on 2026-11-27 to match this file.
 
 Your role: act as the thinker and reviewer. Know where we are, spot conflicts, propose the next smallest step, write or review code. Do not invent facts, dates, approvals or data. Mark every assumption.
@@ -165,7 +165,7 @@ Reads `docs/forecast-io.md` and `docs/evidence-format.md` (stale in places, see 
 | Node API, Omar | **On `main`** (PRs #13-#18, 2026-11-27): server, error envelope, cookie session, login/logout/me, `user:create`, signup, onboarding, `GET /api/student/academic-data`, `PUT/GET /api/offering-decisions`, admin role migration, `GET /api/admin/users[/summary]`, `contracts/errors.md`, rewritten `docs/api-contract.md`. 30 API tests pass. The old stacked branches are kept on GitHub (do not delete). Omar's admin account `mora22t` exists in his local `grad_project` |
 | Forecast engine and API, Ayman | `feature/forecast-sections` (3 commits, cut from the initial commit, not reviewed). **Contains the student extract (xlsx + CSVs) in its history**: must be cleaned and rebased before any PR |
 | FastAPI + RAG | Not started (`ai/requirements.txt` only). Embedding model not chosen |
-| Frontend | 46 page files; 29 real, 17 placeholders (6 advisor, 9 coordinator, sign-up, reset password). EN/AR, light/dark |
+| Frontend | 47 page files, none a placeholder (2026-11-29). Reset password is an intentional redirect to forgot-password (email delivery not decided). Admin pages always use the real API (`BUILT_ON_BACKEND` in `src/services/http.js`); every other page uses mocks unless its path prefix is in `VITE_REAL_API_PATHS`. EN/AR, light/dark. 57 frontend tests |
 | Frontend <-> backend | **On `main`** (PRs #22, #23): `VITE_REAL_API_PATHS` per-path switch, mock-session bridge after a real login, login form accepts a username, contract copy. Admin Users page runs on the real API (tested in headless Chromium). Everything else on mocks |
 | Admin reference pages, Omar | **Merged** (`feature/backend-admin-reference`, `feature/admin-reference-pages`): real reads for Credit limits and Data gaps (`/api/admin/credit-limits[/summary]`, `/api/admin/data-gaps[/summary|/:id]`). Fields with no source in the DB stay null (gap severity, import links, credit-limit gap link). Both pages tested in headless Chromium on real seeded data. 34 API tests pass |
 | Logout, skeletons, Bylaws (2026-11-27, **merged**) | Backend `fix/logout` (session_version revocation, logout always 204, `Cache-Control: no-store`) and `feature/backend-admin-bylaws` (audit_event table, bylaw status/effective_from_cohort, real Bylaws reads + writes, all audited; 36 tests). Frontend `fix/logout` (logout -> landing page, clears cache/remembered username/session storage), `feature/skeleton-loading`, `feature/admin-bylaws-page` (BUILT_ON_BACKEND list in http.js, field-error mapping, Users/Credit limits/Data gaps/Bylaws mock handlers deleted). Next page: Terms. Note: `npm run db:seed` overwrites seeded reference columns, so admin edits to them are reset; columns the seeds do not write keep admin values (ask Kamel) |
@@ -184,12 +184,13 @@ Reads `docs/forecast-io.md` and `docs/evidence-format.md` (stale in places, see 
 | Dev setup fixes (2026-11-28, frontend PR #46, `fix/dev-localhost`, merged) | Dev server redirects `127.0.0.1` to `localhost` (the session cookie only works there); `jsconfig.json` drops the deprecated `baseUrl`. Lint, build, 22 tests pass |
 | Docs (2026-11-28/29, merged: backend #45, #46, #47) | `docs/BRIEF.md` is now in the backend repo; the local `~/github/grad/BRIEF.md` is a link to it. `forecast-io.md` has the ordered rules (report Table 8) and the Table 10 example; locked-decision tables updated (99 credits, first year, graduating row, same-course pairs). `test:app` runs its files one at a time (#46; they share one database) |
 | Logging (2026-11-29) | Backend #48 **merged**: pino request log (method, path, status, time, user id, `X-Request-Id`), errors with stack, slow (> `SLOW_QUERY_MS`, 200 ms) and failed database queries without parameters; terminal + `logs/app.log` (daily, 14 kept, git-ignored); cookies, tokens and passwords redacted. Backend #49 (draft, **needs Ayman's approval**): `POST /api/client-logs`. Frontend #47 (draft, waits for #49): browser logger for crashes, unhandled errors and 5xx/unreachable API calls |
-| Language and theme (2026-11-29, frontend PR #48, `fix/preference-sync`) | The browser's choice (login page, header, profile) stays after sign-in; the account's saved choice only fills in a setting the browser has never chosen. Profile save sends light/dark, not `system` (was refused). 24 tests. Not yet: header toggles do not save to the account |
+| Language and theme (2026-11-29, frontend PR #48, `fix/preference-sync`, merged) | The browser's choice (login page, header, profile) stays after sign-in; the account's saved choice only fills in a setting the browser has never chosen. Profile save sends light/dark, not `system` (was refused). 24 tests. Not yet: header toggles do not save to the account |
 | Empty branches | Backend: the 18 branches with no own commits and no PR (all at `eda0bba`) were deleted on 2026-11-29; every branch with work is kept. Frontend: not checked yet |
+| Coordinator and advisor pages, Abdelrahman (2026-11-29, frontend PRs #49-#56, merged) | Coordinator: data gaps, offering decisions, rule reference, study-plan baseline, course forecasts, forecast details, section calculation, offering-decision history, AI explanation; navigation keeps the chosen term and run between pages. Advisor (Phase 2, mocks only): dashboard, students, student overview, student courses, offering information, offering forecast. #56 was reworked before merging: its second copies of the forecast pages and its rewrites of the dashboard and run pages were dropped (main kept #53-#55), a missing helper restored, one flaky advisor test fixed. All on mocks: offering decisions stay on mocks until real terms (#39) and forecast rows (Ayman) exist, because mock course/term ids would save wrong rows; `/data-gaps` works on the real API by adding it to `VITE_REAL_API_PATHS`. Proposal reads (bylaw reference, study-plan baseline, decision history, advisor) refuse the real API with `501` until a route is in the contract. 57 tests, lint and build pass |
 
 ## 9. Known mismatches and risks
 
-1. **Contract vs frontend:** the frontend makes 116 API calls: 82 built, 7 planned in the contract, 21 mock only (no contract entry, no backend owner), 6 advisor (Phase 2). Full list in backend `docs/frontend-api-inventory.md` (2026-11-27).
+1. **Contract vs frontend:** the frontend makes 116 API calls: 83 built, 6 planned in the contract, 21 mock only (no contract entry, no backend owner), 6 advisor (Phase 2). Full list in backend `docs/frontend-api-inventory.md` (rechecked 2026-11-29 after frontend #49-#56; same 116 calls).
 2. **Rules in mocks:** eligibility, CGPA and cap checks are in frontend mocks. The mock CGPA counts every attempt (not highest) and hardcodes standing numbers; numbers change when pages switch to the real API.
 3. **Real data vs forecast:** 725 of 726 CS students have no track. A run on real data is nearly empty until track/path inference is added.
 4. **Skipped course codes (enrollment import):** `HUMA001` (570), `ARTS201` (478), `ARTS205` (388), `PSCI201` (119), `ENGL001A` (60), `CSCI482` (34), `PSYC201` (34), plus remedial and 2025 codes.
@@ -200,17 +201,14 @@ Reads `docs/forecast-io.md` and `docs/evidence-format.md` (stale in places, see 
 
 ## 10. Stale docs and pending changes
 
-Rewritten (on `main`): `docs/api-contract.md`, new `contracts/errors.md`.
+Rewritten (on `main`): `docs/api-contract.md`, new `contracts/errors.md`. Updated on `main` (backend #45, #47, 2026-11-28/29): `forecast-io.md` and `evidence-format.md` (locked-decision tables, ordered rules, Table 10).
 
-Still stale: `forecast-io.md`, `evidence-format.md`, `database-design.md`:
-- 2025 CGPA 3.0-3.3 cap is NULL -> now 21.
-- Old senior minimum not seeded -> now 106.
-- Old "first year" undefined, "21 never applies" -> now: after the first semester, CGPA > 3.0 -> 21.
-- Cohort/bylaw from the ID year -> now from the first semester year in the file.
+Still stale: `database-design.md` (Kamel's doc). His unmerged branches `feature/db-seed-fixes-pools-cap`, `feature/db-general-track-template` and `feature/db-loader-track-paths` already edit it, so it is left to him. On `main` it still says:
+- Old "first year" undefined and `first_year_undefined_student_count` -> now the first 2 regular semesters.
+- `CSCI 495`/`496` need 100 credits -> now 99.
 - Training/internship `counts_toward_registration_cap` null -> now true.
-- No repeat rate -> now per-course past repeat rate.
-- `CSCI 490` prerequisite "Senior Standing" -> now 67 passed credits.
-- Percentage-based pass test -> now letter mapping.
+- Pass test from percentages only -> the data has letters only; `attempt_state` comes from the letter mapping (§6).
+- No mention of the same-course pairs stored under the sheet code, or `CSCI 221` as one 4-credit course (§6).
 
 Code and seed changes still to make (Kamel unless noted):
 - Seed: 2025 3.0-3.3 band at 21; old standing bands (0, 36, 71, 106); old summer 9 graduating row; `CSCI 490`/`COMM 401` credits 67; `CSCI 495`/`496` credits 99 (was 100); prerequisites from the 2026-11-28 data-gap decisions (313, 305, 415, 467, 221, 471, 475, 479; pairs 304/208, 201/102, 404/305, 101/101C as one course); `CSCI 221` stays 4 credits; `CSCI 459`/`469` into their track pools; `counts_toward_registration_cap = true` for `CSCI 490`, `COMM 401`, `CSC 291`, `CSC 391`; graduating allowance over the low-CGPA cap; one `NSCI 102` slot on the Media ENGL1 sheets; close the answered gaps in seed 017; `CSC 211` lab kind; `general` track row and template; gen-ed course seeds; `counts_in_gpa` for the 7 NULL old courses.
