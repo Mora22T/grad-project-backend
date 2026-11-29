@@ -2,7 +2,7 @@
 
 ## Status
 
-This is a custom model for experimentation, distinct from the project's original Rules 0–7/Table 8 implementation. The legacy `evaluateForecastPair` helper remains in the codebase for comparison and its existing tests, while `createForecastRun` now uses `evaluateEmpiricalForecastPair`.
+Experimental, not used by forecast runs (2026-11-29). Runs use the agreed Table 8 rules (`evaluateForecastPair`, BRIEF §7). This model (`evaluateEmpiricalForecastPair`, by Ayman) is kept with its unit tests so the team can backtest it later; its full service wiring is in commit 3aadba4. Adopting it would need a team decision, because it renumbers the rules, assumes a 0.25 starting rate and gives each elective course its own probability.
 
 ## Eligibility first
 

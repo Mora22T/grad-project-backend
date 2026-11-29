@@ -10,7 +10,7 @@ import {
   calculateCgpa,
   calculatePassedCredits,
   countRegularSemestersBeforeTarget,
-  evaluateEmpiricalForecastPair,
+  evaluateForecastPair,
   evaluateRequisites,
   matchCreditLimit,
 } from "./forecastRulesEngine.utils.js";
@@ -32,6 +32,7 @@ async function runQuery(client, name, params = []) {
 }
 
 const asId = (value) => String(value);
+const numeric = (value) => (value == null ? null : Number(value));
 const normalized = (value) => String(value ?? "").trim().toLowerCase();
 
 function groupBy(rows, keyFn) {
@@ -67,6 +68,45 @@ function addGradePoints(attempts, gradeScalesByBylaw, courseById) {
   });
 }
 
+function statsForHistory(rows) {
+  const byCourse = groupBy(rows, (row) => asId(row.course_id));
+  const result = new Map();
+  for (const [courseId, courseRows] of byCourse) {
+    // W and INC/unresolved rows are attempts in the denominator, not failures.
+    const rateRows = courseRows.filter((row) => ["passed", "failed", "withdrawn", "unresolved"].includes(row.attempt_state));
+    const attemptCount = rateRows.length;
+    const passCount = rateRows.filter((row) => row.attempt_state === "passed").length;
+    const failCount = rateRows.filter((row) => row.attempt_state === "failed").length;
+    const studentCourses = groupBy(courseRows, (row) => asId(row.student_id));
+    let passedPairs = 0;
+    let repeatedAfterPassPairs = 0;
+    for (const attempts of studentCourses.values()) {
+      const ordered = [...attempts].sort((a, b) => Number(a.term_order) - Number(b.term_order));
+      let passedBefore = false;
+      let hasPassed = false;
+      let repeatedAfterPass = false;
+      for (const attempt of ordered) {
+        if (passedBefore) repeatedAfterPass = true;
+        if (attempt.attempt_state === "passed") {
+          hasPassed = true;
+          passedBefore = true;
+        }
+      }
+      if (hasPassed) passedPairs += 1;
+      if (hasPassed && repeatedAfterPass) repeatedAfterPassPairs += 1;
+    }
+    result.set(courseId, {
+      attemptCount,
+      passCount,
+      failCount,
+      passRate: attemptCount >= 30 ? passCount / attemptCount : null,
+      failRate: attemptCount >= 30 ? failCount / attemptCount : null,
+      repeatRate: attemptCount >= 30 && passedPairs > 0 ? repeatedAfterPassPairs / passedPairs : null,
+    });
+  }
+  return result;
+}
+
 function historyOfferingMap(rows) {
   const map = new Map();
   for (const row of rows) {
@@ -83,6 +123,25 @@ function lastAttemptByCourse(attempts) {
     map.set(asId(attempt.course_id), attempt);
   }
   return map;
+}
+
+function prerequisiteStateMap(prerequisites, lastByCourse, passedCourseIds) {
+  const states = {};
+  for (const group of prerequisites ?? []) {
+    for (const requisite of group) {
+      if (requisite.requisite_type !== "course" || requisite.required_course_id == null) continue;
+      const id = asId(requisite.required_course_id);
+      if (passedCourseIds.has(id)) states[id] = "passed";
+      else {
+        const last = lastByCourse.get(id);
+        if (!last) states[id] = "not_attempted";
+        else if (last.attempt_state === "active") states[id] = "in_progress";
+        else if (last.attempt_state === "failed") states[id] = "failed";
+        else states[id] = "unresolved";
+      }
+    }
+  }
+  return states;
 }
 
 function makeUnresolved(studentId, courseId, reason) {
@@ -108,14 +167,20 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
   try { assertCutoffPrecedesTarget(cutoff, target); }
   catch { throw new AppError(400, "FORECAST_CUTOFF_NOT_BEFORE_TARGET", "informationCutoffTermId must refer to a term before targetTermId."); }
 
-  const [studentsResult, attemptsResult, offeringHistoryResult, historicalTermsResult] = await Promise.all([
+  const [studentsResult, attemptsResult, offeringHistoryResult] = await Promise.all([
     runQuery(client, "forecast_students.sql"),
     runQuery(client, "student_attempts_before_cutoff.sql", [cutoffTermId]),
     runQuery(client, "course_offering_history.sql", [cutoffTermId]),
-    runQuery(client, "academic_terms_before_cutoff.sql", [cutoffTermId]),
   ]);
   const students = studentsResult.rows;
   const cutoffOrder = Number(cutoff.term_order);
+  const previousTermResult = await client.query(
+    `SELECT max(academic_year * 10 + CASE term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 WHEN 'fall' THEN 3 END) AS term_order
+       FROM academic_term
+      WHERE (academic_year * 10 + CASE term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 WHEN 'fall' THEN 3 END) < $1`,
+    [Number(target.term_order)],
+  );
+  const targetPreviousOrder = numeric(previousTermResult.rows[0]?.term_order);
   // Student standing, eligibility, and active-course state may read through the cutoff term.
   // Historical rate calculations below are deliberately strict-before-cutoff.
   const attempts = attemptsResult.rows;
@@ -130,7 +195,7 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
   ])];
   const perBylaw = new Map();
   for (const bylawId of bylawIds) {
-    const [slots, requisites, limits, components, grades, electivePools, summerTerms, templates] = await Promise.all([
+    const [slots, requisites, limits, components, grades, electivePools, historicalRows, summerTerms] = await Promise.all([
       runQuery(client, "template_slots_ordered.sql", [bylawId]),
       runQuery(client, "course_requisites_grouped.sql", [bylawId]),
       runQuery(client, "credit_limits_for_bylaw.sql", [bylawId]),
@@ -138,23 +203,24 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
       runQuery(client, "grade_scale_for_bylaw.sql", [bylawId]),
       runQuery(client, "elective_pool_members.sql", [bylawId]),
       client.query(
+        `SELECT e.student_id, e.course_id, e.attempt_state, t.term_type,
+                (t.academic_year * 10 + CASE t.term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 WHEN 'fall' THEN 3 END) AS term_order
+           FROM enrollment e JOIN academic_term t ON t.id=e.academic_term_id
+           JOIN course c ON c.id=e.course_id
+          WHERE c.bylaw_id=$1 AND (t.academic_year * 10 + CASE t.term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 WHEN 'fall' THEN 3 END) < $2
+          ORDER BY e.student_id, e.course_id, term_order`, [bylawId, cutoffOrder]),
+      client.query(
         `SELECT count(*)::int AS count FROM academic_term t
           WHERE t.term_type='summer' AND (t.academic_year * 10 + 2) <= $1`, [cutoffOrder]),
-      client.query(
-        `SELECT pt.id, pt.bylaw_id, pt.track_id, pt.english_path, pt.math_path
-           FROM plan_template pt
-           JOIN program p ON p.id = pt.program_id
-          WHERE pt.bylaw_id = $1 AND p.code = 'CS'
-          ORDER BY pt.id`, [bylawId]),
     ]);
     perBylaw.set(bylawId, {
       slots: slots.rows,
-      templates: templates.rows,
       requisites: groupRequisites(requisites.rows),
       limits: limits.rows,
       components: groupBy(components.rows, (row) => asId(row.course_id)),
       grades: grades.rows,
       electivePools: groupBy(electivePools.rows, (row) => asId(row.elective_pool_id)),
+      historicalRows: historicalRows.rows,
       offeringRows: offeringHistoryResult.rows,
       summerTermsCount: Number(summerTerms.rows[0]?.count ?? 0),
     });
@@ -170,174 +236,20 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
   const historicalByBylaw = new Map();
   for (const [bylawId, data] of perBylaw) {
     historicalByBylaw.set(bylawId, {
+      stats: statsForHistory(data.historicalRows),
       offerings: historyOfferingMap(data.offeringRows),
     });
   }
-  const historicalOpportunityStats = buildHistoricalOpportunityStats({
-    students,
-    attemptsByStudent,
-    perBylaw,
-    courseById,
-    historicalTerms: historicalTermsResult.rows,
-  });
-  return { target, cutoff, students, attemptsByStudent, perBylaw, historicalByBylaw, historicalOpportunityStats, courseById };
+  return { target, cutoff, students, attemptsByStudent, perBylaw, historicalByBylaw, courseById, targetPreviousOrder };
 }
 
 function slotForStudent(student, bylawData, targetTerm, attempts) {
+  if (!student.plan_template_id) return [];
   const regularSemesters = countRegularSemestersBeforeTarget(attempts, targetTerm);
   const studyYear = Math.floor(regularSemesters / 2) + 1;
-  const inTargetPeriod = (slot) => Number(slot.study_year) === studyYear
-    && normalized(slot.term_type) === normalized(targetTerm.term_type);
-
-  // Prefer the exact template whenever the student's academic attributes resolve one.
-  if (student.plan_template_id != null) {
-    return bylawData.slots.filter((slot) =>
-      asId(slot.plan_template_id) === asId(student.plan_template_id) && inTargetPeriod(slot));
-  }
-
-  // Missing attributes must not silently discard the student. Find every template
-  // consistent with the attributes we do know, then use only courses present in
-  // every compatible template. This conservative fallback avoids guessing a track
-  // or counting track-specific/elective courses for a student whose path is unknown.
-  const compatibleTemplates = (bylawData.templates ?? []).filter((template) =>
-    asId(template.bylaw_id) === asId(student.bylaw_id)
-      && (student.track_id == null || asId(template.track_id) === asId(student.track_id))
-      && (student.english_path == null || normalized(template.english_path) === normalized(student.english_path))
-      && (student.math_path == null || normalized(template.math_path) === normalized(student.math_path)));
-
-  if (compatibleTemplates.length === 0) return [];
-  const templateIds = compatibleTemplates.map((template) => asId(template.id));
-  const slotsByTemplate = templateIds.map((templateId) => bylawData.slots.filter((slot) =>
-    asId(slot.plan_template_id) === templateId && inTargetPeriod(slot)));
-
-  if (slotsByTemplate.length === 1) return slotsByTemplate[0];
-
-  const courseSets = slotsByTemplate.map((slots) => new Set(
-    slots.filter((slot) => slot.course_id != null).map((slot) => asId(slot.course_id))));
-  const commonCourseIds = new Set([...courseSets[0]].filter((courseId) =>
-    courseSets.every((courseSet) => courseSet.has(courseId))));
-  const firstTemplateSlots = slotsByTemplate[0];
-  return firstTemplateSlots.filter((slot) =>
-    slot.course_id != null && commonCourseIds.has(asId(slot.course_id)));
-}
-
-function opportunityKey(bylawId, courseId, termType, category) {
-  return `${asId(bylawId)}|${asId(courseId)}|${normalized(termType)}|${category}`;
-}
-
-function globalOpportunityKey(bylawId, termType, category) {
-  return `${asId(bylawId)}|${normalized(termType)}|${category}`;
-}
-
-/**
- * Estimate registration probabilities from historical student-term opportunities.
- * An opportunity enters the denominator only when the course appeared in the
- * student's plan for that term and its prerequisites were satisfied using only
- * attempts strictly before that historical term. Registrations in that term are
- * the observed outcome. This avoids using pass rates as a proxy for registration.
- */
-function buildHistoricalOpportunityStats({ students, attemptsByStudent, perBylaw, courseById, historicalTerms }) {
-  const byCourse = new Map();
-  const global = new Map();
-  const increment = (map, key, registered) => {
-    const row = map.get(key) ?? { opportunities: 0, registrations: 0 };
-    row.opportunities += 1;
-    if (registered) row.registrations += 1;
-    map.set(key, row);
-  };
-
-  const orderedTerms = [...(historicalTerms ?? [])].sort((a, b) => Number(a.term_order) - Number(b.term_order));
-  for (const student of students) {
-    const bylawData = perBylaw.get(asId(student.bylaw_id));
-    if (!bylawData) continue;
-    const studentHistory = attemptsByStudent.get(asId(student.student_id)) ?? [];
-    for (const term of orderedTerms) {
-      if (student.cohort_year != null && Number(student.cohort_year) > Number(term.academic_year)) continue;
-      const termOrderValue = Number(term.term_order);
-      const before = studentHistory.filter((attempt) => Number(attempt.term_order) < termOrderValue);
-      const passedCourseIds = new Set(before.filter((attempt) => attempt.attempt_state === "passed").map((attempt) => asId(attempt.course_id)));
-      const latestByCourse = lastAttemptByCourse(before);
-      const courseAttemptStates = new Map([...latestByCourse].map(([id, attempt]) => [id, attempt.attempt_state]));
-      const passedCredits = calculatePassedCredits(before, (id) => asId(id));
-      const slots = slotForStudent(student, bylawData, term, before);
-      const candidates = new Map();
-
-      for (const slot of slots) {
-        if (slot.elective_pool_id != null) {
-          const electiveState = buildElectiveState(slot, bylawData, before);
-          if (electiveState.complete) continue;
-          const pool = bylawData.electivePools.get(asId(slot.elective_pool_id)) ?? [];
-          for (const member of pool) {
-            if (member.course_id == null) continue;
-            const id = asId(member.course_id);
-            if (!candidates.has(id)) candidates.set(id, { slot: { ...slot, course_id: member.course_id }, isElective: true });
-          }
-        } else if (slot.course_id != null) {
-          const id = asId(slot.course_id);
-          if (!candidates.has(id)) candidates.set(id, { slot, isElective: false });
-        }
-      }
-
-      // Failed/withdrawn/INC/active courses remain repeat opportunities even when
-      // they are not on the student's normal study-year template slot.
-      for (const [courseId, latest] of latestByCourse) {
-        if (["passed", "not_started"].includes(latest.attempt_state) || candidates.has(courseId)) continue;
-        const course = courseById.get(courseId);
-        if (!course || asId(course.bylaw_id) !== asId(student.bylaw_id)) continue;
-        const knownOfferingTerms = new Set((bylawData.offeringRows ?? [])
-          .filter((row) => asId(row.course_id) === courseId)
-          .map((row) => normalized(row.term_type)));
-        if (knownOfferingTerms.size > 0 && !knownOfferingTerms.has(normalized(term.term_type))) continue;
-        candidates.set(courseId, {
-          slot: { course_id: course.id, term_type: term.term_type, position: 0, elective_pool_id: null },
-          isElective: false,
-        });
-      }
-
-      for (const [courseId, candidate] of candidates) {
-        if (passedCourseIds.has(courseId)) continue;
-        const requisites = bylawData.requisites.get(courseId) ?? [];
-        const eligibility = evaluateRequisites(requisites.flat(), {
-          passedCourseIds,
-          courseAttemptStates,
-          passedCredits,
-          student,
-        });
-        if (eligibility !== "satisfied") continue;
-
-        const latest = latestByCourse.get(courseId);
-        const previouslyAttempted = Boolean(latest) && latest.attempt_state !== "not_started";
-        const isRepeat = previouslyAttempted && latest.attempt_state !== "passed";
-        const category = isRepeat ? "repeat" : (candidate.isElective ? "elective" : "first_time");
-        const registered = studentHistory.some((attempt) =>
-          asId(attempt.course_id) === courseId && Number(attempt.term_order) === termOrderValue
-          && attempt.attempt_state !== "not_started");
-        increment(byCourse, opportunityKey(student.bylaw_id, courseId, term.term_type, category), registered);
-        increment(global, globalOpportunityKey(student.bylaw_id, term.term_type, category), registered);
-        increment(byCourse, opportunityKey(student.bylaw_id, courseId, term.term_type, "any"), registered);
-        increment(global, globalOpportunityKey(student.bylaw_id, term.term_type, "any"), registered);
-      }
-    }
-  }
-  return { byCourse, global };
-}
-
-function smoothedRegistrationProbability(stats, priorStats, defaultPrior = 0.25) {
-  const priorStrength = 10;
-  const prior = priorStats && priorStats.opportunities > 0
-    ? (priorStats.registrations + defaultPrior * priorStrength) / (priorStats.opportunities + priorStrength)
-    : defaultPrior;
-  if (!stats || stats.opportunities === 0) return { probability: prior, opportunities: 0 };
-  return {
-    probability: (stats.registrations + prior * priorStrength) / (stats.opportunities + priorStrength),
-    opportunities: stats.opportunities,
-  };
-}
-
-function empiricalProbabilityFor({ stats, bylawId, courseId, termType, category }) {
-  const courseStats = stats.byCourse.get(opportunityKey(bylawId, courseId, termType, category));
-  const globalStats = stats.global.get(globalOpportunityKey(bylawId, termType, category));
-  return smoothedRegistrationProbability(courseStats, globalStats);
+  return bylawData.slots.filter((slot) => asId(slot.plan_template_id) === asId(student.plan_template_id)
+    && Number(slot.study_year) === studyYear
+    && normalized(slot.term_type) === normalized(targetTerm.term_type));
 }
 
 function buildElectiveState(slot, bylawData, attempts) {
@@ -361,7 +273,7 @@ function buildElectiveState(slot, bylawData, attempts) {
 }
 
 function buildStudentLines(student, context) {
-  const { target, attempts, bylawData, historicalData, historicalOpportunityStats, courseById, slots } = context;
+  const { target, attempts, bylawData, historicalData, courseById, slots, targetPreviousOrder } = context;
   const bylawCode = student.bylaw_code;
   const oldBylaw = bylawCode === "old_cs";
   const regularSemesters = countRegularSemestersBeforeTarget(attempts, target);
@@ -381,18 +293,6 @@ function buildStudentLines(student, context) {
       if (!elective.complete) {
         noSheetDemand = true;
         poolReservations.push({ ...elective, position: Number(slot.position), poolId: Number(slot.elective_pool_id) });
-        const members = bylawData.electivePools.get(asId(slot.elective_pool_id)) ?? [];
-        for (const member of members) {
-          if (member.course_id == null) continue;
-          const courseId = asId(member.course_id);
-          if (passedCourseIds.has(courseId)) continue;
-          const course = courseById.get(courseId);
-          if (!course) continue;
-          const previous = candidatesByCourse.get(courseId);
-          if (!previous || Number(slot.position) < Number(previous.slot.position)) {
-            candidatesByCourse.set(courseId, { slot: { ...slot, course_id: member.course_id }, course, isElective: true, isTemplateSlot: true });
-          }
-        }
       }
       continue;
     }
@@ -401,58 +301,49 @@ function buildStudentLines(student, context) {
     const course = courseById.get(courseId);
     if (!course) continue;
     const previous = candidatesByCourse.get(courseId);
-    if (!previous || Number(slot.position) < Number(previous.slot.position)) candidatesByCourse.set(courseId, { slot, course, isElective: false, isTemplateSlot: true });
-  }
-  // A failed, withdrawn, incomplete, or still-active course may need repeating
-  // even when it is not listed in the student's normal target-term plan slots.
-  for (const [courseId, latest] of latestByCourse) {
-    if (["passed", "not_started"].includes(latest.attempt_state) || candidatesByCourse.has(courseId)) continue;
-    const course = courseById.get(courseId);
-    if (!course || asId(course.bylaw_id) !== asId(student.bylaw_id)) continue;
-    candidatesByCourse.set(courseId, {
-      slot: { course_id: course.id, term_type: target.term_type, position: 0, elective_pool_id: null },
-      course,
-      isElective: false,
-      isTemplateSlot: false,
-    });
+    if (!previous || Number(slot.position) < Number(previous.slot.position)) candidatesByCourse.set(courseId, { slot, course });
   }
   const lines = [];
-  for (const [courseId, { slot, course, isElective = false, isTemplateSlot = false }] of candidatesByCourse) {
+  for (const [courseId, { slot, course }] of candidatesByCourse) {
     const requisites = requisitesByCourse.get(courseId) ?? [];
     const eligibility = evaluateRequisites(requisites.flat(), { passedCourseIds, courseAttemptStates, passedCredits, student });
-    const latestCourseAttempt = latestByCourse.get(courseId);
-    const latestAttemptState = latestCourseAttempt?.attempt_state ?? null;
-    const previouslyAttempted = Boolean(latestCourseAttempt) && latestAttemptState !== "not_started";
-    const category = previouslyAttempted && latestAttemptState !== "passed" ? "repeat" : (isElective ? "elective" : "first_time");
-    const courseRate = empiricalProbabilityFor({
-      stats: historicalOpportunityStats,
-      bylawId: student.bylaw_id,
-      courseId,
-      termType: target.term_type,
-      category,
-    });
-    const repeatRate = empiricalProbabilityFor({
-      stats: historicalOpportunityStats,
-      bylawId: student.bylaw_id,
-      courseId,
-      termType: target.term_type,
-      category: "repeat",
-    });
+    const latestStudentTermOrder = attempts.length ? Math.max(...attempts.map((attempt) => Number(attempt.term_order))) : null;
+    const targetIsNextTerm = latestStudentTermOrder != null && targetPreviousOrder != null && latestStudentTermOrder === targetPreviousOrder;
+    const prereqStates = prerequisiteStateMap(requisites, latestByCourse, passedCourseIds);
+    const inProgressIds = Object.entries(prereqStates).filter(([, state]) => state === "in_progress").map(([id]) => id);
+    const hasInProgress = inProgressIds.length > 0;
+    const simulatedPassed = new Set([...passedCourseIds, ...inProgressIds]);
+    const eligibleIfInProgressPass = evaluateRequisites(requisites.flat(), { passedCourseIds: simulatedPassed, courseAttemptStates, passedCredits, student });
+    const canBeAvailableIfPass = hasInProgress && eligibleIfInProgressPass === "satisfied"
+      && Object.values(prereqStates).every((state) => ["passed", "in_progress"].includes(state));
+    const stats = historicalData.stats.get(courseId) ?? { attemptCount: 0, passRate: null, failRate: null, repeatRate: null };
     const offeringSet = historicalData.offerings.get(courseId) ?? new Set();
-    const offeredInTargetTerm = isTemplateSlot || offeringSet.size === 0 || offeringSet.has(normalized(target.term_type));
-    const pair = evaluateEmpiricalForecastPair({
+    const pair = evaluateForecastPair({
       studentId: Number(student.student_id),
       courseId: Number(course.id),
-      eligibilityState: eligibility,
-      latestAttemptState,
-      previouslyAttempted,
-      alreadyPassed: passedCourseIds.has(courseId),
-      isElective: Boolean(isElective),
-      offeredInTargetTerm,
-      probability: courseRate.probability,
-      repeatProbability: repeatRate.probability,
-      historicalOpportunityCount: courseRate.opportunities,
-      repeatOpportunityCount: repeatRate.opportunities,
+      bylawCode,
+      targetTermType: target.term_type,
+      targetIsNextTerm,
+      slot: { ...slot, termType: slot.term_type, electivePoolId: slot.elective_pool_id, chosen: true },
+      offeringHistory: [...offeringSet],
+      attempts,
+      eligibleNow: eligibility === "satisfied",
+      prerequisites: requisites,
+      historicalPassRate: stats.passRate,
+      historicalFailRate: stats.failRate,
+      historicalRepeatRate: stats.repeatRate,
+      historyAttemptCount: stats.attemptCount,
+      repeatIntention: null,
+      method: stats.attemptCount >= 30 ? "rates" : "simple_count",
+      // No max-attempts / repeat-ban rule exists in the agreed spec; do not
+      // confuse prerequisite eligibility for a new course with repeat eligibility.
+      eligibleToRepeat: true,
+      availableIfInProgressPass: canBeAvailableIfPass,
+      prerequisitePassRates: Object.fromEntries([...new Set(requisites.flat().filter((req) => req.required_course_id != null).map((req) => asId(req.required_course_id)))].map((id) => [id, historicalData.stats.get(id)?.passRate ?? null])),
+      prerequisiteAttemptCounts: Object.fromEntries([...new Set(requisites.flat().filter((req) => req.required_course_id != null).map((req) => asId(req.required_course_id)))].map((id) => [id, historicalData.stats.get(id)?.attemptCount ?? 0])),
+      prerequisiteStates: prereqStates,
+      allSummerTermsCount: bylawData.summerTermsCount,
+      summerTermsWithHistory: Number(bylawData.offeringRows.find((row) => asId(row.course_id) === courseId && normalized(row.term_type) === "summer")?.term_count ?? 0),
     });
     if (pair) {
       lines.push({
@@ -461,8 +352,7 @@ function buildStudentLines(student, context) {
         courseId: Number(course.id),
         credits: Number(course.credits),
         position: Number(slot.position),
-        countsTowardRegistrationCap: isElective ? false : course.counts_toward_registration_cap,
-        isElectiveCandidate: isElective,
+        countsTowardRegistrationCap: course.counts_toward_registration_cap,
         firstYearUndefined: oldBylaw && attempts.length === 0,
       });
     } else if (eligibility === "unresolved") {
@@ -471,7 +361,7 @@ function buildStudentLines(student, context) {
   }
 
   const remainingGraduationCredits = Math.max(0, Number(student.graduation_credits) - passedCredits);
-  const courseCandidateCredits = lines.filter((line) => !line.isUnresolved && !line.isElectiveCandidate && line.p != null && Number(line.p) > 0)
+  const courseCandidateCredits = lines.filter((line) => !line.isUnresolved && line.p != null && Number(line.p) > 0)
     .reduce((sum, line) => sum + Number(line.credits ?? 0), 0);
   const electiveCandidateCredits = poolReservations.reduce((sum, reservation) => sum + Number(reservation.reserveCredits ?? 0), 0);
   const sheetCredits = courseCandidateCredits + electiveCandidateCredits;
@@ -508,9 +398,7 @@ function aggregateByCourse(allLines, courseIds, courseById, bylawData) {
     if (!course) continue;
     const lines = allLines.filter((line) => asId(line.courseId) === asId(courseId));
     const components = bylawData.get(asId(course.bylaw_id))?.components.get(asId(courseId)) ?? [];
-    // The DB constraint intentionally keeps the public method enum to rates/simple_count.
-    // source_reference identifies the specific empirical model version.
-    const method = lines.some((line) => ["rates", "empirical_rates"].includes(line.method)) ? "rates" : "simple_count";
+    const method = lines.some((line) => line.method === "rates") ? "rates" : "simple_count";
     result.set(asId(courseId), aggregateCourseForecast(lines, components, { method }));
   }
   return result;
@@ -519,27 +407,11 @@ function aggregateByCourse(allLines, courseIds, courseById, bylawData) {
 export async function createForecastRun({ targetTermId, informationCutoffTermId }) {
   return transaction(async (client) => {
     const data = await loadForecastData(client, targetTermId, informationCutoffTermId);
-    const { target, students, attemptsByStudent, perBylaw, historicalByBylaw, historicalOpportunityStats, courseById } = data;
+    const { target, students, attemptsByStudent, perBylaw, historicalByBylaw, courseById, targetPreviousOrder } = data;
     const targetCourseIds = new Set();
     for (const bylawData of perBylaw.values()) {
       for (const slot of bylawData.slots) {
-        if (normalized(slot.term_type) !== normalized(target.term_type)) continue;
-        if (slot.course_id != null) targetCourseIds.add(asId(slot.course_id));
-        if (slot.elective_pool_id != null) {
-          for (const member of bylawData.electivePools.get(asId(slot.elective_pool_id)) ?? []) {
-            if (member.course_id != null) targetCourseIds.add(asId(member.course_id));
-          }
-        }
-      }
-    }
-
-    for (const student of students) {
-      const studentHistory = attemptsByStudent.get(asId(student.student_id)) ?? [];
-      for (const [courseId, latest] of lastAttemptByCourse(studentHistory)) {
-        if (!["passed", "not_started"].includes(latest.attempt_state) && courseById.has(courseId)
-            && asId(courseById.get(courseId).bylaw_id) === asId(student.bylaw_id)) {
-          targetCourseIds.add(courseId);
-        }
+        if (normalized(slot.term_type) === normalized(target.term_type) && slot.course_id != null) targetCourseIds.add(asId(slot.course_id));
       }
     }
 
@@ -551,7 +423,7 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
       const bylawData = perBylaw.get(asId(student.bylaw_id));
       const historicalData = historicalByBylaw.get(asId(student.bylaw_id));
       const slots = slotForStudent(student, bylawData, target, studentAttempts);
-      const built = buildStudentLines(student, { target, attempts: studentAttempts, bylawData, historicalData, historicalOpportunityStats, courseById, slots });
+      const built = buildStudentLines(student, { target, attempts: studentAttempts, bylawData, historicalData, courseById, slots, targetPreviousOrder });
       if (built.noSheetDemand) noSheetDemandStudentCount += 1;
       if (built.capFlagUnknownFromElective) electiveCapFlagUnknownStudentCount += 1;
       allLines.push(...built.lines);
@@ -583,7 +455,7 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
         aggregate.null_cap_student_count,
         aggregate.first_year_undefined_student_count,
         aggregate.cap_flag_unknown_student_count,
-        "empirical-historical-rates-v1",
+        "phase1-baseline v1",
       ]);
       forecastIds.set(courseId, Number(inserted.rows[0].id));
     }
