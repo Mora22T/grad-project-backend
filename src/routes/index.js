@@ -144,6 +144,14 @@ import {
 } from "../controllers/offeringDecision.controller.js";
 import { academicData } from "../controllers/student.controller.js";
 import { getCoordinatorDataGaps } from "../controllers/dataGap.controller.js";
+import {
+  decisionHistoryQuerySchema,
+  getBylawReference,
+  getCoordinatorTerms,
+  getDecisionHistory,
+  getStudyPlanBaseline,
+  getStudyPlanBaselineTemplate,
+} from "../controllers/coordinatorReads.controller.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import { authRateLimit } from "../middleware/rateLimit.js";
 import { validate } from "../middleware/validate.js";
@@ -219,6 +227,29 @@ apiRouter.get(
   requireRole("coordinator"),
   validate({ query: dataGapsQuerySchema }),
   getCoordinatorDataGaps,
+);
+const coordinator = [authenticate, requireRole("coordinator")];
+apiRouter.get("/coordinator/terms", ...coordinator, getCoordinatorTerms);
+apiRouter.get(
+  "/coordinator/bylaw-reference",
+  ...coordinator,
+  getBylawReference,
+);
+apiRouter.get(
+  "/coordinator/study-plan-baseline",
+  ...coordinator,
+  getStudyPlanBaseline,
+);
+apiRouter.get(
+  "/coordinator/study-plan-baseline/:templateId",
+  ...coordinator,
+  getStudyPlanBaselineTemplate,
+);
+apiRouter.get(
+  "/coordinator/decision-history",
+  ...coordinator,
+  validate({ query: decisionHistoryQuerySchema }),
+  getDecisionHistory,
 );
 
 // Admin only

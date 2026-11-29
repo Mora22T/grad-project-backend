@@ -94,7 +94,7 @@ async function planGaps() {
 }
 
 // Everything the plan pages need, loaded once per request.
-async function loadAll() {
+export async function loadAll() {
   const [templates, slots, pools, prerequisites, gaps] = await Promise.all([
     query(
       `SELECT pt.id::int AS id, pt.bylaw_id::int AS bylaw_id, pt.program_id::int AS program_id,
@@ -151,7 +151,7 @@ const sumCredits = (slots) =>
   slots.reduce((total, s) => total + (s.credits ?? 0), 0);
 
 // One plan as a list row; focus = { year, term } adds the focus_* columns.
-function toTemplateRow(template, data, focus = null) {
+export function toTemplateRow(template, data, focus = null) {
   const slots = data.slots
     .filter((s) => s.plan_template_id === template.id)
     .map((s) => toSlot(s, data));

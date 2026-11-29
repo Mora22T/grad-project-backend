@@ -218,7 +218,7 @@ Re-running `npm run db:seed` overwrites the seeded columns of reference tables (
 
 ### Proposed coordinator reads
 
-Draft, 2026-11-27, for Backend B (Ayman) to approve or change. Not built. All four are read only, coordinator only, and reuse the admin reads that already exist (terms, bylaws, credit limits, grade scales, study plans), so they add no tables and no writes. They replace four calls the coordinator screens make to mocks today. Every value comes from the database; a field with no source is null, never filled in.
+Draft, 2026-11-27, for Backend B (Ayman) to approve or change. Implemented on branch `feature/coordinator-reads` (2026-11-29, with API tests), which is not merged until Backend B approves. All four are read only, coordinator only, and reuse the admin reads that already exist (terms, bylaws, credit limits, grade scales, study plans), so they add no tables and no writes. They replace four calls the coordinator screens make to mocks today. Every value comes from the database; a field with no source is null, never filled in.
 
 **`GET /api/coordinator/terms`**: `{ items, total, planning_term_id, default_cutoff_term_id }`, newest first.
 
