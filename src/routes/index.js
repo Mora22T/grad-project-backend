@@ -1,5 +1,7 @@
 import { Router } from "express";
 import {
+  advisorSignup,
+  advisorSignupSchema,
   login,
   loginSchema,
   logout,
@@ -11,8 +13,19 @@ import {
   signup,
   signupLookup,
   signupSchema,
+  studentLogin,
+  studentLoginSchema,
   updatePassword,
 } from "../controllers/auth.controller.js";
+import {
+  assignSchema,
+  assignmentStudentsQuerySchema,
+  getAdvisors,
+  getAssignmentStudents,
+  postUnassign,
+  putAssignments,
+  unassignSchema,
+} from "../controllers/advisorAssignment.controller.js";
 import {
   anyListQuerySchema,
   getEmptyList,
@@ -189,6 +202,19 @@ apiRouter.post(
   signup,
 );
 
+apiRouter.post(
+  "/auth/student-login",
+  authRateLimit,
+  validate({ body: studentLoginSchema }),
+  studentLogin,
+);
+apiRouter.post(
+  "/auth/signup/advisor",
+  authRateLimit,
+  validate({ body: advisorSignupSchema }),
+  advisorSignup,
+);
+
 apiRouter.post("/auth/logout", authRateLimit, logout);
 
 // Session required
@@ -238,6 +264,28 @@ apiRouter.get(
   getCoordinatorDataGaps,
 );
 const coordinator = [authenticate, requireRole("coordinator")];
+
+// Advisor assignment: coordinators and admins (Omar, 2026-11-29).
+const assigners = [authenticate, requireRole("coordinator", "admin")];
+apiRouter.get("/advisor-assignments/advisors", ...assigners, getAdvisors);
+apiRouter.get(
+  "/advisor-assignments/students",
+  ...assigners,
+  validate({ query: assignmentStudentsQuerySchema }),
+  getAssignmentStudents,
+);
+apiRouter.put(
+  "/advisor-assignments",
+  ...assigners,
+  validate({ body: assignSchema }),
+  putAssignments,
+);
+apiRouter.post(
+  "/advisor-assignments/unassign",
+  ...assigners,
+  validate({ body: unassignSchema }),
+  postUnassign,
+);
 apiRouter.get("/coordinator/terms", ...coordinator, getCoordinatorTerms);
 apiRouter.get(
   "/coordinator/bylaw-reference",
