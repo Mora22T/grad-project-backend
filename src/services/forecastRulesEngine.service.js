@@ -167,11 +167,10 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
   try { assertCutoffPrecedesTarget(cutoff, target); }
   catch { throw new AppError(400, "FORECAST_CUTOFF_NOT_BEFORE_TARGET", "informationCutoffTermId must refer to a term before targetTermId."); }
 
-  const [studentsResult, attemptsResult, offeringHistoryResult] = await Promise.all([
-    runQuery(client, "forecast_students.sql"),
-    runQuery(client, "student_attempts_before_cutoff.sql", [cutoffTermId]),
-    runQuery(client, "course_offering_history.sql", [cutoffTermId]),
-  ]);
+  // One query at a time: a transaction client cannot run queries in parallel.
+  const studentsResult = await runQuery(client, "forecast_students.sql");
+  const attemptsResult = await runQuery(client, "student_attempts_before_cutoff.sql", [cutoffTermId]);
+  const offeringHistoryResult = await runQuery(client, "course_offering_history.sql", [cutoffTermId]);
   const students = studentsResult.rows;
   const cutoffOrder = Number(cutoff.term_order);
   const previousTermResult = await client.query(
@@ -195,24 +194,22 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
   ])];
   const perBylaw = new Map();
   for (const bylawId of bylawIds) {
-    const [slots, requisites, limits, components, grades, electivePools, historicalRows, summerTerms] = await Promise.all([
-      runQuery(client, "template_slots_ordered.sql", [bylawId]),
-      runQuery(client, "course_requisites_grouped.sql", [bylawId]),
-      runQuery(client, "credit_limits_for_bylaw.sql", [bylawId]),
-      runQuery(client, "course_components.sql", [bylawId]),
-      runQuery(client, "grade_scale_for_bylaw.sql", [bylawId]),
-      runQuery(client, "elective_pool_members.sql", [bylawId]),
-      client.query(
+    const slots = await runQuery(client, "template_slots_ordered.sql", [bylawId]);
+    const requisites = await runQuery(client, "course_requisites_grouped.sql", [bylawId]);
+    const limits = await runQuery(client, "credit_limits_for_bylaw.sql", [bylawId]);
+    const components = await runQuery(client, "course_components.sql", [bylawId]);
+    const grades = await runQuery(client, "grade_scale_for_bylaw.sql", [bylawId]);
+    const electivePools = await runQuery(client, "elective_pool_members.sql", [bylawId]);
+    const historicalRows = await client.query(
         `SELECT e.student_id, e.course_id, e.attempt_state, t.term_type,
                 (t.academic_year * 10 + CASE t.term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 WHEN 'fall' THEN 3 END) AS term_order
            FROM enrollment e JOIN academic_term t ON t.id=e.academic_term_id
            JOIN course c ON c.id=e.course_id
           WHERE c.bylaw_id=$1 AND (t.academic_year * 10 + CASE t.term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 WHEN 'fall' THEN 3 END) < $2
-          ORDER BY e.student_id, e.course_id, term_order`, [bylawId, cutoffOrder]),
-      client.query(
+          ORDER BY e.student_id, e.course_id, term_order`, [bylawId, cutoffOrder]);
+    const summerTerms = await client.query(
         `SELECT count(*)::int AS count FROM academic_term t
-          WHERE t.term_type='summer' AND (t.academic_year * 10 + 2) <= $1`, [cutoffOrder]),
-    ]);
+          WHERE t.term_type='summer' AND (t.academic_year * 10 + 2) <= $1`, [cutoffOrder]);
     perBylaw.set(bylawId, {
       slots: slots.rows,
       requisites: groupRequisites(requisites.rows),
