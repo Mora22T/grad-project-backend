@@ -250,3 +250,27 @@ test("dashboard: record summary, plan position and decision counts", async () =>
   assert.ok(res.json.expected_this_term.every((i) => i.expected_for_me));
   assert.equal(JSON.stringify(res.json).includes("password"), false);
 });
+
+test("the student's record names the assigned advisor, or null", async () => {
+  const before = await call("GET", "/api/student/academic-data", {
+    cookie: cookies.sheet,
+  });
+  assert.equal(before.json.profile.advisor_name, null);
+  const { rows } = await pool.query(
+    `INSERT INTO app_user (role, username, password_hash, full_name)
+     VALUES ('advisor', 'zz_test_plan_adv', '!locked', 'Dr. Plan Advisor') RETURNING id`,
+  );
+  try {
+    await pool.query(
+      `INSERT INTO advisor_assignment (student_id, advisor_user_id)
+       SELECT id, $1 FROM student WHERE university_id = $2`,
+      [rows[0].id, WITH_SHEET],
+    );
+    const after = await call("GET", "/api/student/academic-data", {
+      cookie: cookies.sheet,
+    });
+    assert.equal(after.json.profile.advisor_name, "Dr. Plan Advisor");
+  } finally {
+    await pool.query("DELETE FROM app_user WHERE id = $1", [rows[0].id]);
+  }
+});

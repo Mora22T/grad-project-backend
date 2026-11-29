@@ -25,11 +25,13 @@ async function loadProfile(studentId) {
             b.code AS bylaw_code, b.graduation_credits,
             p.code AS program_code, p.name AS program_name,
             t.code AS track_code, t.name AS track_name,
-            s.english_path, s.math_path
+            s.english_path, s.math_path, adv.full_name AS advisor_name
        FROM student s
        JOIN bylaw b ON b.id = s.bylaw_id
        LEFT JOIN program p ON p.id = s.program_id
        LEFT JOIN track t ON t.id = s.track_id
+       LEFT JOIN advisor_assignment a ON a.student_id = s.id
+       LEFT JOIN app_user adv ON adv.id = a.advisor_user_id
       WHERE s.id = $1`,
     [studentId],
   );
@@ -175,6 +177,8 @@ export async function getAcademicRecord(studentId) {
       track_name: profile.track_name,
       english_path: profile.english_path,
       math_path: profile.math_path,
+      // The assigned advisor's name, or null when no advisor is assigned yet.
+      advisor_name: profile.advisor_name,
     },
     summary: {
       credits_passed: creditsPassed,

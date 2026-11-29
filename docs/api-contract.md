@@ -163,7 +163,7 @@ Returned by login, signup, `/api/me` and onboarding. Never contains password dat
 
 ```json
 {
-  "profile": { "university_id", "cohort_year", "bylaw_code", "program_code", "program_name", "track_code", "track_name", "english_path", "math_path" },
+  "profile": { "university_id", "cohort_year", "bylaw_code", "program_code", "program_name", "track_code", "track_name", "english_path", "math_path", "advisor_name" },
   "summary": { "credits_passed", "cgpa", "standing", "standing_band", "attempts", "unresolved_count", "graduation_credits", "credits_remaining", "progress_percent" },
   "terms": [{ "term": { "id", "academic_year", "term_type" }, "courses": [], "credits_attempted", "credits_passed", "term_gpa" }],
   "in_progress": []
@@ -171,6 +171,7 @@ Returned by login, signup, `/api/me` and onboarding. Never contains password dat
 ```
 
 - The student is always the session's `app_user.student_id`. `403 FORBIDDEN` if the account has no student link.
+- `advisor_name` is the assigned advisor (`advisor_assignment`), or null when none is assigned. Students have no stored name of their own in Phase 1 data.
 - Passed or not comes from the stored `enrollment.attempt_state`; nothing is recalculated.
 - `credits_passed` counts each course once, even if it was passed twice.
 - `cgpa`: the highest grade per course counts (confirmed by the doctor on 2026-11-27). Only courses with `counts_in_gpa = true` and letters that have grade points take part. String such as `"2.91"`, or null.
