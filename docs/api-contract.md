@@ -124,6 +124,7 @@ One envelope, defined in [contracts/errors.md](../contracts/errors.md):
 | `GET /api/coordinator/bylaw-reference` | Coordinator | **Proposed**, Omar (needs Backend B approval) | Both bylaws' stored rules, read only. See below |
 | `GET /api/coordinator/study-plan-baseline` | Coordinator | **Proposed**, Omar (needs Backend B approval) | The official plan sheets, read only. See below |
 | `GET /api/coordinator/study-plan-baseline/:templateId` | Coordinator | **Proposed**, Omar (needs Backend B approval) | One sheet with its slots. See below |
+| `GET /api/coordinator/decision-history` | Coordinator | **Proposed**, Omar (needs Backend B approval) | Every saved opening decision, newest first, read from the audit log. See below |
 | `POST /api/explanations` | Coordinator | Planned, Omar (blocked on the FastAPI service) | Builds context from stored rows and calls FastAPI. Does not store the answer |
 | `GET /health` (FastAPI) | Public on FastAPI | Planned, AI team | No service key. FastAPI binds `127.0.0.1` |
 | `POST /explain` (FastAPI) | Node only | Planned, AI team | Requires `X-Service-Key` |
@@ -249,6 +250,19 @@ Draft, 2026-11-27, for Backend B (Ayman) to approve or change. Not built. All fo
 | `unreadable_regions` | `[]`. Nothing in the database records them |
 
 **`GET /api/coordinator/study-plan-baseline/:templateId`**: one `items[]` row plus `slots`: `id`, `study_year`, `term_type`, `position`, `course_id`, `elective_pool_id`, `source_reference`, `course` (code, title, credits) or `elective_pool` (`name`, `choose_count`, `courses`). The same data as `GET /api/admin/study-plans/:id`. `404 NOT_FOUND` for an unknown id.
+
+**`GET /api/coordinator/decision-history`** (added 2026-11-29): `{ items, total, page, page_size, approvers }`. One row per `offering_decision.saved` audit event, so no new table. Query: `termId`, `course_id`, `action` (`created`|`updated`), `actor_name`, `bylaw_code`, `q` (course code or title, notes, actor), `sort` (`occurred_at`, `course_code`, `actor_name`, `action`; default `-occurred_at`), `page`, `page_size`.
+
+| Field | Source |
+|---|---|
+| `id`, `occurred_at`, `actor_name` | The audit event |
+| `decision_id`, `academic_term_id`, `course_id` | The decision the event names, joined to `offering_decision` |
+| `action` | `created` for the decision's first event, `updated` after |
+| `lecture_open`, `tutorial_open`, `lab_open`, `decision_notes` | The decision as it stood after that save: the event's changes replayed in order from an empty decision |
+| `course_code`, `course_title`, `bylaw_code`, `term_type`, `academic_year` | `course`, `bylaw`, `academic_term` |
+| `approvers` | Distinct `actor_name` across the events |
+
+Limit: a decision saved before saves were audited (backend #40) has no first event, so its replayed values start from empty. No real decision existed then.
 
 **Questions for Backend B**
 
