@@ -6,8 +6,8 @@ Snapshot 2026-11-29 (first taken 2026-11-27), from frontend `main` (`src/service
 
 | Status | Calls |
 |---|---|
-| Built | 88 |
-| Planned (in the contract, with owner) | 6 |
+| Built | 92 |
+| Planned (in the contract, with owner) | 2 |
 | Mock only (not in the contract) | 16 |
 | Phase 2 (advisor) | 6 |
 | **Total** | **116** |
@@ -17,7 +17,7 @@ Paths are relative to `/api`. `:id`-style parts are path parameters. Query strin
 ## What this means for each screen owner
 
 - **Admin (Omar):** every call is built. Imports, snapshots and faculty answer empty lists (no tables yet), and creating an import or snapshot answers `501 NOT_AVAILABLE`.
-- **Coordinator (Abdelrahman):** offering decisions, data gaps, terms, bylaw reference, study-plan baseline and decision history are built (the last four merged 2026-11-29 before Backend B's review; backend #39, #52). The frontend reaches the new four only through `VITE_REAL_API_PATHS` (frontend #60), because the forecast pages are still on mocks. Forecast runs, course rules and explanations are planned with owners. Three calls are mock only: the dashboard and the two section reads (Ayman's section-calculation work).
+- **Coordinator (Abdelrahman):** offering decisions, data gaps, terms, bylaw reference, study-plan baseline and decision history are built (the last four merged 2026-11-29 before Backend B's review; backend #39, #52). The frontend reaches the new four only through `VITE_REAL_API_PATHS` (frontend #60), because the forecast pages are still on mocks. Forecast runs are built (Ayman, `feature/forecast-engine`). Course rules and explanations are planned with owners. Three calls are mock only: the dashboard and the two section reads (Ayman's section-calculation work).
 - **Advisor calls stay on mocks:** every advisor call (`readAdvisorProposal`) answers `501` (`ADVISOR_PROPOSAL_UNAVAILABLE`) in the browser when mocks are off or the path is in `VITE_REAL_API_PATHS`. Phase 2: nothing reaches the backend.
 - **Student (Hamza):** sign-up, onboarding, password change and the academic record are built. The dashboard, my-courses and expected-offerings calls are mock only.
 - **Shared pages (Hamza):** the profile page can move to `GET /me` and `PATCH /me/onboarding`, which are built (proposal). Notifications and help have no backend design.
@@ -80,10 +80,10 @@ Screen owner: Abdelrahman.
 | `GET /coordinator/terms` | `coordinator/terms.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
 | `GET /courses/:courseId/rules` | `coordinator/rules.js` | Planned, Ayman |  |
 | `GET /data-gaps` | `coordinator/dataGaps.js` | Built |  |
-| `GET /forecast-runs` | `coordinator/forecastRuns.js` | Planned, Ayman |  |
-| `POST /forecast-runs` | `coordinator/forecastRuns.js` | Planned, Ayman |  |
-| `GET /forecast-runs/:runId/courses` | `coordinator/forecastRuns.js` | Planned, Ayman |  |
-| `GET /forecast-runs/:runId/courses/:courseId` | `coordinator/forecastRuns.js` | Planned, Ayman |  |
+| `GET /forecast-runs` | `coordinator/forecastRuns.js` | Built |  |
+| `POST /forecast-runs` | `coordinator/forecastRuns.js` | Built |  |
+| `GET /forecast-runs/:runId/courses` | `coordinator/forecastRuns.js` | Built |  |
+| `GET /forecast-runs/:runId/courses/:courseId` | `coordinator/forecastRuns.js` | Built |  |
 | `GET /offering-decisions` | `coordinator/offeringDecisions.js` | Built |  |
 | `PUT /offering-decisions` | `coordinator/offeringDecisions.js` | Built |  |
 

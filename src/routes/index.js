@@ -152,12 +152,21 @@ import {
   getStudyPlanBaseline,
   getStudyPlanBaselineTemplate,
 } from "../controllers/coordinatorReads.controller.js";
+import {
+  createForecastRunSchema,
+  forecastCoursesQuerySchema,
+  forecastRunsQuerySchema,
+  getForecastRunCourseDetail,
+  getForecastRunCourses,
+  getForecastRuns,
+  postForecastRun,
+} from "../controllers/forecastRun.controller.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import { authRateLimit } from "../middleware/rateLimit.js";
 import { validate } from "../middleware/validate.js";
 
 // All /api routes in one place. Public routes first, then the ones that need a session.
-// Forecast routes are added here when that branch is merged.
+// Forecast routes are part of Backend B: coordinator-only baseline forecast runs.
 export const apiRouter = Router();
 
 // Public
@@ -250,6 +259,33 @@ apiRouter.get(
   ...coordinator,
   validate({ query: decisionHistoryQuerySchema }),
   getDecisionHistory,
+);
+apiRouter.post(
+  "/forecast-runs",
+  authenticate,
+  requireRole("coordinator"),
+  validate({ body: createForecastRunSchema }),
+  postForecastRun,
+);
+apiRouter.get(
+  "/forecast-runs",
+  authenticate,
+  requireRole("coordinator"),
+  validate({ query: forecastRunsQuerySchema }),
+  getForecastRuns,
+);
+apiRouter.get(
+  "/forecast-runs/:runId/courses",
+  authenticate,
+  requireRole("coordinator"),
+  validate({ query: forecastCoursesQuerySchema }),
+  getForecastRunCourses,
+);
+apiRouter.get(
+  "/forecast-runs/:runId/courses/:courseId",
+  authenticate,
+  requireRole("coordinator"),
+  getForecastRunCourseDetail,
 );
 
 // Admin only

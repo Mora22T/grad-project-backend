@@ -1,0 +1,509 @@
+/**
+ * Pure helpers shared by the Phase 1 forecast engine.
+ *
+ * This module deliberately does not assign probabilities to rules 0–7. The
+ * current project brief references report Table 8 for that ordered decision
+ * table, but the table itself is not included in the supplied repository/docs.
+ * Keeping these helpers pure makes the data and eligibility rules testable
+ * without silently inventing probability rules.
+ */
+
+import { bestAttemptPerCourse } from "../utils/academic-calculations.js";
+
+export const FORECAST_CLASS_SIZES = Object.freeze({
+  lecture: 60,
+  tutorial: 30,
+  computingLab: 30,
+  physicsOrCircuitsLab: 15,
+});
+
+const TERM_ORDER = Object.freeze({ spring: 1, summer: 2, fall: 3 });
+
+export function termOrder(term) {
+  if (!term || !Number.isInteger(Number(term.academic_year))) {
+    throw new TypeError("A term must include an integer academic_year.");
+  }
+  const order = TERM_ORDER[String(term.term_type).toLowerCase()];
+  if (!order) {
+    throw new TypeError(`Unsupported academic term type: ${term.term_type}`);
+  }
+  return Number(term.academic_year) * 10 + order;
+}
+
+
+/**
+ * Counts completed regular (fall/spring) semesters before the planned term.
+ * Summer terms are intentionally excluded from the first-year threshold.
+ */
+export function countRegularSemestersBeforeTarget(attempts, targetTerm) {
+  const targetOrder = termOrder(targetTerm);
+  const regularTerms = new Set();
+  for (const attempt of attempts ?? []) {
+    const type = String(attempt.term_type ?? "").toLowerCase();
+    if (type !== "fall" && type !== "spring") continue;
+    if (attempt.academic_year == null) continue;
+    const order = termOrder({ academic_year: attempt.academic_year, term_type: type });
+    if (order < targetOrder) regularTerms.add(order);
+  }
+  return regularTerms.size;
+}
+
+export function isWithinFirstYear(attempts, targetTerm) {
+  return countRegularSemestersBeforeTarget(attempts, targetTerm) < 2;
+}
+
+export function assertCutoffPrecedesTarget(cutoff, target) {
+  if (termOrder(cutoff) >= termOrder(target)) {
+    const error = new Error(
+      "informationCutoffTermId must refer to a term before targetTermId.",
+    );
+    error.code = "FORECAST_CUTOFF_NOT_BEFORE_TARGET";
+    throw error;
+  }
+}
+
+/**
+ * Letter mapping used while the registration extract has no numeric marks.
+ * Blank grades are active only in the latest term; older blanks are unresolved.
+ */
+export function deriveAttemptState(letter, isLatestTerm = false) {
+  const normalized = typeof letter === "string" ? letter.trim().toUpperCase() : "";
+  if (/^(A\+?|A-|B\+?|B-|C\+?|C-|D\+?|D)$/.test(normalized)) return "passed";
+  if (normalized === "P" || normalized === "TR") return "passed";
+  if (normalized === "F") return "failed";
+  if (["W", "WP", "WF"].includes(normalized)) return "withdrawn";
+  if (normalized === "I" || normalized === "INC") return "unresolved";
+  return isLatestTerm ? "active" : "unresolved";
+}
+
+/**
+ * Counts passed credits once per canonical course. A caller may supply a
+ * canonicalCourseId function to collapse same-course code pairs confirmed by
+ * the team's seed decisions; without one, database course ids are used as-is.
+ */
+export function calculatePassedCredits(attempts, canonicalCourseId = (id) => id) {
+  const passed = new Map();
+  for (const attempt of attempts) {
+    if (attempt.attempt_state !== "passed") continue;
+    if (attempt.counts_toward_degree === false) continue;
+    const courseKey = canonicalCourseId(attempt.course_id, attempt.course_code);
+    if (courseKey == null) continue;
+    const credits = Number(attempt.credits);
+    if (!Number.isFinite(credits)) continue;
+    // Keep one credit value per course even if it was passed more than once.
+    if (!passed.has(courseKey)) passed.set(courseKey, credits);
+  }
+  return [...passed.values()].reduce((total, credits) => total + credits, 0);
+}
+
+/**
+ * Reuse the same highest-grade-per-course selection as the student transcript.
+ * The input rows must include grade_points (from grade_scale_entry).
+ */
+export function calculateCgpa(attempts) {
+  const bestAttempts = bestAttemptPerCourse(attempts);
+  let weightedPoints = 0;
+  let countedCredits = 0;
+  for (const attempt of bestAttempts) {
+    if (attempt.counts_in_gpa !== true || attempt.grade_points == null) continue;
+    const credits = Number(attempt.credits);
+    const points = Number(attempt.grade_points);
+    if (!Number.isFinite(credits) || !Number.isFinite(points) || credits <= 0) continue;
+    weightedPoints += points * credits;
+    countedCredits += credits;
+  }
+  return countedCredits ? Number((weightedPoints / countedCredits).toFixed(2)) : null;
+}
+
+function evaluateOneRequisite(requisite, context) {
+  switch (requisite.requisite_type) {
+    case "course": {
+      if (requisite.required_course_id == null) return undefined;
+      const id = String(requisite.required_course_id);
+      if (context.passedCourseIds.has(id)) return true;
+      const attemptStates = context.courseAttemptStates;
+      const state = attemptStates instanceof Map ? attemptStates.get(id) : attemptStates?.[id];
+      if (state === "unresolved") return undefined;
+      return false;
+    }
+    case "credits": {
+      const minimum = requisite.min_credits_passed;
+      if (minimum == null || context.passedCredits == null) return undefined;
+      return Number(context.passedCredits) >= Number(minimum);
+    }
+    case "standing": {
+      const minimum = requisite.min_credits_passed;
+      if (minimum == null || context.passedCredits == null) return undefined;
+      if (Number(context.passedCredits) < Number(minimum)) return false;
+      if (
+        requisite.max_credits_passed != null &&
+        Number(context.passedCredits) > Number(requisite.max_credits_passed)
+      ) return false;
+      return true;
+    }
+    case "placement": {
+      const result = context.placementEligibility?.(requisite, context.student);
+      return typeof result === "boolean" ? result : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Evaluate prerequisite groups: AND within a group, OR across groups.
+ * Returns satisfied, not_satisfied, or unresolved (unknown facts/types).
+ */
+export function evaluateRequisites(requisites, context) {
+  if (!Array.isArray(requisites) || requisites.length === 0) return "satisfied";
+  const passedCourseIds = new Set(
+    [...(context.passedCourseIds ?? [])].map((id) => String(id)),
+  );
+  const normalizedContext = { ...context, passedCourseIds };
+  const groups = new Map();
+  for (const requisite of requisites) {
+    const key = requisite.group_number;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(evaluateOneRequisite(requisite, normalizedContext));
+  }
+
+  let hasUnresolvedGroup = false;
+  for (const results of groups.values()) {
+    if (results.every((result) => result === true)) return "satisfied";
+    if (results.some((result) => result === undefined) && !results.includes(false)) {
+      hasUnresolvedGroup = true;
+    }
+  }
+  return hasUnresolvedGroup ? "unresolved" : "not_satisfied";
+}
+
+/** Returns the configured size for each component present on a course. */
+export function calculateClassSizes(components) {
+  const sizes = { lecture: null, tutorial: null, lab: null };
+  for (const component of components ?? []) {
+    if (component.component_type === "lecture") {
+      sizes.lecture = FORECAST_CLASS_SIZES.lecture;
+    } else if (component.component_type === "tutorial") {
+      sizes.tutorial = FORECAST_CLASS_SIZES.tutorial;
+    } else if (component.component_type === "lab") {
+      if (component.lab_kind === "computing") {
+        sizes.lab = FORECAST_CLASS_SIZES.computingLab;
+      } else if (["physics", "circuits", "physics_circuits"].includes(component.lab_kind)) {
+        sizes.lab = FORECAST_CLASS_SIZES.physicsOrCircuitsLab;
+      }
+    }
+  }
+  return sizes;
+}
+
+/** Null remains null: a missing component/configuration is not zero sections. */
+export function calculateImpliedSections(headcount, classSize) {
+  if (classSize == null) return null;
+  const count = Number(headcount);
+  const size = Number(classSize);
+  if (!Number.isFinite(count) || count < 0) {
+    throw new TypeError("headcount must be a finite non-negative number.");
+  }
+  if (!Number.isFinite(size) || size <= 0) {
+    throw new TypeError("classSize must be a positive finite number or null.");
+  }
+  return Math.ceil(count / size);
+}
+
+/** Evaluate ordered Table 8 rules for one student/course pair. */
+export function evaluateForecastPair(input) {
+  const {
+    studentId, courseId, bylawCode, targetTermType, targetIsNextTerm = false,
+    slot = null, offeringHistory = [], attempts = [], eligibleNow = false,
+    prerequisites = [], historicalPassRate = null, historicalFailRate = null,
+    historicalRepeatRate = null, historyAttemptCount = 0, repeatIntention = null,
+  } = input;
+  const oldBylaw = bylawCode === "old_cs";
+  const result = (ruleNumber, p, extra = {}) => ({ studentId, courseId, ruleNumber, p,
+    isUnresolved: false, unresolvedReason: null,
+    method: "simple_count", ...extra });
+  const unresolved = (reason) => ({ studentId, courseId, ruleNumber: null, p: null,
+    isUnresolved: true, unresolvedReason: reason, method: "simple_count" });
+
+  // Rule 0: an elective pool course has no demand until chosen.
+  if (slot?.electivePoolId != null && slot?.chosen !== true) return null;
+
+  // Rule 1: only a known offering pattern can rule a course out.
+  const types = new Set((offeringHistory ?? []).map((x) => typeof x === "string"
+    ? x.toLowerCase() : String(x.termType ?? x.term_type).toLowerCase()));
+  const target = String(targetTermType ?? "").toLowerCase();
+  const summerEveryYear = target === "summer" && types.has("summer") &&
+    input.allSummerTermsCount != null && Number(input.summerTermsWithHistory) >= Number(input.allSummerTermsCount);
+  if (types.size > 0 && !types.has(target) && !summerEveryYear) {
+    return result(1, 0, { reason: "not_offered_in_target_term" });
+  }
+
+  const history = attempts ?? [];
+  const sameCourse = history.filter((a) => String(a.courseId ?? a.course_id) === String(courseId));
+  const passed = sameCourse.some((a) => (a.attemptState ?? a.attempt_state) === "passed");
+  const latestByCourse = new Map();
+  for (const attempt of [...history].sort((a, b) => Number(a.term_order ?? 0) - Number(b.term_order ?? 0))) {
+    latestByCourse.set(String(attempt.courseId ?? attempt.course_id), attempt);
+  }
+  const active = (latestByCourse.get(String(courseId))?.attemptState ?? latestByCourse.get(String(courseId))?.attempt_state) === "active";
+
+  // Rule 2: a course already passed.
+  if (passed) {
+    if (repeatIntention === false || input.eligibleToRepeat === false) return result(2, 0, { reason: "passed_no_repeat_demand" });
+    if (repeatIntention === true && input.eligibleToRepeat === true) return result(2, 1, { reason: "known_repeat_intention" });
+    if (repeatIntention == null) {
+      if (!oldBylaw) return unresolved("repeat_intention_unknown_2025");
+      if (Number(historyAttemptCount) < 30 || historicalRepeatRate == null) {
+        return result(2, 0, { reason: "repeat_history_thin", method: "simple_count" });
+      }
+      return result(2, clampProbability(historicalRepeatRate), { reason: "historical_repeat_rate", method: "rates" });
+    }
+  }
+
+  // Rule 3: known failed prerequisite; W/INC do not enter this set.
+  const failedIds = new Set([...latestByCourse.entries()]
+    .filter(([, attempt]) => (attempt.attemptState ?? attempt.attempt_state) === "failed")
+    .map(([id]) => id));
+  const requiredIds = (prerequisites ?? []).flatMap((g) => Array.isArray(g) ? g : (g.requisites ?? [g]))
+    .filter((r) => (r.requisite_type ?? r.requisiteType) === "course")
+    .map((r) => String(r.required_course_id ?? r.requiredCourseId));
+  if (requiredIds.some((id) => failedIds.has(id))) return result(3, 0, { reason: "failed_required_prerequisite" });
+
+  // Rule 4: active now and forecast is the next term, old bylaw only.
+  if (oldBylaw && targetIsNextTerm && active) {
+    if (Number(historyAttemptCount) >= 30 && historicalFailRate != null) {
+      return result(4, clampProbability(historicalFailRate), { method: "rates", reason: "active_course_retake_demand" });
+    }
+    return result(4, 0, { method: "simple_count", reason: "active_course_thin_history" });
+  }
+
+  // Rule 5: eligible now and included on this term's official sheet.
+  if (eligibleNow && slot && String(slot.termType ?? slot.term_type).toLowerCase() === target) {
+    return result(5, 1, { reason: "eligible_official_sheet_slot" });
+  }
+
+  // Rule 6: only old bylaw; rates belong to the in-progress prerequisite courses.
+  if (oldBylaw && input.availableIfInProgressPass === true) {
+    const passRates = input.prerequisitePassRates ?? historicalPassRate;
+    const counts = input.prerequisiteAttemptCounts ?? {};
+    const states = input.prerequisiteStates ?? {};
+    const thin = Object.entries(states).some(([id, state]) => state === "in_progress" &&
+      ((counts[id] != null && Number(counts[id]) < 30) ||
+       (counts[id] == null && typeof passRates === "object" && passRates?.[id] == null)));
+    if (thin) return result(6, 0, { method: "simple_count", reason: "prerequisite_history_thin" });
+    const p = probabilityFromPrerequisiteGroups(prerequisites, passRates, states);
+    if (p == null) return unresolved("prerequisite_probability_unresolved");
+    return result(6, p, { method: "rates", reason: "in_progress_prerequisite_probability" });
+  }
+
+  // Rule 7: excluded from baseline, therefore no stored row.
+  return null;
+}
+
+function clampProbability(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) throw new TypeError("Probability/rate must be finite.");
+  return Math.max(0, Math.min(1, n));
+}
+
+/**
+ * Empirical forecast model (custom model v1).
+ * Eligibility is decided before probabilities are assigned. Probabilities are
+ * smoothed course/term/category registration rates supplied by the service.
+ */
+export function evaluateEmpiricalForecastPair(input) {
+  const {
+    studentId,
+    courseId,
+    eligibilityState = "satisfied",
+    latestAttemptState = null,
+    previouslyAttempted = false,
+    alreadyPassed = false,
+    isElective = false,
+    offeredInTargetTerm = true,
+    probability = null,
+    repeatProbability = null,
+    historicalOpportunityCount = 0,
+    repeatOpportunityCount = 0,
+  } = input;
+
+  const resolved = (ruleNumber, p, reason, method = "empirical_rates") => ({
+    studentId,
+    courseId,
+    ruleNumber,
+    p: clampProbability(p),
+    isUnresolved: false,
+    unresolvedReason: null,
+    trimmedByCap: false,
+    method,
+    reason,
+  });
+  const unresolved = (reason) => ({
+    studentId,
+    courseId,
+    ruleNumber: null,
+    p: null,
+    isUnresolved: true,
+    unresolvedReason: reason,
+    trimmedByCap: false,
+    method: "empirical_rates",
+  });
+
+  // Rule 7: do not invent eligibility when prerequisite facts are unknown.
+  if (eligibilityState === "unresolved") return unresolved("prerequisite_unknown");
+
+  // Rule 1: the student cannot take this course in the target term.
+  // Database constraint permits resolved rule numbers 1-6 only.
+  if (eligibilityState !== "satisfied") {
+    return resolved(1, 0, "prerequisites_not_satisfied");
+  }
+  if (alreadyPassed) return resolved(0, 0, "course_already_passed");
+  if (!offeredInTargetTerm) return resolved(0, 0, "course_not_offered_in_target_term");
+
+  const nonPassStates = new Set(["failed", "withdrawn", "unresolved"]);
+  const isRepeat = previouslyAttempted && nonPassStates.has(latestAttemptState);
+  if (isRepeat) {
+    const p = repeatProbability ?? probability ?? 0.25;
+    const sparse = Number(repeatOpportunityCount) < 5;
+    return resolved(sparse ? 6 : 2, p, sparse ? "smoothed_repeat_rate_sparse_history" : "historical_repeat_registration_rate");
+  }
+
+  // Rule 3: a course currently in progress may be taken again next term.
+  if (latestAttemptState === "active") {
+    const p = repeatProbability ?? probability ?? 0.25;
+    const sparse = Number(repeatOpportunityCount) < 5;
+    return resolved(sparse ? 6 : 3, p, sparse ? "smoothed_active_course_rate_sparse_history" : "historical_active_course_followup_rate");
+  }
+
+  // Rule 4: elective uptake; Rule 2: required course, first attempt.
+  // Rule 6 is also used when course-specific history is sparse; the probability
+  // itself is smoothed toward the bylaw/term/category baseline by the service.
+  const sparse = Number(historicalOpportunityCount) < 5;
+  const ruleNumber = sparse ? 6 : (isElective ? 4 : 5);
+  return resolved(ruleNumber, probability ?? 0.25,
+    sparse ? "smoothed_registration_rate_sparse_history" : (isElective ? "historical_elective_uptake_rate" : (!previouslyAttempted ? "historical_first_attempt_registration_rate" : "historical_eligible_registration_rate")));
+}
+
+/** AND within each group, OR across groups. */
+export function probabilityFromPrerequisiteGroups(groups, passRates, states = {}) {
+  if (!Array.isArray(groups) || groups.length === 0) return 1;
+  const groupPs = [];
+  for (const raw of groups) {
+    const reqs = Array.isArray(raw) ? raw : (raw.requisites ?? [raw]);
+    const ps = [];
+    for (const req of reqs) {
+      if ((req.requisite_type ?? req.requisiteType) !== "course") continue;
+      const id = String(req.required_course_id ?? req.requiredCourseId);
+      const state = states[id] ?? "unknown";
+      if (state === "passed") ps.push(1);
+      else if (state === "failed") ps.push(0);
+      else if (state === "in_progress") {
+        const rate = typeof passRates === "number" ? passRates : passRates?.[id];
+        if (rate == null || !Number.isFinite(Number(rate))) return null;
+        ps.push(clampProbability(rate));
+      } else return null;
+    }
+    // A group containing only non-course prerequisites is already satisfied by
+    // the caller's eligibility check; it contributes probability 1.
+    groupPs.push(ps.length ? ps.reduce((a, b) => a * b, 1) : 1);
+  }
+  return clampProbability(1 - groupPs.reduce((remaining, p) => remaining * (1 - p), 1));
+}
+
+/** Apply the cap in official-sheet order using full credits, never p * credits. */
+export function applyStudentCreditCap(candidates, options = {}) {
+  const graduating = options.graduating === true;
+  const remaining = options.remainingGraduationCredits == null ? null : Math.max(0, Number(options.remainingGraduationCredits));
+  const maximum = graduating ? (String(options.termType).toLowerCase() === "summer" ? 9 : remaining)
+    : (options.maximum == null ? null : Number(options.maximum));
+  let used = 0;
+  const result = [];
+  for (const candidate of [...(candidates ?? [])].sort((a, b) => Number(a.position ?? 0) - Number(b.position ?? 0))) {
+    const row = { ...candidate, trimmedByCap: false };
+    if (row.isUnresolved || row.p == null || Number(row.p) <= 0) { result.push(row); continue; }
+    if (maximum == null) row.nullCap = true;
+    if (row.countsTowardRegistrationCap == null) { row.capFlagUnknown = true; result.push(row); continue; }
+    if (row.countsTowardRegistrationCap === false) { result.push(row); continue; }
+    const credits = Number(row.credits ?? 0);
+    if (!Number.isFinite(credits) || credits < 0) throw new TypeError("Candidate credits must be non-negative.");
+    if (maximum == null) { result.push(row); continue; }
+    if (used + credits > maximum) { row.p = 0; row.trimmedByCap = true; }
+    else used += credits;
+    result.push(row);
+  }
+  return result;
+}
+
+/** Aggregate already cap-processed student lines into one course output row. */
+export function aggregateCourseForecast(lines, components = [], options = {}) {
+  const unresolved = (lines ?? []).filter((line) => line.isUnresolved || line.p == null);
+  const counted = (lines ?? []).filter((line) => !line.isUnresolved && line.p != null && Number(line.p) > 0);
+  const headcount = counted.reduce((sum, line) => sum + Number(line.p), 0);
+  const sizes = calculateClassSizes(components);
+  const countFlag = (key) => counted.filter((line) => line[key] === true).length;
+  return {
+    predicted_headcount: Number(headcount.toFixed(2)),
+    method: options.method ?? "simple_count",
+    lecture_class_size: sizes.lecture,
+    tutorial_class_size: sizes.tutorial,
+    lab_class_size: sizes.lab,
+    implied_lecture_sections: calculateImpliedSections(headcount, sizes.lecture),
+    implied_tutorial_sections: calculateImpliedSections(headcount, sizes.tutorial),
+    implied_lab_sections: calculateImpliedSections(headcount, sizes.lab),
+    unresolved_pair_count: unresolved.length,
+    null_cap_student_count: countFlag("nullCap"),
+    first_year_undefined_student_count: countFlag("firstYearUndefined"),
+    cap_flag_unknown_student_count: countFlag("capFlagUnknown"),
+  };
+}
+
+
+const toNumberOrNull = (value) => (value == null ? null : Number(value));
+
+export function matchCreditLimit({ limits, bylawCode, termType, cgpa, regularSemesters, firstSemester, graduating }) {
+  const season = String(termType ?? "").trim().toLowerCase() === "summer" ? "summer" : "fall_spring";
+  const rows = limits.filter((row) => row.term_type === season).sort((a, b) => Number(a.priority) - Number(b.priority));
+  if (graduating) {
+    const row = rows.find((item) => item.population === "graduating");
+    if (row) return { row, maximum: season === "summer" ? 9 : null, graduating: true };
+    if (bylawCode === "old_cs" && season === "fall_spring") {
+      return { row: null, maximum: null, graduating: true };
+    }
+  }
+  if (bylawCode === "old_cs") {
+    if (season === "summer") {
+      const row = rows.find((item) => item.population === "default" && item.max_credits != null);
+      return { row: row ?? null, maximum: toNumberOrNull(row?.max_credits), graduating: false };
+    }
+    if (cgpa != null && cgpa < 2.0) {
+      const row = rows.find((item) => item.population === "default" && item.max_cgpa != null && Number(item.max_cgpa) <= 2.0);
+      if (row) return { row, maximum: toNumberOrNull(row.max_credits), graduating: false };
+    }
+    if (cgpa != null && cgpa > 3.0 && regularSemesters >= 2) {
+      const row = rows.find((item) => item.population === "past_first_year");
+      if (row) return { row, maximum: toNumberOrNull(row.max_credits), graduating: false };
+    }
+    const row = rows.find((item) => item.population === "default" && item.max_credits != null && (item.min_cgpa == null && item.max_cgpa == null || (cgpa != null && cgpa >= Number(item.min_cgpa ?? -Infinity) && cgpa < Number(item.max_cgpa ?? Infinity))));
+    return { row: row ?? null, maximum: toNumberOrNull(row?.max_credits), graduating: false };
+  }
+
+  if (season === "summer") {
+    const row = rows.find((item) => item.population === "default" && item.max_credits != null);
+    return { row: row ?? null, maximum: toNumberOrNull(row?.max_credits), graduating: false };
+  }
+  if (firstSemester) {
+    const row = rows.find((item) => item.population === "first_semester");
+    if (row) return { row, maximum: toNumberOrNull(row.max_credits), graduating: false };
+  }
+  if (cgpa == null) return { row: null, maximum: null, graduating: false };
+  const row = rows.find((item) => {
+    if (item.population !== "default" || item.max_credits == null) return false;
+    const min = item.min_cgpa == null ? null : Number(item.min_cgpa);
+    const max = item.max_cgpa == null ? null : Number(item.max_cgpa);
+    const meetsMin = min == null || (item.min_cgpa_inclusive ? cgpa >= min : cgpa > min);
+    const meetsMax = max == null || (item.max_cgpa_inclusive ? cgpa <= max : cgpa < max);
+    return meetsMin && meetsMax;
+  });
+  return { row: row ?? null, maximum: toNumberOrNull(row?.max_credits), graduating: false };
+}
+
