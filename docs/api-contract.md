@@ -120,11 +120,11 @@ One envelope, defined in [contracts/errors.md](../contracts/errors.md):
 | `GET /api/forecast-runs/:runId/courses/:courseId` | Coordinator | Planned, Ayman | One course: aggregates by rule, no student ids. See [evidence-format.md](evidence-format.md) |
 | `GET /api/courses/:courseId/rules` | Coordinator | Planned, Ayman | Stored requisite groups for that course |
 | `GET /api/data-gaps` | Coordinator | Built | The data-gap register, read only. Same rows, filters (`q`, `status`, `category`, `severity`, `affected_entity`), sorts and paging as `GET /api/admin/data-gaps`, plus `open_count` and `resolved_count`. Status is `open` or `resolved`. Writes stay admin-only |
-| `GET /api/coordinator/terms` | Coordinator | **Proposed**, Omar (needs Backend B approval) | Term picker for the forecast and decision screens. See [Proposed coordinator reads](#proposed-coordinator-reads) |
-| `GET /api/coordinator/bylaw-reference` | Coordinator | **Proposed**, Omar (needs Backend B approval) | Both bylaws' stored rules, read only. See below |
-| `GET /api/coordinator/study-plan-baseline` | Coordinator | **Proposed**, Omar (needs Backend B approval) | The official plan sheets, read only. See below |
-| `GET /api/coordinator/study-plan-baseline/:templateId` | Coordinator | **Proposed**, Omar (needs Backend B approval) | One sheet with its slots. See below |
-| `GET /api/coordinator/decision-history` | Coordinator | **Proposed**, Omar (needs Backend B approval) | Every saved opening decision, newest first, read from the audit log. See below |
+| `GET /api/coordinator/terms` | Coordinator | Built, Omar (merged 2026-11-29 before Backend B's review) | Term picker for the forecast and decision screens. See [Proposed coordinator reads](#proposed-coordinator-reads) |
+| `GET /api/coordinator/bylaw-reference` | Coordinator | Built, Omar (merged 2026-11-29 before Backend B's review) | Both bylaws' stored rules, read only. See below |
+| `GET /api/coordinator/study-plan-baseline` | Coordinator | Built, Omar (merged 2026-11-29 before Backend B's review) | The official plan sheets, read only. See below |
+| `GET /api/coordinator/study-plan-baseline/:templateId` | Coordinator | Built, Omar (merged 2026-11-29 before Backend B's review) | One sheet with its slots. See below |
+| `GET /api/coordinator/decision-history` | Coordinator | Built, Omar (merged 2026-11-29 before Backend B's review) | Every saved opening decision, newest first, read from the audit log. See below |
 | `POST /api/explanations` | Coordinator | Planned, Omar (blocked on the FastAPI service) | Builds context from stored rows and calls FastAPI. Does not store the answer |
 | `GET /health` (FastAPI) | Public on FastAPI | Planned, AI team | No service key. FastAPI binds `127.0.0.1` |
 | `POST /explain` (FastAPI) | Node only | Planned, AI team | Requires `X-Service-Key` |
@@ -218,7 +218,7 @@ Re-running `npm run db:seed` overwrites the seeded columns of reference tables (
 
 ### Proposed coordinator reads
 
-Draft, 2026-11-27, for Backend B (Ayman) to approve or change. Implemented on branch `feature/coordinator-reads` (2026-11-29, with API tests), which is not merged until Backend B approves. All four are read only, coordinator only, and reuse the admin reads that already exist (terms, bylaws, credit limits, grade scales, study plans), so they add no tables and no writes. They replace four calls the coordinator screens make to mocks today. Every value comes from the database; a field with no source is null, never filled in.
+Proposed 2026-11-27 for Backend B (Ayman); built and merged 2026-11-29 (backend #39, #52) on Omar's decision, before Backend B's review. Ayman may still change them; the frontend reaches them only through `VITE_REAL_API_PATHS` until then. All four are read only, coordinator only, and reuse the admin reads that already exist (terms, bylaws, credit limits, grade scales, study plans), so they add no tables and no writes. They replace four calls the coordinator screens make to mocks today. Every value comes from the database; a field with no source is null, never filled in.
 
 **`GET /api/coordinator/terms`**: `{ items, total, planning_term_id, default_cutoff_term_id }`, newest first.
 

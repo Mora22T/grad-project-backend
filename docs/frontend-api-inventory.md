@@ -6,9 +6,8 @@ Snapshot 2026-11-29 (first taken 2026-11-27), from frontend `main` (`src/service
 
 | Status | Calls |
 |---|---|
-| Built | 83 |
+| Built | 88 |
 | Planned (in the contract, with owner) | 6 |
-| Proposed (draft in the contract, awaiting Backend B) | 5 |
 | Mock only (not in the contract) | 16 |
 | Phase 2 (advisor) | 6 |
 | **Total** | **116** |
@@ -18,8 +17,8 @@ Paths are relative to `/api`. `:id`-style parts are path parameters. Query strin
 ## What this means for each screen owner
 
 - **Admin (Omar):** every call is built. Imports, snapshots and faculty answer empty lists (no tables yet), and creating an import or snapshot answers `501 NOT_AVAILABLE`.
-- **Coordinator (Abdelrahman):** offering decisions and data gaps are built. Forecast runs, course rules and explanations are planned with owners. Eight calls are mock only. Four of them (terms, bylaw reference, study-plan baseline) could reuse the admin reads with coordinator access (proposal, needs a contract change); two (sections) fall in Ayman's section-calculation work. Draft backend PR #39 proposes the four reuse routes (needs Ayman's approval).
-- **Proposal reads stay on mocks:** bylaw reference, study-plan baseline, decision history (frontend `readForecastProposal`) and every advisor call (`readAdvisorProposal`) answer `501` (`FORECAST_PROPOSAL_UNAVAILABLE` / `ADVISOR_PROPOSAL_UNAVAILABLE`) in the browser when mocks are off or the path is in `VITE_REAL_API_PATHS`. Nothing reaches the backend until a route is in the contract.
+- **Coordinator (Abdelrahman):** offering decisions, data gaps, terms, bylaw reference, study-plan baseline and decision history are built (the last four merged 2026-11-29 before Backend B's review; backend #39, #52). The frontend reaches the new four only through `VITE_REAL_API_PATHS` (frontend #60), because the forecast pages are still on mocks. Forecast runs, course rules and explanations are planned with owners. Three calls are mock only: the dashboard and the two section reads (Ayman's section-calculation work).
+- **Advisor calls stay on mocks:** every advisor call (`readAdvisorProposal`) answers `501` (`ADVISOR_PROPOSAL_UNAVAILABLE`) in the browser when mocks are off or the path is in `VITE_REAL_API_PATHS`. Phase 2: nothing reaches the backend.
 - **Student (Hamza):** sign-up, onboarding, password change and the academic record are built. The dashboard, my-courses and expected-offerings calls are mock only.
 - **Shared pages (Hamza):** the profile page can move to `GET /me` and `PATCH /me/onboarding`, which are built (proposal). Notifications and help have no backend design.
 - **Password reset:** the forgot/reset flow needs email delivery, which the team has not decided on.
@@ -71,14 +70,14 @@ Screen owner: Abdelrahman.
 
 | Call | Frontend module | Status | Notes |
 |---|---|---|---|
-| `GET /coordinator/bylaw-reference` | `coordinator/rules.js` | Proposed in the contract, awaiting Backend B | Draft rows in [api-contract.md](api-contract.md#proposed-coordinator-reads). Implemented on `feature/coordinator-reads` (not merged) |
+| `GET /coordinator/bylaw-reference` | `coordinator/rules.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
 | `GET /coordinator/dashboard` | `coordinator/dashboard.js` | Mock only | Not designed (assumption: built from forecast runs and decisions) |
-| `GET /coordinator/decision-history` | `coordinator/decisionHistory.js` | Proposed in the contract, awaiting Backend B | Reads the `offering_decision.saved` audit rows (no new table). Implemented on `feature/coordinator-reads` (not merged) |
+| `GET /coordinator/decision-history` | `coordinator/decisionHistory.js` | Built | Reads the `offering_decision.saved` audit rows (no new table). Merged before Backend B's review |
 | `GET /coordinator/forecast-runs/:runId/sections` | `coordinator/sections.js` | Mock only | Section calculation is in Ayman's branch plan (`section-calculation-engine`) |
 | `GET /coordinator/forecast-runs/:runId/sections/:courseId` | `coordinator/sections.js` | Mock only | Section calculation is in Ayman's branch plan (`section-calculation-engine`) |
-| `GET /coordinator/study-plan-baseline` | `coordinator/studyPlans.js` | Proposed in the contract, awaiting Backend B | Draft rows in [api-contract.md](api-contract.md#proposed-coordinator-reads). Implemented on `feature/coordinator-reads` (not merged) |
-| `GET /coordinator/study-plan-baseline/:templateId` | `coordinator/studyPlans.js` | Proposed in the contract, awaiting Backend B | Draft rows in [api-contract.md](api-contract.md#proposed-coordinator-reads). Implemented on `feature/coordinator-reads` (not merged) |
-| `GET /coordinator/terms` | `coordinator/terms.js` | Proposed in the contract, awaiting Backend B | Draft rows in [api-contract.md](api-contract.md#proposed-coordinator-reads). Implemented on `feature/coordinator-reads` (not merged) |
+| `GET /coordinator/study-plan-baseline` | `coordinator/studyPlans.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
+| `GET /coordinator/study-plan-baseline/:templateId` | `coordinator/studyPlans.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
+| `GET /coordinator/terms` | `coordinator/terms.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
 | `GET /courses/:courseId/rules` | `coordinator/rules.js` | Planned, Ayman |  |
 | `GET /data-gaps` | `coordinator/dataGaps.js` | Built |  |
 | `GET /forecast-runs` | `coordinator/forecastRuns.js` | Planned, Ayman |  |
