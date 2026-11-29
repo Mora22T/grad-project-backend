@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { transaction } from "../utils/transaction.js";
 import { AppError } from "../utils/AppError.js";
+import { sortAndPage } from "../utils/list.js";
 import {
   aggregateCourseForecast,
   applyStudentCreditCap,
@@ -402,7 +403,7 @@ function aggregateByCourse(allLines, courseIds, courseById, bylawData) {
 }
 
 export async function createForecastRun({ targetTermId, informationCutoffTermId }) {
-  return transaction(async (client) => {
+  const result = await transaction(async (client) => {
     const data = await loadForecastData(client, targetTermId, informationCutoffTermId);
     const { target, students, attemptsByStudent, perBylaw, historicalByBylaw, courseById, targetPreviousOrder } = data;
     const targetCourseIds = new Set();
@@ -472,64 +473,207 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
     }
     return {
       forecast_run_id: forecastRunId,
-      target_term_id: Number(targetTermId),
-      information_cutoff_term_id: Number(informationCutoffTermId),
-      course_count: forecastIds.size,
-      students_without_sheet_demand: noSheetDemandStudentCount,
-      elective_cap_flag_unknown_student_count: electiveCapFlagUnknownStudentCount,
+      noSheetDemandStudentCount,
+      electiveCapFlagUnknownStudentCount,
     };
   });
+  // Read back after the commit, in the same shape as the run list.
+  const run = await findRun(result.forecast_run_id);
+  return {
+    ...(run ?? {
+      forecast_run_id: result.forecast_run_id,
+      academic_term_id: Number(targetTermId),
+      information_cutoff_term_id: Number(informationCutoffTermId),
+      status: "completed",
+      course_count: 0,
+      incomplete_course_count: 0,
+    }),
+    // Only known while the run is computed; it is not stored.
+    students_without_template: result.noSheetDemandStudentCount,
+    elective_cap_flag_unknown_student_count: result.electiveCapFlagUnknownStudentCount,
+  };
 }
 
-export async function listForecastRuns({ termId }) {
-  const { pool } = await import("../config/db.js");
-  const { rows } = await pool.query(
-    `SELECT f.forecast_run_id, f.academic_term_id AS target_term_id,
-            f.information_cutoff_term_id, min(f.created_at) AS created_at,
-            count(*)::int AS course_count
-       FROM offering_forecast f
-      WHERE f.academic_term_id=$1
-      GROUP BY f.forecast_run_id, f.academic_term_id, f.information_cutoff_term_id
-      ORDER BY min(f.created_at) DESC`, [termId]);
-  return rows;
+// One row per run. A run exists only once its transaction committed, so its status is
+// always "completed". Who started it and the no-template count are not stored (null).
+const RUN_ROWS = `
+  SELECT f.forecast_run_id AS id, f.forecast_run_id, f.academic_term_id::int AS academic_term_id,
+         f.information_cutoff_term_id::int AS information_cutoff_term_id,
+         'completed' AS status, min(f.source_reference) AS method_label,
+         NULL::text AS started_by_name, min(f.created_at) AS started_at,
+         max(f.created_at) AS finished_at, count(*)::int AS course_count,
+         count(*) FILTER (WHERE f.is_incomplete)::int AS incomplete_course_count,
+         NULL::int AS students_without_template, NULL::text AS error_message,
+         t.term_type, t.academic_year, ct.term_type AS cutoff_term_type,
+         ct.academic_year AS cutoff_academic_year
+    FROM offering_forecast f
+    JOIN academic_term t ON t.id = f.academic_term_id
+    JOIN academic_term ct ON ct.id = f.information_cutoff_term_id`;
+const RUN_GROUP = `
+   GROUP BY f.forecast_run_id, f.academic_term_id, f.information_cutoff_term_id,
+            t.term_type, t.academic_year, ct.term_type, ct.academic_year`;
+
+async function db() {
+  return (await import("../config/db.js")).pool;
 }
 
-export async function listForecastCourses(runId) {
-  const { pool } = await import("../config/db.js");
-  const { rows } = await pool.query(
-    `SELECT f.id AS offering_forecast_id, f.forecast_run_id, f.academic_term_id,
-            f.information_cutoff_term_id, f.course_id, c.code AS course_code, c.title AS course_title,
-            b.code AS bylaw_code, f.method, f.predicted_headcount,
-            f.lecture_class_size, f.tutorial_class_size, f.lab_class_size,
-            f.implied_lecture_sections, f.implied_tutorial_sections, f.implied_lab_sections,
-            f.unresolved_pair_count, f.null_cap_student_count, f.first_year_undefined_student_count,
-            f.cap_flag_unknown_student_count, f.is_incomplete, f.source_reference,
-            d.lecture_open, d.tutorial_open, d.lab_open, d.decision_notes, d.approved_at
-       FROM offering_forecast f JOIN course c ON c.id=f.course_id JOIN bylaw b ON b.id=c.bylaw_id
-       LEFT JOIN offering_decision d ON d.course_id=f.course_id AND d.academic_term_id=f.academic_term_id
-      WHERE f.forecast_run_id=$1::uuid
-      ORDER BY b.code, c.code`, [runId]);
-  return rows;
+async function findRun(runId) {
+  const { rows } = await (await db()).query(
+    `${RUN_ROWS} WHERE f.forecast_run_id = $1::uuid ${RUN_GROUP}`,
+    [runId],
+  );
+  return rows[0] ?? null;
 }
 
+// GET /api/forecast-runs?termId=: the target term's runs, newest first, one page.
+export async function listForecastRuns({ termId, page, page_size }) {
+  const { rows } = await (await db()).query(
+    `${RUN_ROWS} WHERE f.academic_term_id = $1 ${RUN_GROUP} ORDER BY min(f.created_at) DESC`,
+    [termId],
+  );
+  const start = (page - 1) * page_size;
+  return { items: rows.slice(start, start + page_size), total: rows.length, page, page_size };
+}
+
+// The latest decision for each course of the term, keyed by course id.
+async function decisionsFor(termId) {
+  const { rows } = await (await db()).query(
+    `SELECT id::int AS id, course_id::int AS course_id, lecture_open, tutorial_open, lab_open,
+            decision_notes, approved_by_name, approved_at
+       FROM offering_decision WHERE academic_term_id = $1`,
+    [termId],
+  );
+  return new Map(rows.map((row) => [row.course_id, row]));
+}
+
+const decided = (decision) =>
+  decision != null &&
+  [decision.lecture_open, decision.tutorial_open, decision.lab_open].some((flag) => flag !== null);
+
+const COURSE_ROWS = `
+  SELECT f.id::int AS offering_forecast_id, f.forecast_run_id,
+         f.academic_term_id::int AS academic_term_id,
+         f.information_cutoff_term_id::int AS information_cutoff_term_id,
+         f.course_id::int AS course_id, c.code AS course_code, c.title AS course_title,
+         c.credits, b.code AS bylaw_code, f.method, f.predicted_headcount,
+         f.lecture_class_size, f.tutorial_class_size, f.lab_class_size,
+         f.implied_lecture_sections, f.implied_tutorial_sections, f.implied_lab_sections,
+         f.unresolved_pair_count, f.null_cap_student_count,
+         f.first_year_undefined_student_count, f.cap_flag_unknown_student_count,
+         f.is_incomplete, f.source_reference, f.created_at,
+         COALESCE((SELECT array_agg(DISTINCT l.rule_number ORDER BY l.rule_number)
+                     FROM forecast_line l
+                    WHERE l.offering_forecast_id = f.id AND l.rule_number IS NOT NULL), '{}') AS rule_numbers
+    FROM offering_forecast f
+    JOIN course c ON c.id = f.course_id
+    JOIN bylaw b ON b.id = c.bylaw_id`;
+
+export const COURSE_SORT_FIELDS = [
+  "course_code",
+  "course_title",
+  "bylaw_code",
+  "predicted_headcount",
+  "unresolved_pair_count",
+];
+
+// GET /api/forecast-runs/:runId/courses: one page of the run's course rows, with the
+// coordinator's decision for the same course and term. Null when the run does not exist.
+export async function listForecastCourses(runId, filters) {
+  const { rows } = await (await db()).query(
+    `${COURSE_ROWS} WHERE f.forecast_run_id = $1::uuid ORDER BY b.code, c.code`,
+    [runId],
+  );
+  if (!rows.length) return null;
+  const decisions = await decisionsFor(rows[0].academic_term_id);
+  const text = (filters.q ?? "").toLowerCase();
+  const items = rows
+    .map((row) => {
+      const decision = decisions.get(row.course_id) ?? null;
+      return {
+        ...row,
+        predicted_headcount_number: Number(row.predicted_headcount),
+        decision_status: decided(decision) ? "decided" : "pending",
+        decision,
+      };
+    })
+    .filter(
+      (row) =>
+        (!text ||
+          row.course_code.toLowerCase().includes(text) ||
+          row.course_title.toLowerCase().includes(text)) &&
+        (!filters.bylaw_code || row.bylaw_code === filters.bylaw_code) &&
+        (!filters.method || row.method === filters.method) &&
+        (filters.is_incomplete === undefined || row.is_incomplete === filters.is_incomplete) &&
+        (!filters.decision_status || row.decision_status === filters.decision_status) &&
+        (filters.has_unresolved === undefined ||
+          row.unresolved_pair_count > 0 === filters.has_unresolved),
+    );
+  // Headcount is numeric text from pg; sort it as a number.
+  const sortField = filters.sort.replace(/^-/, "");
+  const sortable = items.map((row) =>
+    sortField === "predicted_headcount"
+      ? { ...row, predicted_headcount: row.predicted_headcount_number }
+      : row,
+  );
+  const sorted = sortAndPage(sortable, filters, COURSE_SORT_FIELDS);
+  const byId = new Map(items.map((row) => [row.offering_forecast_id, row]));
+  return {
+    ...sorted,
+    items: sorted.items.map((row) => {
+      const { predicted_headcount_number: _n, ...original } = byId.get(row.offering_forecast_id);
+      return original;
+    }),
+  };
+}
+
+// GET /api/forecast-runs/:runId/courses/:courseId: one course's aggregates by rule, with
+// no student ids (evidence-format.md). Null when the course is not in the run.
 export async function getForecastCourseDetail(runId, courseId) {
-  const { pool } = await import("../config/db.js");
-  const forecast = await pool.query(
-    `SELECT f.id AS offering_forecast_id, f.forecast_run_id, f.academic_term_id,
-            f.information_cutoff_term_id, f.course_id, c.code AS course_code, c.title AS course_title,
-            b.code AS bylaw_code, f.method, f.predicted_headcount, f.source_reference,
-            f.is_incomplete, f.unresolved_pair_count, f.null_cap_student_count,
-            f.first_year_undefined_student_count, f.cap_flag_unknown_student_count
-       FROM offering_forecast f JOIN course c ON c.id=f.course_id JOIN bylaw b ON b.id=c.bylaw_id
-      WHERE f.forecast_run_id=$1::uuid AND f.course_id=$2`, [runId, courseId]);
-  if (!forecast.rows[0]) return null;
-  const offeringForecastId = forecast.rows[0].offering_forecast_id;
-  const [rules, unresolved, trimmed] = await Promise.all([
-    pool.query(`SELECT rule_number, count(*)::int AS line_count, count(*) FILTER (WHERE trimmed_by_cap)::int AS trimmed_by_cap_count
-                  FROM forecast_line WHERE offering_forecast_id=$1 AND NOT is_unresolved GROUP BY rule_number ORDER BY rule_number`, [offeringForecastId]),
-    pool.query(`SELECT unresolved_reason, count(*)::int AS line_count FROM forecast_line
-                 WHERE offering_forecast_id=$1 AND is_unresolved GROUP BY unresolved_reason ORDER BY unresolved_reason`, [offeringForecastId]),
-    pool.query(`SELECT count(*)::int AS count FROM forecast_line WHERE offering_forecast_id=$1 AND trimmed_by_cap`, [offeringForecastId]),
+  const pool = await db();
+  const { rows } = await pool.query(
+    `${COURSE_ROWS} WHERE f.forecast_run_id = $1::uuid AND f.course_id = $2`,
+    [runId, courseId],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const [rules, unresolved, components, decisions] = await Promise.all([
+    pool.query(
+      `SELECT rule_number, count(*)::int AS line_count,
+              count(*) FILTER (WHERE trimmed_by_cap)::int AS trimmed_by_cap_count
+         FROM forecast_line WHERE offering_forecast_id = $1 AND NOT is_unresolved
+        GROUP BY rule_number ORDER BY rule_number`,
+      [row.offering_forecast_id],
+    ),
+    pool.query(
+      `SELECT unresolved_reason, count(*)::int AS line_count FROM forecast_line
+        WHERE offering_forecast_id = $1 AND is_unresolved
+        GROUP BY unresolved_reason ORDER BY unresolved_reason`,
+      [row.offering_forecast_id],
+    ),
+    pool.query(
+      `SELECT component_type, weekly_contact_hours, lab_kind FROM course_component
+        WHERE course_id = $1 ORDER BY component_type`,
+      [courseId],
+    ),
+    decisionsFor(row.academic_term_id),
   ]);
-  return { ...forecast.rows[0], by_rule: rules.rows, unresolved_reasons: unresolved.rows, trimmed_by_cap_count: trimmed.rows[0]?.count ?? 0 };
+  const { rule_numbers: _ruleNumbers, ...forecast } = row;
+  return {
+    ...forecast,
+    course: {
+      id: row.course_id,
+      code: row.course_code,
+      title: row.course_title,
+      credits: row.credits,
+      bylaw_code: row.bylaw_code,
+    },
+    components: components.rows,
+    by_rule: rules.rows,
+    unresolved_reasons: unresolved.rows,
+    line_count_total:
+      rules.rows.reduce((sum, r) => sum + r.line_count, 0) +
+      unresolved.rows.reduce((sum, r) => sum + r.line_count, 0),
+    trimmed_by_cap_total: rules.rows.reduce((sum, r) => sum + r.trimmed_by_cap_count, 0),
+    decision: decisions.get(row.course_id) ?? null,
+  };
 }

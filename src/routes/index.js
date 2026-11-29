@@ -154,6 +154,7 @@ import {
 } from "../controllers/coordinatorReads.controller.js";
 import {
   createForecastRunSchema,
+  forecastCoursesQuerySchema,
   forecastRunsQuerySchema,
   getForecastRunCourseDetail,
   getForecastRunCourses,
@@ -277,6 +278,7 @@ apiRouter.get(
   "/forecast-runs/:runId/courses",
   authenticate,
   requireRole("coordinator"),
+  validate({ query: forecastCoursesQuerySchema }),
   getForecastRunCourses,
 );
 apiRouter.get(
