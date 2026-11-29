@@ -144,7 +144,7 @@ The explanation service writes none of these tables.
 |---|---|
 | `unresolved_pair_count` | Students whose `p` for this course is unresolved |
 | `null_cap_student_count` | Students on this course whose matched maximum is null. The 2025 CGPA 3.0-3.3 band is 21 (locked), so this counts only rows a seed still leaves null |
-| `first_year_undefined_student_count` | Old-bylaw students whose first-semester status cannot be read from the file (the 21-credit rule applies after the first semester) |
+| `first_year_undefined_student_count` | Old-bylaw students whose first-year status cannot be read from the file (the 21-credit rule applies after the first year = the first 2 regular semesters) |
 | `cap_flag_unknown_student_count` | Students whose cap trim met a course with a null `counts_toward_registration_cap` |
 
 Class sizes stored on the row, from config, not from the bylaw: lecture 60, tutorial 30, `physics_circuits` lab 15, `computing` lab 30. A missing component stores null for that class size. Implied sections are `ceil(predicted_headcount ÷ class size)`, and null when the class size is null.
