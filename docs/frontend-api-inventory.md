@@ -2,7 +2,7 @@
 
 Every API call the frontend makes, and whether the backend serves it.
 
-Snapshot 2026-11-27, taken from frontend `main` (`src/services/api/`) and backend `main` (`src/routes/index.js`). Owner: Omar. This file lists what exists; it approves nothing. Only rows marked **Built** or **Planned** are in the [API contract](api-contract.md). A **Mock only** row is a proposal made by a frontend mock: it has no agreed shape and no backend owner until the team adds it to the contract.
+Snapshot 2026-11-29 (first taken 2026-11-27), from frontend `main` (`src/services/api/`) and backend `main` (`src/routes/index.js`). Owner: Omar. This file lists what exists; it approves nothing. Only rows marked **Built** or **Planned** are in the [API contract](api-contract.md). A **Mock only** row is a proposal made by a frontend mock: it has no agreed shape and no backend owner until the team adds it to the contract.
 
 | Status | Calls |
 |---|---|
@@ -17,7 +17,8 @@ Paths are relative to `/api`. `:id`-style parts are path parameters. Query strin
 ## What this means for each screen owner
 
 - **Admin (Omar):** every call is built. Imports, snapshots and faculty answer empty lists (no tables yet), and creating an import or snapshot answers `501 NOT_AVAILABLE`.
-- **Coordinator (Abdelrahman):** offering decisions are built. Forecast runs, course rules and explanations are planned with owners. Eight calls are mock only. Four of them (terms, bylaw reference, study-plan baseline) could reuse the admin reads with coordinator access (proposal, needs a contract change); two (sections) fall in Ayman's section-calculation work.
+- **Coordinator (Abdelrahman):** offering decisions and data gaps are built. Forecast runs, course rules and explanations are planned with owners. Eight calls are mock only. Four of them (terms, bylaw reference, study-plan baseline) could reuse the admin reads with coordinator access (proposal, needs a contract change); two (sections) fall in Ayman's section-calculation work. Draft backend PR #39 proposes the four reuse routes (needs Ayman's approval).
+- **Proposal reads stay on mocks:** bylaw reference, study-plan baseline, decision history (frontend `readForecastProposal`) and every advisor call (`readAdvisorProposal`) answer `501` (`FORECAST_PROPOSAL_UNAVAILABLE` / `ADVISOR_PROPOSAL_UNAVAILABLE`) in the browser when mocks are off or the path is in `VITE_REAL_API_PATHS`. Nothing reaches the backend until a route is in the contract.
 - **Student (Hamza):** sign-up, onboarding, password change and the academic record are built. The dashboard, my-courses and expected-offerings calls are mock only.
 - **Shared pages (Hamza):** the profile page can move to `GET /me` and `PATCH /me/onboarding`, which are built (proposal). Notifications and help have no backend design.
 - **Password reset:** the forgot/reset flow needs email delivery, which the team has not decided on.
@@ -71,7 +72,7 @@ Screen owner: Abdelrahman.
 |---|---|---|---|
 | `GET /coordinator/bylaw-reference` | `coordinator/rules.js` | Proposed in the contract, awaiting Backend B | Draft rows in [api-contract.md](api-contract.md#proposed-coordinator-reads) |
 | `GET /coordinator/dashboard` | `coordinator/dashboard.js` | Mock only | Not designed (assumption: built from forecast runs and decisions) |
-| `GET /coordinator/decision-history` | `coordinator/decisionHistory.js` | Mock only | Waits on the decision-history question (BRIEF §11 item 9) |
+| `GET /coordinator/decision-history` | `coordinator/decisionHistory.js` | Mock only | Waits on the decision-history question (BRIEF §11 item 9). Proposal: read the `offering_decision.saved` audit rows (no new table) |
 | `GET /coordinator/forecast-runs/:runId/sections` | `coordinator/sections.js` | Mock only | Section calculation is in Ayman's branch plan (`section-calculation-engine`) |
 | `GET /coordinator/forecast-runs/:runId/sections/:courseId` | `coordinator/sections.js` | Mock only | Section calculation is in Ayman's branch plan (`section-calculation-engine`) |
 | `GET /coordinator/study-plan-baseline` | `coordinator/studyPlans.js` | Proposed in the contract, awaiting Backend B | Draft rows in [api-contract.md](api-contract.md#proposed-coordinator-reads) |
@@ -115,4 +116,4 @@ All 72 calls are built; see the admin rows in the [API contract](api-contract.md
 
 ## Keeping this file current
 
-Rebuild it when a route is added or a page leaves the mocks. The lists come from the `http.get/post/put/patch/delete("...")` calls in the frontend's `src/services/api/` and the `apiRouter.*` routes in `src/routes/index.js`.
+Rebuild it when a route is added or a page leaves the mocks. The lists come from the `http.get/post/put/patch/delete("...")` calls in the frontend's `src/services/api/` (plus the paths passed to `readForecastProposal`, the local `readDraft` helpers and `readAdvisorProposal`) and the `apiRouter.*` routes in `src/routes/index.js`.

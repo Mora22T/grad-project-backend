@@ -48,3 +48,6 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.temp
+
+# Application logs (LOG_FILE)
+logs/

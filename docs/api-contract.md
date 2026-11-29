@@ -20,6 +20,8 @@ Roles on `app_user.role`:
 | `advisor` | Reserved for Phase 2. No Phase 1 routes | `npm run user:create -- --role advisor ...` |
 | `admin` | The five team members. Admin pages | `npm run user:create -- --role admin ...`, each person for themselves |
 
+A lost staff password is replaced with `npm run user:reset-password -- --username <name>` (typed at a hidden prompt). It signs out every session of that account and is audited as `auth.password_reset`. Students change theirs from the profile page.
+
 **Phase 2 has no API contract.** Advising, dynamic offering blocks and the student plan workspace have no routes, no request bodies and no response samples. Do not add endpoints for `student_plan`, `offering_block`, `block_membership`, `block_forecast_link`, `advising_case` or `advising_message`.
 
 ## Session identity
@@ -85,7 +87,7 @@ One envelope, defined in [contracts/errors.md](../contracts/errors.md):
 | `PATCH /api/me/onboarding` | Session | Built (`feature/backend-student-workflow`) | Body: any of `full_name`, `birthdate` (`YYYY-MM-DD`), `preferred_language` (`en`/`ar`), `preferred_theme` (`light`/`dark`). Saves only what is sent; the first save sets `onboarded_at`. Returns `{ user }` |
 | `PATCH /api/me/password` | Session | Built | Body `{ current_password, new_password }` (8-128, must differ). A wrong current password is `400` on `current_password` (code `incorrect`), never 401. Ends every other session of the user and sets a fresh cookie for this one. Returns `{ user }`. Audited as `auth.password_changed` |
 | `GET /api/student/academic-data` | Student | Built (`feature/backend-student-workflow`) | The signed-in student's record. See below |
-| `PUT /api/offering-decisions` | Coordinator | Built (`feature/backend-coordinator-workflow`) | Opening flags for one course and term. See below |
+| `PUT /api/offering-decisions` | Coordinator | Built (`feature/backend-coordinator-workflow`) | Opening flags for one course and term. Every save is audited as `offering_decision.saved` (before/after of the flags, notes and forecast row). See below |
 | `GET /api/offering-decisions?termId=` | Coordinator | Built (`feature/backend-coordinator-workflow`) | One page of the term's decisions. List query plus `bylaw_code`, `course_id`. Sorts: `course_code` (default), `course_title`, `bylaw_code`, `predicted_headcount`, `approved_by_name`, `approved_at`, `updated_at`, `created_at` |
 | `GET /api/admin/users/summary` | Admin | Built (`feature/backend-admin`) | `{ total_active, total, students, students_on_2025, advisors, coordinators, admins }` (active accounts, except `total`) |
 | `GET /api/admin/users` | Admin | Built (`feature/backend-admin`) | One page of accounts. List query plus `role`, `status` (`active`/`inactive`). Sorts: `display_id` (default), `full_name`, `username`, `role`, `status`, `created_at`. Row below |
@@ -156,7 +158,7 @@ Returned by login, signup, `/api/me` and onboarding. Never contains password dat
 - `credits_passed` counts each course once, even if it was passed twice.
 - `cgpa`: the highest grade per course counts (confirmed by the doctor on 2026-11-27). Only courses with `counts_in_gpa = true` and letters that have grade points take part. String such as `"2.91"`, or null.
 - `term_gpa`: every graded attempt in that term.
-- `standing`: the highest `standing_band` whose minimum the passed credits reach. Null when the bylaw has no numbered bands (the old bylaw today).
+- `standing`: the highest `standing_band` whose minimum the passed credits reach. Both bylaws have numbered bands (old: 0, 36, 71, 106 since the team decision of 2026-11-27), so it is null only when a bylaw has none.
 - Terms are oldest first (spring, summer, fall within a year). `in_progress` lists attempts whose `attempt_state` is `unresolved`.
 - Not included yet: `credit_limit`, `planning_term` (need the forecast engine) and `credits_by_area` (no area column).
 
