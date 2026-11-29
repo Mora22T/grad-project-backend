@@ -20,7 +20,7 @@
     "test:db-hours": "node --test scripts/test-component-hours.js",
     "db:seed": "node scripts/db-seed.js",
     "db:import": "node scripts/db-import.js",
-    "test:app": "node --test --test-concurrency=1 scripts/test-app-layer.js scripts/test-student-workflow.js scripts/test-offering-decisions.js scripts/test-admin.js scripts/test-coordinator-reads.js scripts/test-forecast-api.js scripts/test-forecast-runs.js",
+    "test:app": "node --test --test-concurrency=1 scripts/test-app-layer.js scripts/test-student-workflow.js scripts/test-offering-decisions.js scripts/test-admin.js scripts/test-coordinator-reads.js scripts/test-forecast-api.js scripts/test-forecast-runs.js scripts/test-advisor-accounts.js",
     "user:create": "node src/cli/create-staff-user.js",
     "user:reset-password": "node src/cli/reset-staff-password.js",
     "test:forecast-utils": "node --test scripts/test-forecast-utils.js",
