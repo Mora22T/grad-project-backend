@@ -2,14 +2,14 @@
 
 Every API call the frontend makes, and whether the backend serves it.
 
-Snapshot 2026-11-29, after frontend #64 (first taken 2026-11-27), from frontend `main` (`src/services/api/`) and backend `main` (`src/routes/index.js`). Owner: Omar. This file lists what exists; it approves nothing. Only rows marked **Built** or **Planned** are in the [API contract](api-contract.md). A **Mock only** row is a proposal made by a frontend mock: it has no agreed shape and no backend owner until the team adds it to the contract.
+Snapshot 2026-11-29, after frontend #64 and the advisor and student routes (first taken 2026-11-27), from frontend `main` (`src/services/api/`) and backend `main` (`src/routes/index.js`). Owner: Omar. This file lists what exists; it approves nothing. Only rows marked **Built** or **Planned** are in the [API contract](api-contract.md). A **Mock only** row is a proposal made by a frontend mock: it has no agreed shape and no backend owner until the team adds it to the contract.
 
 | Status | Calls |
 |---|---|
-| Built | 92 |
+| Built | 102 |
 | Planned (in the contract, with owner) | 2 |
-| Mock only (not in the contract) | 13 |
-| Phase 2 (advisor) | 6 |
+| Mock only (not in the contract) | 9 |
+| Phase 2 (advisor) | 0 |
 | **Total** | **113** |
 
 Paths are relative to `/api`. `:id`-style parts are path parameters. Query strings are left out.
@@ -18,11 +18,10 @@ Paths are relative to `/api`. `:id`-style parts are path parameters. Query strin
 
 - **Admin (Omar):** every call is built. Imports, snapshots and faculty answer empty lists (no tables yet), and creating an import or snapshot answers `501 NOT_AVAILABLE`.
 - **Coordinator (Abdelrahman):** offering decisions, data gaps, terms, bylaw reference, study-plan baseline and decision history are built (the last four merged 2026-11-29 before Backend B's review; backend #39, #52). The frontend reaches the new four only through `VITE_REAL_API_PATHS` (frontend #60), because the forecast pages are still on mocks. Forecast runs are built (Ayman, `feature/forecast-engine`). Course rules and explanations are planned with owners. No coordinator call is mock only any more: the dashboard and Section calculation are built from the run's course rows (frontend #64), so their proposed routes were dropped.
-- **Advisor calls stay on mocks:** every advisor call (`readAdvisorProposal`) answers `501` (`ADVISOR_PROPOSAL_UNAVAILABLE`) in the browser when mocks are off or the path is in `VITE_REAL_API_PATHS`. Phase 2: nothing reaches the backend.
-- **Student (Hamza):** sign-up, onboarding, password change and the academic record are built. The dashboard, my-courses and expected-offerings calls are mock only.
+- **Advisor:** all six advisor calls are built (Omar's decision, 2026-11-29: read-only advisor views over assigned students). The frontend still guards them with `readAdvisorProposal` (`501` off mocks) until it is wired.
+- **Student (Hamza):** sign-up, onboarding, password change and the academic record are built. The dashboard, my-courses and expected-offerings calls are built (2026-11-29); the pages still use mocks until Hamza wires them. Sign-in with the university ID alone is built (`POST /auth/student-login`); the login page does not call it yet.
 - **Shared pages (Hamza):** the profile page can move to `GET /me` and `PATCH /me/onboarding`, which are built (proposal). Notifications and help have no backend design.
 - **Password reset:** the forgot/reset flow needs email delivery, which the team has not decided on.
-- **Advisor:** the contract reserves advisors for Phase 2. These calls stay on mocks; do not build them in Phase 1.
 
 ## Sign-in and account
 
@@ -59,10 +58,10 @@ Screen owner: Hamza.
 | Call | Frontend module | Status | Notes |
 |---|---|---|---|
 | `GET /student/academic-data` | `student/student.js` | Built |  |
-| `GET /student/dashboard` | `student/student.js` | Mock only | Not designed. `GET /student/academic-data` (built) holds the record |
-| `GET /student/expected-offerings` | `student/student.js` | Mock only | Assumption: depends on forecast output (Ayman) |
-| `GET /student/expected-offerings/:courseId` | `student/student.js` | Mock only | Assumption: depends on forecast output (Ayman) |
-| `GET /student/my-courses` | `student/student.js` | Mock only | Not designed. Current enrollments are in `GET /student/academic-data` |
+| `GET /student/dashboard` | `student/student.js` | Built | Omar, 2026-11-29 |
+| `GET /student/expected-offerings` | `student/student.js` | Built | Omar, 2026-11-29 |
+| `GET /student/expected-offerings/:courseId` | `student/student.js` | Built | Omar, 2026-11-29 |
+| `GET /student/my-courses` | `student/student.js` | Built | Omar, 2026-11-29 |
 
 ## Coordinator
 
@@ -98,12 +97,12 @@ Screen owner: Abdelrahman.
 
 | Call | Frontend module | Status | Notes |
 |---|---|---|---|
-| `GET /advisor/dashboard` | `advisor/dashboard.js` | Phase 2 (advisor has no Phase 1 routes) |  |
-| `GET /advisor/offerings` | `advisor/offerings.js` | Phase 2 (advisor has no Phase 1 routes) |  |
-| `GET /advisor/offerings/:courseId` | `advisor/offerings.js` | Phase 2 (advisor has no Phase 1 routes) |  |
-| `GET /advisor/students` | `advisor/students.js` | Phase 2 (advisor has no Phase 1 routes) |  |
-| `GET /advisor/students/:studentId` | `advisor/students.js` | Phase 2 (advisor has no Phase 1 routes) |  |
-| `GET /advisor/students/:studentId/courses` | `advisor/students.js` | Phase 2 (advisor has no Phase 1 routes) |  |
+| `GET /advisor/dashboard` | `advisor/dashboard.js` | Built | Omar, 2026-11-29; only assigned students |
+| `GET /advisor/offerings` | `advisor/offerings.js` | Built | Omar, 2026-11-29; only assigned students |
+| `GET /advisor/offerings/:courseId` | `advisor/offerings.js` | Built | Omar, 2026-11-29; only assigned students |
+| `GET /advisor/students` | `advisor/students.js` | Built | Omar, 2026-11-29; only assigned students |
+| `GET /advisor/students/:studentId` | `advisor/students.js` | Built | Omar, 2026-11-29; only assigned students |
+| `GET /advisor/students/:studentId/courses` | `advisor/students.js` | Built | Omar, 2026-11-29; only assigned students |
 
 ## Admin
 

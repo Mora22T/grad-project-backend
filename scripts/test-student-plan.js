@@ -1,0 +1,252 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import {
+  call,
+  pool,
+  sessionCookie,
+  startServer,
+  stopServer,
+} from "./test-api-helpers.js";
+
+const { hashPassword } = await import("../src/services/user.service.js");
+
+// The student's plan views on the SYN fixtures: my courses, expected offerings, one
+// offering and the dashboard, against a fresh baseline run for fall 2026.
+const COORDINATOR = "zz_test_plan_coord";
+const PASSWORD = "plan-pass-123";
+const WITH_SHEET = "SYN-0005";
+const NO_TRACK = "SYN-0001";
+let coordCookie;
+let cookies = {};
+let target;
+let runId;
+const createdStudentUsers = [];
+
+async function cleanUp() {
+  if (runId) {
+    await pool.query(
+      `DELETE FROM forecast_line WHERE offering_forecast_id IN
+         (SELECT id FROM offering_forecast WHERE forecast_run_id = $1)`,
+      [runId],
+    );
+    await pool.query(
+      "DELETE FROM offering_forecast WHERE forecast_run_id = $1",
+      [runId],
+    );
+  }
+  const names = [COORDINATOR, ...createdStudentUsers];
+  await pool.query("DELETE FROM audit_event WHERE actor_username = ANY($1)", [
+    names,
+  ]);
+  await pool.query("DELETE FROM app_user WHERE username = ANY($1)", [names]);
+}
+
+async function studentCookie(universityId) {
+  const existing = await pool.query(
+    "SELECT 1 FROM app_user u JOIN student s ON s.id = u.student_id WHERE s.university_id = $1",
+    [universityId],
+  );
+  const res = await call("POST", "/api/auth/student-login", {
+    body: { university_id: universityId },
+  });
+  assert.equal(res.status, 200);
+  if (!existing.rows.length) createdStudentUsers.push(res.json.user.username);
+  return sessionCookie(res);
+}
+
+const termId = (year, type) =>
+  pool
+    .query(
+      "SELECT id::int AS id FROM academic_term WHERE academic_year = $1 AND term_type = $2",
+      [year, type],
+    )
+    .then((r) => r.rows[0]?.id);
+
+before(async () => {
+  await startServer();
+  await cleanUp();
+  target = await termId(2026, "fall");
+  const cutoff = await termId(2026, "spring");
+  assert.ok(target && cutoff, "needs the SYN fixtures (db/fixtures/test)");
+  await pool.query(
+    `INSERT INTO app_user (role, username, password_hash) VALUES ('coordinator', $1, $2)`,
+    [COORDINATOR, await hashPassword(PASSWORD)],
+  );
+  coordCookie = sessionCookie(
+    await call("POST", "/api/auth/login", {
+      body: { username: COORDINATOR, password: PASSWORD },
+    }),
+  );
+  const run = await call("POST", "/api/forecast-runs", {
+    cookie: coordCookie,
+    body: { targetTermId: target, informationCutoffTermId: cutoff },
+  });
+  assert.equal(run.status, 201);
+  runId = run.json.forecast_run_id;
+  cookies.sheet = await studentCookie(WITH_SHEET);
+  cookies.none = await studentCookie(NO_TRACK);
+});
+
+after(async () => {
+  await cleanUp();
+  await stopServer();
+});
+
+test("student routes are for students only and refuse unknown query keys", async () => {
+  assert.equal(
+    (await call("GET", "/api/student/my-courses", { cookie: coordCookie }))
+      .status,
+    403,
+  );
+  assert.equal((await call("GET", "/api/student/my-courses")).status, 401);
+  assert.equal(
+    (
+      await call("GET", "/api/student/my-courses?student_id=1", {
+        cookie: cookies.sheet,
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await call("GET", "/api/student/dashboard?academic_term_id=999999", {
+        cookie: cookies.sheet,
+      })
+    ).status,
+    400,
+  );
+});
+
+test("my courses: remaining plan courses with eligibility and the term's offering", async () => {
+  const res = await call(
+    "GET",
+    `/api/student/my-courses?academic_term_id=${target}&page_size=100`,
+    { cookie: cookies.sheet },
+  );
+  assert.equal(res.status, 200);
+  const body = res.json;
+  assert.equal(body.has_template, true);
+  assert.equal(body.source_sheet, "Science_Intensive_bigdata");
+  assert.equal(body.term.id, target);
+  assert.equal(body.run.id, runId);
+  assert.ok(body.items.length > 0);
+  assert.equal(body.total, body.summary.remaining);
+
+  const passed = await pool.query(
+    `SELECT e.course_id::int AS id FROM enrollment e JOIN student s ON s.id = e.student_id
+      WHERE s.university_id = $1 AND e.attempt_state = 'passed'`,
+    [WITH_SHEET],
+  );
+  const passedIds = new Set(passed.rows.map((r) => r.id));
+  const orders = body.items.map((i) => i.plan_order);
+  assert.deepEqual(
+    orders,
+    [...orders].sort((a, b) => a - b),
+  );
+  for (const item of body.items) {
+    assert.ok(!passedIds.has(item.course_id), `${item.code} is passed`);
+    assert.ok(
+      ["eligible", "not_eligible", "unresolved"].includes(item.eligibility),
+    );
+    assert.ok(["behind", "this_term", "later"].includes(item.plan_status));
+    if (item.eligibility === "eligible" && item.requisite_groups.length) {
+      assert.ok(
+        item.requisite_groups.some((g) => g.satisfied === true),
+        item.code,
+      );
+    }
+    if (item.eligibility === "not_eligible") {
+      assert.ok(
+        item.requisite_groups.every((g) => g.satisfied === false),
+        item.code,
+      );
+    }
+    assert.equal(
+      item.expected_for_me,
+      item.plan_status !== "later" &&
+        item.eligibility === "eligible" &&
+        item.offering.decision_status !== "not_open",
+    );
+  }
+  assert.ok(body.items.some((i) => i.offering.forecast_run_id === runId));
+
+  const eligibleOnly = await call(
+    "GET",
+    `/api/student/my-courses?academic_term_id=${target}&eligibility=eligible`,
+    { cookie: cookies.sheet },
+  );
+  assert.ok(eligibleOnly.json.items.every((i) => i.eligibility === "eligible"));
+});
+
+test("a student with no plan sheet gets an empty list, not an error", async () => {
+  const res = await call(
+    "GET",
+    `/api/student/my-courses?academic_term_id=${target}`,
+    {
+      cookie: cookies.none,
+    },
+  );
+  assert.equal(res.status, 200);
+  assert.equal(res.json.has_template, false);
+  assert.equal(res.json.items.length, 0);
+});
+
+test("expected offerings stay inside the student's bylaw", async () => {
+  const res = await call(
+    "GET",
+    `/api/student/expected-offerings?academic_term_id=${target}&page_size=100`,
+    { cookie: cookies.sheet },
+  );
+  assert.equal(res.status, 200);
+  assert.ok(res.json.items.length > 0);
+  const codes = await pool.query(
+    `SELECT c.id::int AS id FROM course c JOIN bylaw b ON b.id = c.bylaw_id WHERE b.code = 'old_cs'`,
+  );
+  const oldIds = new Set(codes.rows.map((r) => r.id));
+  assert.ok(res.json.items.every((row) => oldIds.has(row.course_id)));
+
+  const first = res.json.items[0];
+  const detail = await call(
+    "GET",
+    `/api/student/expected-offerings/${first.course_id}?academic_term_id=${target}`,
+    { cookie: cookies.sheet },
+  );
+  assert.equal(detail.status, 200);
+  assert.equal(detail.json.course.id, first.course_id);
+  assert.ok(Array.isArray(detail.json.requisite_groups));
+  assert.equal(detail.json.reasons.length, 4);
+
+  const newCourse = await pool.query(
+    `SELECT c.id::int AS id FROM course c JOIN bylaw b ON b.id = c.bylaw_id
+      WHERE b.code = 'bylaw_2025' LIMIT 1`,
+  );
+  assert.equal(
+    (
+      await call(
+        "GET",
+        `/api/student/expected-offerings/${newCourse.rows[0].id}`,
+        {
+          cookie: cookies.sheet,
+        },
+      )
+    ).status,
+    404,
+  );
+});
+
+test("dashboard: record summary, plan position and decision counts", async () => {
+  const res = await call(
+    "GET",
+    `/api/student/dashboard?academic_term_id=${target}`,
+    {
+      cookie: cookies.sheet,
+    },
+  );
+  assert.equal(res.status, 200);
+  assert.equal(res.json.planning_term.id, target);
+  assert.ok(res.json.planning_position.study_year >= 1);
+  assert.ok("open" in res.json.decision_counts);
+  assert.ok(res.json.summary.graduation_credits > 0);
+  assert.ok(res.json.expected_this_term.every((i) => i.expected_for_me));
+  assert.equal(JSON.stringify(res.json).includes("password"), false);
+});

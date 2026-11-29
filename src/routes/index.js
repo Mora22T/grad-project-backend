@@ -155,7 +155,16 @@ import {
   listQuerySchema,
   putDecision,
 } from "../controllers/offeringDecision.controller.js";
-import { academicData } from "../controllers/student.controller.js";
+import {
+  academicData,
+  expectedOfferingsQuerySchema,
+  getExpectedOffering,
+  getExpectedOfferings,
+  getMyCourses,
+  getStudentDashboard,
+  myCoursesQuerySchema,
+  termQuerySchema,
+} from "../controllers/student.controller.js";
 import { getCoordinatorDataGaps } from "../controllers/dataGap.controller.js";
 import {
   decisionHistoryQuerySchema,
@@ -174,6 +183,18 @@ import {
   getForecastRuns,
   postForecastRun,
 } from "../controllers/forecastRun.controller.js";
+import {
+  advisorCoursesQuerySchema,
+  advisorOfferingQuerySchema,
+  advisorOfferingsQuerySchema,
+  advisorStudentsQuerySchema,
+  getAdvisorDashboard,
+  getAdvisorOffering,
+  getAdvisorOfferings,
+  getAdvisorStudent,
+  getAdvisorStudentCourses,
+  getAdvisorStudents,
+} from "../controllers/advisor.controller.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import { authRateLimit } from "../middleware/rateLimit.js";
 import { validate } from "../middleware/validate.js";
@@ -240,6 +261,31 @@ apiRouter.get(
   requireRole("student"),
   academicData,
 );
+const student = [authenticate, requireRole("student")];
+apiRouter.get(
+  "/student/dashboard",
+  ...student,
+  validate({ query: termQuerySchema }),
+  getStudentDashboard,
+);
+apiRouter.get(
+  "/student/my-courses",
+  ...student,
+  validate({ query: myCoursesQuerySchema }),
+  getMyCourses,
+);
+apiRouter.get(
+  "/student/expected-offerings",
+  ...student,
+  validate({ query: expectedOfferingsQuerySchema }),
+  getExpectedOfferings,
+);
+apiRouter.get(
+  "/student/expected-offerings/:courseId",
+  ...student,
+  validate({ query: termQuerySchema }),
+  getExpectedOffering,
+);
 
 // Coordinator only
 apiRouter.put(
@@ -264,6 +310,35 @@ apiRouter.get(
   getCoordinatorDataGaps,
 );
 const coordinator = [authenticate, requireRole("coordinator")];
+
+// Advisor reads: only the advisor's assigned students (Omar, 2026-11-29).
+const advisor = [authenticate, requireRole("advisor")];
+apiRouter.get("/advisor/dashboard", ...advisor, getAdvisorDashboard);
+apiRouter.get(
+  "/advisor/students",
+  ...advisor,
+  validate({ query: advisorStudentsQuerySchema }),
+  getAdvisorStudents,
+);
+apiRouter.get("/advisor/students/:studentId", ...advisor, getAdvisorStudent);
+apiRouter.get(
+  "/advisor/students/:studentId/courses",
+  ...advisor,
+  validate({ query: advisorCoursesQuerySchema }),
+  getAdvisorStudentCourses,
+);
+apiRouter.get(
+  "/advisor/offerings",
+  ...advisor,
+  validate({ query: advisorOfferingsQuerySchema }),
+  getAdvisorOfferings,
+);
+apiRouter.get(
+  "/advisor/offerings/:courseId",
+  ...advisor,
+  validate({ query: advisorOfferingQuerySchema }),
+  getAdvisorOffering,
+);
 
 // Advisor assignment: coordinators and admins (Omar, 2026-11-29).
 const assigners = [authenticate, requireRole("coordinator", "admin")];
