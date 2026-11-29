@@ -8,7 +8,8 @@ Snapshot 2026-11-29 (first taken 2026-11-27), from frontend `main` (`src/service
 |---|---|
 | Built | 83 |
 | Planned (in the contract, with owner) | 6 |
-| Mock only (not in the contract) | 21 |
+| Proposed (draft in the contract, awaiting Backend B) | 5 |
+| Mock only (not in the contract) | 16 |
 | Phase 2 (advisor) | 6 |
 | **Total** | **116** |
 
