@@ -2,26 +2,26 @@
 
 Every API call the frontend makes, and whether the backend serves it.
 
-Snapshot 2026-11-27, taken from frontend `main` (`src/services/api/`) and backend `main` (`src/routes/index.js`). Owner: Omar. This file lists what exists; it approves nothing. Only rows marked **Built** or **Planned** are in the [API contract](api-contract.md). A **Mock only** row is a proposal made by a frontend mock: it has no agreed shape and no backend owner until the team adds it to the contract.
+Snapshot 2026-11-29, after frontend #64 and the advisor and student routes (first taken 2026-11-27), from frontend `main` (`src/services/api/`) and backend `main` (`src/routes/index.js`). Owner: Omar. This file lists what exists; it approves nothing. Only rows marked **Built** or **Planned** are in the [API contract](api-contract.md). A **Mock only** row is a proposal made by a frontend mock: it has no agreed shape and no backend owner until the team adds it to the contract.
 
 | Status | Calls |
 |---|---|
-| Built | 83 |
-| Planned (in the contract, with owner) | 6 |
-| Mock only (not in the contract) | 21 |
-| Phase 2 (advisor) | 6 |
-| **Total** | **116** |
+| Built | 102 |
+| Planned (in the contract, with owner) | 2 |
+| Mock only (not in the contract) | 9 |
+| Phase 2 (advisor) | 0 |
+| **Total** | **113** |
 
 Paths are relative to `/api`. `:id`-style parts are path parameters. Query strings are left out.
 
 ## What this means for each screen owner
 
 - **Admin (Omar):** every call is built. Imports, snapshots and faculty answer empty lists (no tables yet), and creating an import or snapshot answers `501 NOT_AVAILABLE`.
-- **Coordinator (Abdelrahman):** offering decisions are built. Forecast runs, course rules and explanations are planned with owners. Eight calls are mock only. Four of them (terms, bylaw reference, study-plan baseline) could reuse the admin reads with coordinator access (proposal, needs a contract change); two (sections) fall in Ayman's section-calculation work.
-- **Student (Hamza):** sign-up, onboarding, password change and the academic record are built. The dashboard, my-courses and expected-offerings calls are mock only.
+- **Coordinator (Abdelrahman):** offering decisions, data gaps, terms, bylaw reference, study-plan baseline and decision history are built (the last four merged 2026-11-29 before Backend B's review; backend #39, #52). The frontend reaches the new four only through `VITE_REAL_API_PATHS` (frontend #60), because the forecast pages are still on mocks. Forecast runs are built (Ayman, `feature/forecast-engine`). Course rules and explanations are planned with owners. No coordinator call is mock only any more: the dashboard and Section calculation are built from the run's course rows (frontend #64), so their proposed routes were dropped.
+- **Advisor:** all six advisor calls are built (Omar's decision, 2026-11-29: read-only advisor views over assigned students). The frontend still guards them with `readAdvisorProposal` (`501` off mocks) until it is wired.
+- **Student (Hamza):** sign-up, onboarding, password change and the academic record are built. The dashboard, my-courses and expected-offerings calls are built (2026-11-29); the pages still use mocks until Hamza wires them. Sign-in with the university ID alone is built (`POST /auth/student-login`); the login page does not call it yet.
 - **Shared pages (Hamza):** the profile page can move to `GET /me` and `PATCH /me/onboarding`, which are built (proposal). Notifications and help have no backend design.
 - **Password reset:** the forgot/reset flow needs email delivery, which the team has not decided on.
-- **Advisor:** the contract reserves advisors for Phase 2. These calls stay on mocks; do not build them in Phase 1.
 
 ## Sign-in and account
 
@@ -58,10 +58,10 @@ Screen owner: Hamza.
 | Call | Frontend module | Status | Notes |
 |---|---|---|---|
 | `GET /student/academic-data` | `student/student.js` | Built |  |
-| `GET /student/dashboard` | `student/student.js` | Mock only | Not designed. `GET /student/academic-data` (built) holds the record |
-| `GET /student/expected-offerings` | `student/student.js` | Mock only | Assumption: depends on forecast output (Ayman) |
-| `GET /student/expected-offerings/:courseId` | `student/student.js` | Mock only | Assumption: depends on forecast output (Ayman) |
-| `GET /student/my-courses` | `student/student.js` | Mock only | Not designed. Current enrollments are in `GET /student/academic-data` |
+| `GET /student/dashboard` | `student/student.js` | Built | Omar, 2026-11-29 |
+| `GET /student/expected-offerings` | `student/student.js` | Built | Omar, 2026-11-29 |
+| `GET /student/expected-offerings/:courseId` | `student/student.js` | Built | Omar, 2026-11-29 |
+| `GET /student/my-courses` | `student/student.js` | Built | Omar, 2026-11-29 |
 
 ## Coordinator
 
@@ -69,20 +69,17 @@ Screen owner: Abdelrahman.
 
 | Call | Frontend module | Status | Notes |
 |---|---|---|---|
-| `GET /coordinator/bylaw-reference` | `coordinator/rules.js` | Mock only | Proposal: reuse the admin bylaw reads with coordinator access |
-| `GET /coordinator/dashboard` | `coordinator/dashboard.js` | Mock only | Not designed (assumption: built from forecast runs and decisions) |
-| `GET /coordinator/decision-history` | `coordinator/decisionHistory.js` | Mock only | Waits on the decision-history question (BRIEF §11 item 9) |
-| `GET /coordinator/forecast-runs/:runId/sections` | `coordinator/sections.js` | Mock only | Section calculation is in Ayman's branch plan (`section-calculation-engine`) |
-| `GET /coordinator/forecast-runs/:runId/sections/:courseId` | `coordinator/sections.js` | Mock only | Section calculation is in Ayman's branch plan (`section-calculation-engine`) |
-| `GET /coordinator/study-plan-baseline` | `coordinator/studyPlans.js` | Mock only | Proposal: reuse the admin study-plan reads with coordinator access |
-| `GET /coordinator/study-plan-baseline/:templateId` | `coordinator/studyPlans.js` | Mock only | Proposal: reuse the admin study-plan reads with coordinator access |
-| `GET /coordinator/terms` | `coordinator/terms.js` | Mock only | Proposal: reuse the admin term reads with coordinator access |
+| `GET /coordinator/bylaw-reference` | `coordinator/rules.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
+| `GET /coordinator/decision-history` | `coordinator/decisionHistory.js` | Built | Reads the `offering_decision.saved` audit rows (no new table). Merged before Backend B's review |
+| `GET /coordinator/study-plan-baseline` | `coordinator/studyPlans.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
+| `GET /coordinator/study-plan-baseline/:templateId` | `coordinator/studyPlans.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
+| `GET /coordinator/terms` | `coordinator/terms.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
 | `GET /courses/:courseId/rules` | `coordinator/rules.js` | Planned, Ayman |  |
 | `GET /data-gaps` | `coordinator/dataGaps.js` | Built |  |
-| `GET /forecast-runs` | `coordinator/forecastRuns.js` | Planned, Ayman |  |
-| `POST /forecast-runs` | `coordinator/forecastRuns.js` | Planned, Ayman |  |
-| `GET /forecast-runs/:runId/courses` | `coordinator/forecastRuns.js` | Planned, Ayman |  |
-| `GET /forecast-runs/:runId/courses/:courseId` | `coordinator/forecastRuns.js` | Planned, Ayman |  |
+| `GET /forecast-runs` | `coordinator/forecastRuns.js` | Built |  |
+| `POST /forecast-runs` | `coordinator/forecastRuns.js` | Built |  |
+| `GET /forecast-runs/:runId/courses` | `coordinator/forecastRuns.js` | Built |  |
+| `GET /forecast-runs/:runId/courses/:courseId` | `coordinator/forecastRuns.js` | Built |  |
 | `GET /offering-decisions` | `coordinator/offeringDecisions.js` | Built |  |
 | `PUT /offering-decisions` | `coordinator/offeringDecisions.js` | Built |  |
 
@@ -100,12 +97,12 @@ Screen owner: Abdelrahman.
 
 | Call | Frontend module | Status | Notes |
 |---|---|---|---|
-| `GET /advisor/dashboard` | `advisor/dashboard.js` | Phase 2 (advisor has no Phase 1 routes) |  |
-| `GET /advisor/offerings` | `advisor/offerings.js` | Phase 2 (advisor has no Phase 1 routes) |  |
-| `GET /advisor/offerings/:courseId` | `advisor/offerings.js` | Phase 2 (advisor has no Phase 1 routes) |  |
-| `GET /advisor/students` | `advisor/students.js` | Phase 2 (advisor has no Phase 1 routes) |  |
-| `GET /advisor/students/:studentId` | `advisor/students.js` | Phase 2 (advisor has no Phase 1 routes) |  |
-| `GET /advisor/students/:studentId/courses` | `advisor/students.js` | Phase 2 (advisor has no Phase 1 routes) |  |
+| `GET /advisor/dashboard` | `advisor/dashboard.js` | Built | Omar, 2026-11-29; only assigned students |
+| `GET /advisor/offerings` | `advisor/offerings.js` | Built | Omar, 2026-11-29; only assigned students |
+| `GET /advisor/offerings/:courseId` | `advisor/offerings.js` | Built | Omar, 2026-11-29; only assigned students |
+| `GET /advisor/students` | `advisor/students.js` | Built | Omar, 2026-11-29; only assigned students |
+| `GET /advisor/students/:studentId` | `advisor/students.js` | Built | Omar, 2026-11-29; only assigned students |
+| `GET /advisor/students/:studentId/courses` | `advisor/students.js` | Built | Omar, 2026-11-29; only assigned students |
 
 ## Admin
 
@@ -115,4 +112,4 @@ All 72 calls are built; see the admin rows in the [API contract](api-contract.md
 
 ## Keeping this file current
 
-Rebuild it when a route is added or a page leaves the mocks. The lists come from the `http.get/post/put/patch/delete("...")` calls in the frontend's `src/services/api/` and the `apiRouter.*` routes in `src/routes/index.js`.
+Rebuild it when a route is added or a page leaves the mocks. The lists come from the `http.get/post/put/patch/delete("...")` calls in the frontend's `src/services/api/` (plus the paths passed to `readForecastProposal`, the local `readDraft` helpers and `readAdvisorProposal`) and the `apiRouter.*` routes in `src/routes/index.js`.

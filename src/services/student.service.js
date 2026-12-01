@@ -1,4 +1,5 @@
 import { query } from "../config/db.js";
+import { bestAttemptPerCourse } from "../utils/academic-calculations.js";
 
 // Student records: the signup check and the student's own academic record.
 // Everything here only reads what Kamel's loaders stored. It decides nothing about
@@ -82,21 +83,6 @@ function gpa(attempts) {
     credits += row.credits;
   }
   return credits ? (points / credits).toFixed(2) : null;
-}
-
-// Keeps one attempt per course: the one with the highest grade points.
-// When a course is repeated, the highest grade counts in the CGPA.
-// Confirmed by the doctor on 2026-11-27 (it replaces the old bylaw Art. 22 "latest grade" rule).
-function bestAttemptPerCourse(attempts) {
-  const best = new Map();
-  for (const row of attempts) {
-    if (row.grade_points === null) continue;
-    const kept = best.get(row.course_id);
-    if (!kept || Number(row.grade_points) > Number(kept.grade_points)) {
-      best.set(row.course_id, row);
-    }
-  }
-  return [...best.values()];
 }
 
 // The standing band the passed credits reach: the highest band whose minimum is met.

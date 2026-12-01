@@ -938,7 +938,8 @@ test("grade scales: real letters, band roles and a replace that is checked and a
   const scale = list.json.items[0];
   assert.equal(scale.passing_floor_letter, "D"); // the band that starts at 50%
   assert.ok(
-    scale.entries[0].min_percentage >= scale.entries.at(-1).min_percentage ?? 0,
+    scale.entries[0].min_percentage >=
+      (scale.entries.at(-1).min_percentage ?? 0),
   );
 
   // Replace on a copy: same letters, then put the originals back.

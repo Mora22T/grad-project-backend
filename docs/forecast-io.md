@@ -7,7 +7,7 @@ Sources: [database-design.md](database-design.md) §3 (`offering_forecast`, `off
 Related: [api-contract.md](api-contract.md), [evidence-format.md](evidence-format.md).
 
 
-## Locked decisions (2026-11-27)
+## Locked decisions (2026-11-27, updated 2026-11-29)
 
 These team and doctor decisions replace older text in this document. Where a seed does not match them yet, the seed is the gap (Backend A), not the rule.
 
@@ -17,13 +17,14 @@ These team and doctor decisions replace older text in this document. Where a see
 | Repeated course | The highest grade counts in the CGPA (confirmed by the doctor). Repeat demand uses each course's past repeat rate from history, not 0 |
 | Cohort and bylaw | Cohort year = the year of the student's earliest term in the file (spring < summer < fall). Cohort 2024 or earlier is `old_cs`; first term in 2025 or later is `bylaw_2025`. The two bylaws are never added together |
 | 2025 credit cap, CGPA 3.0 up to 3.3 | 21 credits after the first semester (no longer null). CGPA exactly 3.00 counts |
-| Old bylaw caps | First semester 19. After the first semester, CGPA above 3.0 up to 21. CGPA below 2.0, 13 |
-| Graduating student | Takes exactly the credits still needed, even above the cap or below CGPA 2.0. Summer 9 for graduating |
+| Old bylaw caps | 19. After the first year (= the student's first 2 regular semesters), CGPA above 3.0 up to 21. CGPA below 2.0, 13 |
+| Graduating student | Takes exactly the credits still needed, even above the cap or below CGPA 2.0, in fall and spring too. The old_cs fall/spring graduating `credit_limit` row has a null maximum; the engine uses the remaining credits. Summer 9 for graduating |
 | Training and internship | Count toward the term cap in both bylaws (`counts_toward_registration_cap` true) |
 | Old standing bands | Freshman 0-35, sophomore 36-70, junior 71-105, senior 106+ passed credits |
-| Senior projects `CSCI 495` / `CSCI 496` | 99 passed credits (team decision, Omar, 2026-11-28) |
+| Senior projects `CSCI 495` / `CSCI 496` | 99 passed credits (was 100; every Intensive sheet reaches Year 4 Fall with 99). No "or concurrent" |
 | Internships `CSCI 490` / `COMM 401` | 67 passed credits (no senior standing) |
 | Track and paths | Inferred from course history: only Media electives `media`, only Big Data `big_data`, both `general`, none null. `general` uses the 4 General templates, copies of the Big Data sheets (team decision 2026-11-28, data gap `old_general_track_big_data_copy`); only null still means no sheet demand |
+| Same course, two codes | Table and sheet codes 201/102, 304/208, 404/305, PHYS 101/101C, ECEN 101/101C are one course, stored under the sheet code. Requisites point at the sheet code |
 | Class sizes | Lecture 60 (75 on request), tutorial 30, computing lab 30, physics and circuits labs 15. No minimum to open |
 ## Whole system
 
@@ -79,6 +80,27 @@ Requisite evaluation and `deriveAttemptState` are Node functions. `attempt_state
 
 Rules 0–7 run in order. The first match wins. Rules 4 and 6 run only for the old bylaw when that course has at least 30 prior attempts. Otherwise the course’s `method` is `simple_count`. Any 2025 course is `simple_count`. An unknown repeat intention is unresolved. Lines are stored only for rules 1–6 and for unresolved pairs. Rules 0 and 7 (`p = 0`) are not stored.
 
+### Ordered rules (report Table 8)
+
+From the Phase 1 report, section 3.9.4. For one student, one course and one target term, the first matching rule decides.
+
+| # | Situation | p |
+|---|---|---|
+| 0 | Elective slot whose course the student has not chosen yet | 0 for every course; once chosen, it is a normal row |
+| 1 | Offering pattern known, and the course is not offered in the target term | 0, even if eligible. History showing the course also runs in the other term overrides a fall-only label. A course counts as offered every summer when it appears in every summer of the history |
+| 2 | Course already passed | 0 if not eligible to repeat or no intention; 1 if eligible and the intention is known. Unknown intention: the course's past repeat rate under the old bylaw (at least 30 prior attempts, else `simple_count`); unresolved under the 2025 bylaw |
+| 3 | A required prerequisite is failed (`F`) in the history and that attempt is not in progress | 0 |
+| 4 | Student is in the course now (`attempt_state = active`) and the target term is the next term. Old bylaw only | The course's historical fail rate (retake demand). 1 is not also assigned |
+| 5 | Student is eligible now, and the official sheet places the course in the target term | 1 |
+| 6 | Course becomes available only if prerequisites now in progress are passed. Old bylaw only | Product of historical pass rates within an AND group; for OR groups, 1 − ∏(1 − group p) |
+| 7 | Anything else, including an eligible course that is not on that term's sheet | 0, not part of the baseline |
+
+- Rule 3 fires only on a known failure. A withdrawal (`W`, `WP`, `WF`) is not a failure and an incomplete is unresolved, so neither fires it. There is no maximum number of attempts.
+- Rule 6: a passed, finished prerequisite contributes 1; a failed one contributes 0 (rule 3 has already fired). Treating OR groups as independent is an assumption.
+- Rates (old bylaw only): passes ÷ attempts for the same course code and bylaw, over attempts strictly before the information cutoff. Withdrawn and incomplete attempts count as attempts, not failures. Fewer than 30 attempts: no rate, `simple_count`, history marked thin. The 30 is a project choice, not a Nile rule.
+- Under the 2025 bylaw no rate is computed, so rules 4 and 6 do not apply and p is 0 or 1, apart from an unresolved repeat.
+- Worked example (report Table 10): student A, rule 5, p 1.00; student B, waiting on one prerequisite with pass rate 0.80, rule 6, p 0.80; student C, enrolled now in a course with fail rate 0.25, rule 4, p 0.25. Headcount 2.05, one lecture section. For the cap: two 3-credit candidates in sheet order under a maximum of 3; the first fits, the second gets p 0.
+
 ### What one run writes
 
 One database transaction, using `insert_offering_forecast` and `insert_forecast_line`:
@@ -122,7 +144,7 @@ The explanation service writes none of these tables.
 |---|---|
 | `unresolved_pair_count` | Students whose `p` for this course is unresolved |
 | `null_cap_student_count` | Students on this course whose matched maximum is null. The 2025 CGPA 3.0-3.3 band is 21 (locked), so this counts only rows a seed still leaves null |
-| `first_year_undefined_student_count` | Old-bylaw students whose first-semester status cannot be read from the file (the 21-credit rule applies after the first semester) |
+| `first_year_undefined_student_count` | Old-bylaw students whose first-year status cannot be read from the file (the 21-credit rule applies after the first year = the first 2 regular semesters) |
 | `cap_flag_unknown_student_count` | Students whose cap trim met a course with a null `counts_toward_registration_cap` |
 
 Class sizes stored on the row, from config, not from the bylaw: lecture 60, tutorial 30, `physics_circuits` lab 15, `computing` lab 30. A missing component stores null for that class size. Implied sections are `ceil(predicted_headcount ÷ class size)`, and null when the class size is null.

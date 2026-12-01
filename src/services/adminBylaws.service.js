@@ -155,7 +155,7 @@ async function passGradeByBylaw() {
 }
 
 // Every bylaw as a list row (bylaw columns, cohort range, pass grade, caps, counts).
-async function allBylawRows() {
+export async function allBylawRows() {
   const [{ rows }, caps, passGrade] = await Promise.all([
     query(BYLAW_ROWS + " ORDER BY b.id"),
     creditCapsByBylaw(),

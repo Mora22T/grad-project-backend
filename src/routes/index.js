@@ -1,5 +1,7 @@
 import { Router } from "express";
 import {
+  advisorSignup,
+  advisorSignupSchema,
   login,
   loginSchema,
   logout,
@@ -11,8 +13,19 @@ import {
   signup,
   signupLookup,
   signupSchema,
+  studentLogin,
+  studentLoginSchema,
   updatePassword,
 } from "../controllers/auth.controller.js";
+import {
+  assignSchema,
+  assignmentStudentsQuerySchema,
+  getAdvisors,
+  getAssignmentStudents,
+  postUnassign,
+  putAssignments,
+  unassignSchema,
+} from "../controllers/advisorAssignment.controller.js";
 import {
   anyListQuerySchema,
   getEmptyList,
@@ -142,14 +155,52 @@ import {
   listQuerySchema,
   putDecision,
 } from "../controllers/offeringDecision.controller.js";
-import { academicData } from "../controllers/student.controller.js";
+import {
+  academicData,
+  expectedOfferingsQuerySchema,
+  getExpectedOffering,
+  getExpectedOfferings,
+  getMyCourses,
+  getStudentDashboard,
+  myCoursesQuerySchema,
+  termQuerySchema,
+} from "../controllers/student.controller.js";
 import { getCoordinatorDataGaps } from "../controllers/dataGap.controller.js";
+import {
+  decisionHistoryQuerySchema,
+  getBylawReference,
+  getCoordinatorTerms,
+  getDecisionHistory,
+  getStudyPlanBaseline,
+  getStudyPlanBaselineTemplate,
+} from "../controllers/coordinatorReads.controller.js";
+import {
+  createForecastRunSchema,
+  forecastCoursesQuerySchema,
+  forecastRunsQuerySchema,
+  getForecastRunCourseDetail,
+  getForecastRunCourses,
+  getForecastRuns,
+  postForecastRun,
+} from "../controllers/forecastRun.controller.js";
+import {
+  advisorCoursesQuerySchema,
+  advisorOfferingQuerySchema,
+  advisorOfferingsQuerySchema,
+  advisorStudentsQuerySchema,
+  getAdvisorDashboard,
+  getAdvisorOffering,
+  getAdvisorOfferings,
+  getAdvisorStudent,
+  getAdvisorStudentCourses,
+  getAdvisorStudents,
+} from "../controllers/advisor.controller.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import { authRateLimit } from "../middleware/rateLimit.js";
 import { validate } from "../middleware/validate.js";
 
 // All /api routes in one place. Public routes first, then the ones that need a session.
-// Forecast routes are added here when that branch is merged.
+// Forecast routes are part of Backend B: coordinator-only baseline forecast runs.
 export const apiRouter = Router();
 
 // Public
@@ -170,6 +221,19 @@ apiRouter.post(
   authRateLimit,
   validate({ body: signupSchema }),
   signup,
+);
+
+apiRouter.post(
+  "/auth/student-login",
+  authRateLimit,
+  validate({ body: studentLoginSchema }),
+  studentLogin,
+);
+apiRouter.post(
+  "/auth/signup/advisor",
+  authRateLimit,
+  validate({ body: advisorSignupSchema }),
+  advisorSignup,
 );
 
 apiRouter.post("/auth/logout", authRateLimit, logout);
@@ -197,6 +261,31 @@ apiRouter.get(
   requireRole("student"),
   academicData,
 );
+const student = [authenticate, requireRole("student")];
+apiRouter.get(
+  "/student/dashboard",
+  ...student,
+  validate({ query: termQuerySchema }),
+  getStudentDashboard,
+);
+apiRouter.get(
+  "/student/my-courses",
+  ...student,
+  validate({ query: myCoursesQuerySchema }),
+  getMyCourses,
+);
+apiRouter.get(
+  "/student/expected-offerings",
+  ...student,
+  validate({ query: expectedOfferingsQuerySchema }),
+  getExpectedOfferings,
+);
+apiRouter.get(
+  "/student/expected-offerings/:courseId",
+  ...student,
+  validate({ query: termQuerySchema }),
+  getExpectedOffering,
+);
 
 // Coordinator only
 apiRouter.put(
@@ -219,6 +308,107 @@ apiRouter.get(
   requireRole("coordinator"),
   validate({ query: dataGapsQuerySchema }),
   getCoordinatorDataGaps,
+);
+const coordinator = [authenticate, requireRole("coordinator")];
+
+// Advisor reads: only the advisor's assigned students (Omar, 2026-11-29).
+const advisor = [authenticate, requireRole("advisor")];
+apiRouter.get("/advisor/dashboard", ...advisor, getAdvisorDashboard);
+apiRouter.get(
+  "/advisor/students",
+  ...advisor,
+  validate({ query: advisorStudentsQuerySchema }),
+  getAdvisorStudents,
+);
+apiRouter.get("/advisor/students/:studentId", ...advisor, getAdvisorStudent);
+apiRouter.get(
+  "/advisor/students/:studentId/courses",
+  ...advisor,
+  validate({ query: advisorCoursesQuerySchema }),
+  getAdvisorStudentCourses,
+);
+apiRouter.get(
+  "/advisor/offerings",
+  ...advisor,
+  validate({ query: advisorOfferingsQuerySchema }),
+  getAdvisorOfferings,
+);
+apiRouter.get(
+  "/advisor/offerings/:courseId",
+  ...advisor,
+  validate({ query: advisorOfferingQuerySchema }),
+  getAdvisorOffering,
+);
+
+// Advisor assignment: coordinators and admins (Omar, 2026-11-29).
+const assigners = [authenticate, requireRole("coordinator", "admin")];
+apiRouter.get("/advisor-assignments/advisors", ...assigners, getAdvisors);
+apiRouter.get(
+  "/advisor-assignments/students",
+  ...assigners,
+  validate({ query: assignmentStudentsQuerySchema }),
+  getAssignmentStudents,
+);
+apiRouter.put(
+  "/advisor-assignments",
+  ...assigners,
+  validate({ body: assignSchema }),
+  putAssignments,
+);
+apiRouter.post(
+  "/advisor-assignments/unassign",
+  ...assigners,
+  validate({ body: unassignSchema }),
+  postUnassign,
+);
+apiRouter.get("/coordinator/terms", ...coordinator, getCoordinatorTerms);
+apiRouter.get(
+  "/coordinator/bylaw-reference",
+  ...coordinator,
+  getBylawReference,
+);
+apiRouter.get(
+  "/coordinator/study-plan-baseline",
+  ...coordinator,
+  getStudyPlanBaseline,
+);
+apiRouter.get(
+  "/coordinator/study-plan-baseline/:templateId",
+  ...coordinator,
+  getStudyPlanBaselineTemplate,
+);
+apiRouter.get(
+  "/coordinator/decision-history",
+  ...coordinator,
+  validate({ query: decisionHistoryQuerySchema }),
+  getDecisionHistory,
+);
+apiRouter.post(
+  "/forecast-runs",
+  authenticate,
+  requireRole("coordinator"),
+  validate({ body: createForecastRunSchema }),
+  postForecastRun,
+);
+apiRouter.get(
+  "/forecast-runs",
+  authenticate,
+  requireRole("coordinator"),
+  validate({ query: forecastRunsQuerySchema }),
+  getForecastRuns,
+);
+apiRouter.get(
+  "/forecast-runs/:runId/courses",
+  authenticate,
+  requireRole("coordinator"),
+  validate({ query: forecastCoursesQuerySchema }),
+  getForecastRunCourses,
+);
+apiRouter.get(
+  "/forecast-runs/:runId/courses/:courseId",
+  authenticate,
+  requireRole("coordinator"),
+  getForecastRunCourseDetail,
 );
 
 // Admin only
