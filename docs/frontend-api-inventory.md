@@ -2,39 +2,35 @@
 
 Every API call the frontend makes, and whether the backend serves it.
 
-Snapshot 2026-11-29, after frontend #64 and the advisor and student routes (first taken 2026-11-27), from frontend `main` (`src/services/api/`) and backend `main` (`src/routes/index.js`). Owner: Omar. This file lists what exists; it approves nothing. Only rows marked **Built** or **Planned** are in the [API contract](api-contract.md). A **Mock only** row is a proposal made by a frontend mock: it has no agreed shape and no backend owner until the team adds it to the contract.
+Snapshot 2026-12-01, after frontend #64-#72 (no mock data in the app; password reset dropped) (first taken 2026-11-27), from frontend `main` (`src/services/api/`) and backend `main` (`src/routes/index.js`). Owner: Omar. This file lists what exists; it approves nothing. Only rows marked **Built** or **Planned** are in the [API contract](api-contract.md). A **Not built** row is a call the frontend makes with no backend route; the app has no mock data, so the page shows "Not connected yet" (the `NOT_WIRED` list in the frontend's `src/services/http.js`).
 
 | Status | Calls |
 |---|---|
-| Built | 102 |
+| Built | 106 |
 | Planned (in the contract, with owner) | 2 |
-| Mock only (not in the contract) | 9 |
-| Phase 2 (advisor) | 0 |
-| **Total** | **113** |
+| Not built (not in the contract; the page shows "Not connected yet") | 6 |
+| **Total** | **114** |
 
 Paths are relative to `/api`. `:id`-style parts are path parameters. Query strings are left out.
 
 ## What this means for each screen owner
 
-- **Admin (Omar):** every call is built. Imports, snapshots and faculty answer empty lists (no tables yet), and creating an import or snapshot answers `501 NOT_AVAILABLE`.
-- **Coordinator (Abdelrahman):** offering decisions, data gaps, terms, bylaw reference, study-plan baseline and decision history are built (the last four merged 2026-11-29 before Backend B's review; backend #39, #52). The frontend reaches the new four only through `VITE_REAL_API_PATHS` (frontend #60), because the forecast pages are still on mocks. Forecast runs are built (Ayman, `feature/forecast-engine`). Course rules and explanations are planned with owners. No coordinator call is mock only any more: the dashboard and Section calculation are built from the run's course rows (frontend #64), so their proposed routes were dropped.
-- **Advisor:** all six advisor calls are built (Omar's decision, 2026-11-29: read-only advisor views over assigned students). The frontend still guards them with `readAdvisorProposal` (`501` off mocks) until it is wired.
-- **Student (Hamza):** sign-up, onboarding, password change and the academic record are built. The dashboard, my-courses and expected-offerings calls are built (2026-11-29); the pages still use mocks until Hamza wires them. Sign-in with the university ID alone is built (`POST /auth/student-login`); the login page does not call it yet.
-- **Shared pages (Hamza):** the profile page can move to `GET /me` and `PATCH /me/onboarding`, which are built (proposal). Notifications and help have no backend design.
-- **Password reset:** the forgot/reset flow needs email delivery, which the team has not decided on.
+- **Admin (Omar):** every call is built. Imports, snapshots and faculty answer empty lists (no tables yet), and creating an import or snapshot answers `501 NOT_AVAILABLE`. The real import pipeline is Omar's (decided 2026-12-01).
+- **Coordinator (Abdelrahman):** every call is built except course rules (`GET /courses/:courseId/rules`, Ayman) and explanations (`POST /explanations`, waits for FastAPI). Those two pages show "Not connected yet".
+- **Advisor:** all six advisor calls are built and wired (read-only views over assigned students). Advisor assignment (coordinators and admins) is built and wired.
+- **Student (Hamza):** sign-in by university ID, the academic record, dashboard, my courses and expected offerings are built and wired. There is no student password signup and no password reset (both dropped).
+- **Shared pages (Hamza):** profile uses `GET /me` and `PATCH /me/onboarding`. Notifications and help have no backend yet; Hamza owns them (decided 2026-12-01).
+- **Not in the app any more:** password reset pages and student signup (decided 2026-11-30 and 2026-12-01). An admin resets a staff password with `npm run user:reset-password`.
 
 ## Sign-in and account
 
 | Call | Frontend module | Status | Notes |
 |---|---|---|---|
-| `POST /auth/forgot-password` | `auth.js` | Mock only | Password reset by email; not decided |
 | `POST /auth/login` | `auth.js` | Built |  |
 | `POST /auth/logout` | `auth.js` | Built |  |
-| `POST /auth/reset-password` | `auth.js` | Mock only | Password reset by email; not decided |
-| `POST /auth/signup` | `auth.js` | Built |  |
-| `POST /auth/signup/lookup` | `auth.js` | Built |  |
-| `GET /auth/verify-reset-token` | `auth.js` | Mock only | Password reset by email; not decided |
 | `GET /me` | `auth.js` | Built |  |
+| `POST /auth/student-login` | `auth.js` | Built | Students sign in with the university ID alone |
+| `POST /auth/signup/advisor` | `auth.js` | Built | Advisor self-signup |
 | `PATCH /me/onboarding` | `auth.js` | Built |  |
 | `PATCH /me/password` | `auth.js` | Built |  |
 
@@ -44,12 +40,12 @@ Screen owner: Hamza.
 
 | Call | Frontend module | Status | Notes |
 |---|---|---|---|
-| `GET /help` | `shared/shared.js` | Mock only | Static help content; not decided whether it needs the API |
-| `GET /notifications` | `shared/shared.js` | Mock only | No notifications table or design yet |
-| `POST /notifications/:id/read` | `shared/shared.js` | Mock only | No notifications table or design yet |
-| `POST /notifications/read-all` | `shared/shared.js` | Mock only | No notifications table or design yet |
-| `GET /profile` | `shared/shared.js` | Mock only | Overlaps `GET /me` and `PATCH /me/onboarding` (built). Proposal: point the profile page at those. `phone` has no column |
-| `PATCH /profile` | `shared/shared.js` | Mock only | Overlaps `GET /me` and `PATCH /me/onboarding` (built). Proposal: point the profile page at those. `phone` has no column |
+| `GET /help` | `shared/shared.js` | Not built | Owner Hamza (decided 2026-12-01). The page shows \"Not connected yet\" |
+| `GET /notifications` | `shared/shared.js` | Not built | Owner Hamza (decided 2026-12-01). The page shows \"Not connected yet\" |
+| `POST /notifications/:id/read` | `shared/shared.js` | Not built | Owner Hamza (decided 2026-12-01). The page shows \"Not connected yet\" |
+| `POST /notifications/read-all` | `shared/shared.js` | Not built | Owner Hamza (decided 2026-12-01). The page shows \"Not connected yet\" |
+| `GET /profile` | `shared/shared.js` | Not built | Overlaps `GET /me` and `PATCH /me/onboarding` (built). Proposal: point the profile page at those. `phone` has no column |
+| `PATCH /profile` | `shared/shared.js` | Not built | Overlaps `GET /me` and `PATCH /me/onboarding` (built). Proposal: point the profile page at those. `phone` has no column |
 
 ## Student
 
@@ -110,6 +106,16 @@ Screen owner: Omar.
 
 All 72 calls are built; see the admin rows in the [API contract](api-contract.md). Modules: `admin/audit.js`, `admin/bylaws.js`, `admin/courses.js`, `admin/creditLimits.js`, `admin/dashboard.js`, `admin/dataGaps.js`, `admin/gradeScales.js`, `admin/imports.js`, `admin/programs.js`, `admin/studyPlans.js`, `admin/terms.js`, `admin/universityData.js`, `admin/users.js`.
 
+## Advisor assignment (coordinator and admin)
+
+| Call | Frontend module | Status | Notes |
+|---|---|---|---|
+| `GET /advisor-assignments/advisors` | `shared/advisorAssignments.js` | Built |  |
+| `GET /advisor-assignments/students` | `shared/advisorAssignments.js` | Built |  |
+| `PUT /advisor-assignments` | `shared/advisorAssignments.js` | Built |  |
+| `POST /advisor-assignments/unassign` | `shared/advisorAssignments.js` | Built |  |
+
 ## Keeping this file current
 
-Rebuild it when a route is added or a page leaves the mocks. The lists come from the `http.get/post/put/patch/delete("...")` calls in the frontend's `src/services/api/` (plus the paths passed to `readForecastProposal`, the local `readDraft` helpers and `readAdvisorProposal`) and the `apiRouter.*` routes in `src/routes/index.js`.
+Rebuild it when a route is added or a page leaves the mocks. The lists come from the `http.get/post/put/patch/delete("...")` calls in the frontend's `src/services/api/` and the `apiRouter.*` routes in `src/routes/index.js`.
+
