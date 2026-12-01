@@ -19,7 +19,7 @@ The eligibility implementation is not in this checkout. **Database readiness doe
 - An unknown credit total remains unresolved. Do not guess zero or automatically pass an unrecognised requisite type.
 - Handle the query's numeric `min_credits_passed` value directly; do not substitute `standing_level = 'senior'` or 96.
 
-Run `npm run migrate:up`, then `npm run db:seed` after receiving these changes. The `new_csc_493_87_credits` data-gap status is preserved rather than automatically marked resolved: confirm consumer integration and its boundary tests before resolving it.
+Run `npm run migrate:up`, then `npm run db:seed` after receiving these changes. The `new_csc_493_87_credits` data gap is resolved by team decision (Omar, 2026-11-28): no database change is needed. Backend B still has to read the credits type as described above, with its boundary tests.
 
 ## Verification and rollback
 

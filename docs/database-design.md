@@ -1224,18 +1224,18 @@ All of these stay `open`, except the ones marked resolved (team decisions of 202
 
 | Gap | Affected table | Current value | Why unknown | Status |
 |---|---|---|---|---|
-| Official class size | course_component.max_students | null on every component | No bylaw or sheet states a room capacity. The forecast uses team class sizes and stores them on each forecast row | open |
+| Official class size | course_component.max_students | null on every component | No bylaw or sheet states a room capacity. The forecast uses team class sizes and stores them on each forecast row; decided with no change needed (Omar, 2026-11-28) | resolved |
 | Credit cap for CGPA 3.0 up to but not including 3.3 | credit_limit.max_credits | 21 on that 2025 row | The 2025 article states the bands around it and skips this one; the team set 21 after the first semester | resolved |
 | Old senior threshold | standing_band.min_credits_passed | 106 on the old senior row, plus freshman, sophomore and junior rows | The sheet says “Senior Standing” with no number. The team applied the Old Art. 24 bands (0–35, 36–70, 71–105, 106+) | resolved |
-| Old “first year” | credit_limit, population `past_first_year` | never matched | The old bylaw does not define it, so the 21-credit row is not applied (Nile ask 5) | open |
+| Old “first year” | credit_limit, population `past_first_year` | never matched | The old bylaw does not define it, so the 21-credit row is not applied (Nile ask 5); decided with no change needed (Omar, 2026-11-28) | resolved |
 | Old weekly hours | course_component | no rows for old courses | The spreadsheet has credits and prerequisites, not lecture, tutorial, and lab hours. Old courses get no implied sections | open |
 | Big Data elective CSCI 469 | elective_pool_course | in the Big Data pool | The track map names it. The sheet’s elective list does not. The team chose the track map (2026-11-27) | resolved |
 | Media elective CSCI 459 | elective_pool_course | in the Media pool | Same conflict, media map versus media sheet; same decision | resolved |
 | Project management code | course, plan_slot | both courses kept | The track pictures say SSCI 301; the sheets say SSCI 105. Both are course rows; only SSCI 105 fills sheet slots, and SSCI 301 belongs to the track-picture scenario. The team treats them as one course: the enrollment loader reads SSCI301 as SSCI105 | resolved |
 | Internship and training against the registration cap | course.counts_toward_registration_cap | true on those rows, both bylaws | Neither bylaw says whether they consume the term cap (Nile ask 6). The team decided they do, provisional until the doctor confirms | resolved |
-| Repeat eligibility after W or INC | enrollment.attempt_state | `withdrawn` and `unresolved` kept as is | 2025 Art. 13 suggests a reading that is not encoded until confirmed; the old rule is not stated (Nile ask 7) | open |
+| Repeat eligibility after W or INC | enrollment.attempt_state | `withdrawn` and `unresolved` kept as is | 2025 Art. 13 suggests a reading that is not encoded until confirmed; the old rule is not stated (Nile ask 7); decided with no change needed (Omar, 2026-11-28) | resolved |
 | 2025 plan by term | plan_template, plan_slot | no 2025 templates | The eight sheets and the two track pictures cover the old bylaw only (Nile ask 3) | open |
-| Confirmed equivalences | course_equivalence | zero rows | Nobody has confirmed a pair | open |
+| Confirmed equivalences | course_equivalence | zero rows | Nobody has confirmed a pair; the bylaws stay independent, decided with no change needed (Omar, 2026-11-28) | resolved |
 
 Spreadsheet defects that are not a single column also stay open as gaps: shifted semester totals, a printed total of 13 on one spring, a footer of 135 that the shifted rows do not support, jammed prerequisite text, and a `#N/A` prerequisite. Those do not become guessed slots.
 

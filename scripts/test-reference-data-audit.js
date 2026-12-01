@@ -83,7 +83,7 @@ test("detects CSCI 459 missing from the Media pool", async () => {
     AND course_id=(SELECT c.id FROM course c JOIN bylaw b ON b.id=c.bylaw_id
       WHERE b.code='old_cs' AND c.code='CSCI 459')`,
     ({ errors }) => {
-      assert.ok(errors.includes("old_cs: expected 24 poolMembers, found 23"));
+      assert.ok(errors.includes("old_cs: expected 30 poolMembers, found 29"));
       assert.ok(
         errors.includes(
           "old_cs: CSCI 459 unexpectedly has no plan placement (direct or elective)",
