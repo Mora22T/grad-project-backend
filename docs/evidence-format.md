@@ -21,7 +21,7 @@ These team and doctor decisions replace older text in this document. Where a see
 | Graduating student | Takes exactly the credits still needed, even above the cap or below CGPA 2.0. Summer 9 for graduating |
 | Training and internship | Count toward the term cap in both bylaws (`counts_toward_registration_cap` true) |
 | Old standing bands | Freshman 0-35, sophomore 36-70, junior 71-105, senior 106+ passed credits |
-| Senior projects `CSCI 495` / `CSCI 496` | 100 passed credits |
+| Senior projects `CSCI 495` / `CSCI 496` | 99 passed credits (team decision, Omar, 2026-11-28) |
 | Internships `CSCI 490` / `COMM 401` | 67 passed credits (no senior standing) |
 | Track and paths | Inferred from course history: only Media electives `media`, only Big Data `big_data`, both `general`, none null. `general` uses the 4 General templates, copies of the Big Data sheets (team decision 2026-11-28, data gap `old_general_track_big_data_copy`); only null still means no sheet demand |
 | Class sizes | Lecture 60 (75 on request), tutorial 30, computing lab 30, physics and circuits labs 15. No minimum to open |

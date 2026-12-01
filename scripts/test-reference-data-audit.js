@@ -37,9 +37,34 @@ test("baseline passes in a read-only transaction and reports known omissions", a
   try {
     const result = await auditReferenceData(client);
     assert.deepEqual(result.errors, []);
-    assert.ok(result.warnings.some((s) => s.includes("CSCI 221")));
-    // CSCI 495 has a stored rule now (100 passed credits, team decision 2026-11-27).
+    // CSCI 221 has a stored rule now (PHYS 101, team decision Omar 2026-11-28); PHYS 101 itself
+    // still has none.
+    const noRule = result.warnings.filter((s) =>
+      s.startsWith("old_cs: no stored prerequisite"),
+    );
+    assert.equal(noRule.length, 1);
+    assert.ok(noRule[0].includes("PHYS 101"));
+    assert.ok(!noRule[0].includes("CSCI 221"));
+    // CSCI 495 has a stored rule now (99 passed credits, team decision Omar 2026-11-28).
     assert.ok(!result.warnings.some((s) => s.includes("CSCI 495")));
+    // MATH 001 (0 credits, team decision Omar 2026-11-28) is a known course without a plan slot
+    // and without a stored prerequisite.
+    assert.ok(
+      result.warnings.some(
+        (s) =>
+          s.startsWith("old_cs: no sourced plan placement") &&
+          s.includes("MATH 001"),
+      ),
+    );
+    assert.ok(
+      result.warnings.some(
+        (s) =>
+          s.startsWith("old_cs: no stored prerequisite") &&
+          s.includes("MATH 001"),
+      ),
+    );
+    // MATH 111's Section/Lab hours are a tutorial now (team decision Omar 2026-11-28).
+    assert.ok(!result.warnings.some((s) => s.includes("unclassified")));
     assert.ok(!result.warnings.some((s) => s.includes("CSC 493")));
     assert.ok(result.warnings.some((s) => s.includes("AIS 331")));
     // CSCI 459 and CSCI 469 are placed through the Media / Big Data pools (team decision 2026-11-27).
@@ -58,7 +83,7 @@ test("detects CSCI 459 missing from the Media pool", async () => {
     AND course_id=(SELECT c.id FROM course c JOIN bylaw b ON b.id=c.bylaw_id
       WHERE b.code='old_cs' AND c.code='CSCI 459')`,
     ({ errors }) => {
-      assert.ok(errors.includes("old_cs: expected 24 poolMembers, found 23"));
+      assert.ok(errors.includes("old_cs: expected 30 poolMembers, found 29"));
       assert.ok(
         errors.includes(
           "old_cs: CSCI 459 unexpectedly has no plan placement (direct or elective)",

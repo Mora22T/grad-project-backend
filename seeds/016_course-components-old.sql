@@ -1,9 +1,10 @@
 -- Old bylaw contact hours, visually transcribed from the course tables pp.19-23.
 -- Section (sec) maps to tutorial; lab maps to lab. Keep both where both are printed.
 -- Zero/blank cells do not become zero-hour components. No hours are inferred from credits.
--- MATH 111 has an unlabelled 2 in Section/Lab: seed lecture only, pending classification.
--- No MATH 001 (course not seeded), sheet-only codes, internship, training or project hours
--- are invented. Repeated track listings agree; each (course, component) is seeded once.
+-- MATH 111 and MATH 001 have an unlabelled 2 in Section/Lab: a tutorial by team decision
+-- (MATH 111: Omar, 2026-11-28; MATH 001: Omar, 2026-11-29).
+-- No sheet-only codes, internship, training or project hours are invented.
+-- Repeated track listings agree; each (course, component) is seeded once.
 INSERT INTO course_component (
   course_id, component_type, weekly_contact_hours, lab_kind, source_reference
 )
@@ -26,7 +27,10 @@ FROM (VALUES
   ('PHYS 101', 'lab', 1.5, 'physics_circuits', 'CS Old Bylaws.pdf, course tables, p.19, PHYS 101, lab'),
   ('ECEN 101', 'lecture', 2.5, NULL, 'CS Old Bylaws.pdf, course tables, p.20, ECEN 101, lecture'),
   ('ECEN 101', 'tutorial', 1, NULL, 'CS Old Bylaws.pdf, course tables, p.20, ECEN 101, Section (sec)'),
+  ('MATH 001', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 001, lecture'),
+  ('MATH 001', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 001, Section/Lab (unlabelled 2): tutorial, team decision (Omar, 2026-11-29)'),
   ('MATH 111', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 111, lecture'),
+  ('MATH 111', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 111, Section/Lab (unlabelled 2): tutorial, team decision (Omar, 2026-11-28)'),
   ('MATH 201', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 201, lecture'),
   ('MATH 112', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 112, lecture'),
   ('MATH 112', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 112, Section (sec)'),
@@ -119,12 +123,12 @@ ON CONFLICT (course_id, component_type) DO UPDATE SET
 DO $$
 BEGIN
   IF (SELECT count(*) FROM course_component cc JOIN course c ON c.id = cc.course_id
-      JOIN bylaw b ON b.id = c.bylaw_id WHERE b.code = 'old_cs') <> 97
+      JOIN bylaw b ON b.id = c.bylaw_id WHERE b.code = 'old_cs') <> 100
     OR (SELECT count(DISTINCT cc.course_id) FROM course_component cc
       JOIN course c ON c.id = cc.course_id JOIN bylaw b ON b.id = c.bylaw_id
-      WHERE b.code = 'old_cs') <> 54
+      WHERE b.code = 'old_cs') <> 55
     OR EXISTS (
-      SELECT e.component_type FROM (VALUES ('lecture', 54), ('tutorial', 13), ('lab', 30))
+      SELECT e.component_type FROM (VALUES ('lecture', 55), ('tutorial', 15), ('lab', 30))
         AS e (component_type, expected)
       LEFT JOIN (
         SELECT cc.component_type, count(*) AS actual FROM course_component cc
@@ -133,6 +137,6 @@ BEGIN
       ) a ON a.component_type = e.component_type
       WHERE a.actual IS DISTINCT FROM e.expected::bigint
     ) THEN
-    RAISE EXCEPTION 'Expected 97 old components on 54 courses (54 lecture, 13 tutorial, 30 lab); no inferred hours';
+    RAISE EXCEPTION 'Expected 100 old components on 55 courses (55 lecture, 15 tutorial, 30 lab); no inferred hours';
   END IF;
 END $$;
