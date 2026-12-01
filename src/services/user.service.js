@@ -88,6 +88,52 @@ export async function createStudentUser(studentId, username, password) {
   return rows[0];
 }
 
+// The account a student signs in to with their university ID alone (Omar, 2026-11-29:
+// students sign in with the ID, no password). Uses the student's existing account, or
+// creates one the first time: username = the ID in lowercase, and a password hash that no
+// password matches ('!locked'), so this account cannot be used with the password form.
+// Returns null when the ID is not in the student table. A deactivated account comes back
+// with is_active = false so the caller can answer 403.
+export async function studentUserForIdLogin(universityId) {
+  const { rows } = await query(
+    "SELECT id FROM student WHERE upper(university_id) = upper($1)",
+    [universityId],
+  );
+  const studentId = rows[0]?.id;
+  if (!studentId) return null;
+  const existing = () =>
+    query(`SELECT ${PUBLIC_COLUMNS} FROM app_user WHERE student_id = $1`, [
+      studentId,
+    ]).then((r) => r.rows[0] ?? null);
+  const found = await existing();
+  if (found) return found;
+  // ON CONFLICT: a second sign-in at the same moment reuses the first one's account.
+  // A username already taken by someone else falls back to student-<id>.
+  await query(
+    `INSERT INTO app_user (role, student_id, username, password_hash)
+     SELECT 'student', s.id,
+            CASE WHEN EXISTS (SELECT 1 FROM app_user u WHERE u.username = lower(s.university_id))
+                 THEN 'student-' || s.id ELSE lower(s.university_id) END,
+            '!locked'
+       FROM student s WHERE s.id = $1
+     ON CONFLICT (student_id) DO NOTHING`,
+    [studentId],
+  );
+  return existing();
+}
+
+// Creates an advisor account from the signup form (Omar, 2026-11-29: advisors may sign
+// up themselves). A new advisor sees no student until a coordinator or admin assigns one.
+export async function createAdvisorUser(username, password, fullName) {
+  const { rows } = await query(
+    `INSERT INTO app_user (role, username, password_hash, full_name)
+     VALUES ('advisor', $1, $2, $3)
+     RETURNING ${PUBLIC_COLUMNS}`,
+    [username, await hashPassword(password), fullName],
+  );
+  return rows[0];
+}
+
 // Saves the onboarding/profile fields that were sent and leaves the rest as they are.
 // The first save also stamps onboarded_at. Returns the updated user.
 export async function saveOnboarding(userId, fields) {

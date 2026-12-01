@@ -66,7 +66,7 @@ function toRow(term) {
 }
 
 // All terms as rows, oldest first.
-async function allTerms() {
+export async function allTerms() {
   const { rows } = await query(TERM_ROWS);
   return rows.map(toRow).sort((a, b) => a.chronological - b.chronological);
 }

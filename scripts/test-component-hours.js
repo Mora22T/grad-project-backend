@@ -54,13 +54,13 @@ test("exact source fractions survive PostgreSQL storage", async () => {
   }
 });
 
-test("97 old components include both section and lab where printed", async () => {
+test("100 old components include both section and lab where printed", async () => {
   const sql = await readFile(
     new URL("../db/queries/course_components.sql", import.meta.url),
     "utf8",
   );
   const { rows } = await client.query(sql, [oldBylaw]);
-  assert.equal(rows.length, 97);
+  assert.equal(rows.length, 100);
   for (const [code, kind] of [
     ["PHYS 101", "physics_circuits"],
     ["CSCI 101", "computing"],
@@ -85,25 +85,36 @@ test("97 old components include both section and lab where printed", async () =>
   }
 });
 
-test("unlabelled MATH 111 hours, blank training cells and sheet-only codes are not invented", async () => {
+// The unlabelled Section/Lab 2 of MATH 111 (team decision, Omar, 2026-11-28) and of MATH 001
+// (team decision, Omar, 2026-11-29) is a tutorial; blank cells and sheet-only codes stay empty.
+test("MATH 111 and MATH 001 have lecture and tutorial; blank training cells and sheet-only codes are not invented", async () => {
   const { rows } = await client.query(
-    `SELECT c.code,cc.component_type FROM course c
+    `SELECT c.code,cc.component_type,cc.weekly_contact_hours::text AS hours FROM course c
     LEFT JOIN course_component cc ON cc.course_id=c.id
-    WHERE c.bylaw_id=$1 AND c.code IN ('MATH 111','CSCI 112','PHYS 101C','COMM 401','CSCI 490','CSCI 495','CSCI 496')`,
+    WHERE c.bylaw_id=$1 AND c.code IN ('MATH 111','MATH 001','CSCI 112','PHYS 101C','COMM 401','CSCI 490','CSCI 495','CSCI 496')`,
     [oldBylaw],
   );
-  assert.deepEqual(
-    rows.filter((r) => r.code === "MATH 111").map((r) => r.component_type),
-    ["lecture"],
-  );
-  assert.ok(
+  const components = (code) =>
     rows
-      .filter((r) => r.code !== "MATH 111")
-      .every((r) => r.component_type === null),
+      .filter((r) => r.code === code)
+      .map((r) => [r.component_type, r.hours])
+      .sort();
+  assert.deepEqual(components("MATH 111"), [
+    ["lecture", "3"],
+    ["tutorial", "2"],
+  ]);
+  assert.deepEqual(components("MATH 001"), [
+    ["lecture", "2"],
+    ["tutorial", "2"],
+  ]);
+  const others = rows.filter(
+    (r) => r.code !== "MATH 111" && r.code !== "MATH 001",
   );
+  assert.equal(others.length, 6);
+  assert.ok(others.every((r) => r.component_type === null));
   assert.ok(
-    (await auditReferenceData(client)).warnings.some(
-      (s) => s.includes("MATH 111") && s.includes("unclassified"),
+    !(await auditReferenceData(client)).warnings.some((s) =>
+      s.includes("unclassified"),
     ),
   );
 });

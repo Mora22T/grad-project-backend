@@ -10,9 +10,11 @@ import {
 import { findStudentForSignup } from "../services/student.service.js";
 import {
   changePassword,
+  createAdvisorUser,
   createStudentUser,
   revokeSessions,
   saveOnboarding,
+  studentUserForIdLogin,
   toMe,
   verifyCredentials,
 } from "../services/user.service.js";
@@ -41,6 +43,27 @@ export const signupSchema = z.strictObject({
       "3 to 64 characters: letters, digits, dot, dash or underscore",
     ),
   password: z.string().min(8).max(128),
+});
+
+// Student sign-in: the university ID only.
+export const studentLoginSchema = z.strictObject({
+  university_id: universityId,
+});
+
+const usernameField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^[a-z0-9._-]{3,64}$/,
+    "3 to 64 characters: letters, digits, dot, dash or underscore",
+  );
+
+// Advisor signup: username, password and full name. No role field: the route sets it.
+export const advisorSignupSchema = z.strictObject({
+  username: usernameField,
+  password: z.string().min(8).max(128),
+  full_name: z.string().trim().min(1).max(200),
 });
 
 // Onboarding/profile fields. All optional, so the profile page can save just some of them.
@@ -163,6 +186,75 @@ export async function logout(req, res) {
   }
   clearSession(res);
   res.status(204).end();
+}
+
+// POST /api/auth/student-login: signs a student in with the university ID alone
+// (Omar, 2026-11-29). Unknown ID: 401 (same answer as a wrong password, so the form does
+// not say which IDs exist). Deactivated account: 403. Rate limited like /auth/login.
+export async function studentLogin(req, res) {
+  const { university_id } = req.body;
+  const user = await studentUserForIdLogin(university_id);
+  if (!user || !user.is_active) {
+    await recordAudit(
+      { query },
+      req,
+      "auth.login_failed",
+      { type: "app_user", id: user?.id ?? null, label: university_id },
+      user
+        ? `Student sign-in refused: ${user.username} is deactivated.`
+        : "Failed student sign-in with an unknown university ID.",
+      {
+        severity: "warning",
+        outcome: "failure",
+        usernameAttempted: university_id,
+      },
+    );
+  }
+  if (!user) {
+    throw new AppError(
+      401,
+      "INVALID_CREDENTIALS",
+      "This university ID is not recognised.",
+    );
+  }
+  if (!user.is_active) {
+    throw new AppError(403, "ACCOUNT_INACTIVE", "This account is deactivated.");
+  }
+  issueSession(res, user);
+  await recordAudit(
+    { query },
+    req,
+    "auth.login",
+    { type: "app_user", id: user.id, label: user.username },
+    `${user.username} signed in with their university ID.`,
+    { actor: user },
+  );
+  res.json({ user: toMe(user) });
+}
+
+// POST /api/auth/signup/advisor: creates an advisor account and signs it in. 409 when
+// the username is taken. Audited as user.created.
+export async function advisorSignup(req, res) {
+  const { username, password, full_name } = req.body;
+  let user;
+  try {
+    user = await createAdvisorUser(username, password, full_name);
+  } catch (err) {
+    if (err.constraint === "app_user_username_key") {
+      throw new AppError(409, "USERNAME_TAKEN", "This username is taken.");
+    }
+    throw err;
+  }
+  issueSession(res, user);
+  await recordAudit(
+    { query },
+    req,
+    "user.created",
+    { type: "app_user", id: user.id, label: user.username },
+    `${user.username} signed up as an advisor.`,
+    { actor: user, details: { role: "advisor", via: "signup" } },
+  );
+  res.status(201).json({ user: toMe(user) });
 }
 
 // GET /api/me: who is signed in. The frontend uses it to guard pages by role.

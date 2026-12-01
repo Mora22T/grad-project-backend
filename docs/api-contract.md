@@ -20,6 +20,8 @@ Roles on `app_user.role`:
 | `advisor` | Reserved for Phase 2. No Phase 1 routes | `npm run user:create -- --role advisor ...` |
 | `admin` | The five team members. Admin pages | `npm run user:create -- --role admin ...`, each person for themselves |
 
+A lost staff password is replaced with `npm run user:reset-password -- --username <name>` (typed at a hidden prompt). It signs out every session of that account and is audited as `auth.password_reset`. Students change theirs from the profile page.
+
 **Phase 2 has no API contract.** Advising, dynamic offering blocks and the student plan workspace have no routes, no request bodies and no response samples. Do not add endpoints for `student_plan`, `offering_block`, `block_membership`, `block_forecast_link`, `advising_case` or `advising_message`.
 
 ## Session identity
@@ -82,9 +84,15 @@ One envelope, defined in [contracts/errors.md](../contracts/errors.md):
 | `GET /api/me` | Session | Built (`feature/backend-application-layer`) | `{ user }`. Role comes from the database |
 | `POST /api/auth/signup/lookup` | Public | Built (`feature/backend-student-workflow`) | Body `{ university_id }`. Returns `{ university_id, cohort_year }`. `404 STUDENT_NOT_FOUND`, `409 ALREADY_LINKED` |
 | `POST /api/auth/signup` | Public | Built (`feature/backend-student-workflow`) | Body `{ university_id, username, password }`. Username 3-64 of `a-z 0-9 . _ -`; password 8-128. Creates the student account, signs in, `201 { user }`. `404`, `409 ALREADY_LINKED`, `409 USERNAME_TAKEN` |
+| `POST /api/auth/student-login` | Public | Built, Omar (2026-11-29) | Body `{ university_id }` only, no password (Omar's decision, 2026-11-29). Case and spaces ignored. Uses the student's account, or creates one the first time (username = the ID in lowercase, no usable password). Sets the session cookie, returns `{ user }`. Unknown ID `401 INVALID_CREDENTIALS`; deactivated `403 ACCOUNT_INACTIVE`. Rate limited like login; audited as `auth.login` / `auth.login_failed` |
+| `POST /api/auth/signup/advisor` | Public | Built, Omar (2026-11-29) | Body `{ username, password, full_name }` (username and password rules as student signup). Creates an advisor account and signs in, `201 { user }`. `409 USERNAME_TAKEN`. The new advisor sees no student until assigned. Audited as `user.created` |
 | `PATCH /api/me/onboarding` | Session | Built (`feature/backend-student-workflow`) | Body: any of `full_name`, `birthdate` (`YYYY-MM-DD`), `preferred_language` (`en`/`ar`), `preferred_theme` (`light`/`dark`). Saves only what is sent; the first save sets `onboarded_at`. Returns `{ user }` |
 | `PATCH /api/me/password` | Session | Built | Body `{ current_password, new_password }` (8-128, must differ). A wrong current password is `400` on `current_password` (code `incorrect`), never 401. Ends every other session of the user and sets a fresh cookie for this one. Returns `{ user }`. Audited as `auth.password_changed` |
 | `GET /api/student/academic-data` | Student | Built (`feature/backend-student-workflow`) | The signed-in student's record. See below |
+| `GET /api/student/my-courses` | Student | Built, Omar (2026-11-29) | Plan courses not yet passed, from the student's plan sheet (bylaw + track + English and math path). `{ term, run, planning_position: { study_year, term_type, ordinal }, has_template, source_sheet, summary, credit_limit, items, total, page, page_size }`. Item: `course_id`, `code`, `title`, `credits`, hours, `plan_order`, `plan_study_year`, `plan_term_type`, `plan_status` (`behind`/`this_term`/`later`), `attempts`, `last_attempt`, `eligibility` (`eligible`/`not_eligible`/`unresolved`), `requisite_groups` (each requirement with `met` true/false/null), `blocked_by`, `projection`, `expected_for_me`, `offering` (newest run + decision; `decision_status` `open`/`not_open`/`not_decided`/`not_forecast`). Query `academic_term_id` (default: the newest run's target term), `q`, `plan_status`, `eligibility`, `decision_status`, `expected_for_me`, `sort` (`plan_order` default, `code`, `title`, `credits`, `plan_status`, `eligibility`), paging. No plan sheet: `has_template: false`, no items. Elective boxes are counted (`summary.open_elective_slots`), not listed |
+| `GET /api/student/expected-offerings` | Student | Built, Omar (2026-11-29) | The term's forecast or decided courses in the student's bylaw, each with `on_my_plan`, `plan_status`, `eligibility` (`passed` too), `blocked_by`, `expected_for_me`. Query as my-courses plus `on_my_plan`; sorts `code` (default), `title`, `credits`, `predicted_headcount`, `decision_status` |
+| `GET /api/student/expected-offerings/:courseId` | Student | Built, Omar (2026-11-29) | One course: `course`, `components`, `offering`, `eligibility`, `requisite_groups`, `blocked_by`, `plan`, `planning_position`, `expected_for_me`, `reasons` (4 checks), `same_plan_term_courses`, `offering_history`. `404` outside the student's bylaw |
+| `GET /api/student/dashboard` | Student | Built, Omar (2026-11-29) | `profile`, `summary` (as academic-data), `planning_term`, `planning_position`, `has_template`, `run`, `decision_counts`, `credit_limit`, `expected_this_term`, `remaining_counts`. No notifications or credits-by-area (no source) |
 | `PUT /api/offering-decisions` | Coordinator | Built (`feature/backend-coordinator-workflow`) | Opening flags for one course and term. Every save is audited as `offering_decision.saved` (before/after of the flags, notes and forecast row). See below |
 | `GET /api/offering-decisions?termId=` | Coordinator | Built (`feature/backend-coordinator-workflow`) | One page of the term's decisions. List query plus `bylaw_code`, `course_id`. Sorts: `course_code` (default), `course_title`, `bylaw_code`, `predicted_headcount`, `approved_by_name`, `approved_at`, `updated_at`, `created_at` |
 | `GET /api/admin/users/summary` | Admin | Built (`feature/backend-admin`) | `{ total_active, total, students, students_on_2025, advisors, coordinators, admins }` (active accounts, except `total`) |
@@ -112,12 +120,27 @@ One envelope, defined in [contracts/errors.md](../contracts/errors.md):
 | `GET /api/admin/audit[/summary\|/:id\|/export]` | Admin | Built | The audit log, filters, related events, CSV export (formula-safe, itself logged) |
 | `GET /api/admin/university-data/summary`, `/registrations[/:id]` | Admin | Built | Registrations are the real enrollments with a data check (`unresolved_result`, `label_mismatch`) |
 | `GET /api/admin/university-data/snapshots`, `/faculty`, `GET /api/admin/imports[/summary]` | Admin | Built | No tables or data: empty lists, zero counts. `POST` snapshots and imports answer `501 NOT_AVAILABLE` (imports run with `npm run db:import`) |
-| `POST /api/forecast-runs` | Coordinator | Planned, Ayman | Starts one baseline run. Body in [forecast-io.md](forecast-io.md) |
-| `GET /api/forecast-runs?termId=` | Coordinator | Planned, Ayman | Runs for one target term |
-| `GET /api/forecast-runs/:runId/courses` | Coordinator | Planned, Ayman | Dashboard rows for one run |
-| `GET /api/forecast-runs/:runId/courses/:courseId` | Coordinator | Planned, Ayman | One course: aggregates by rule, no student ids. See [evidence-format.md](evidence-format.md) |
+| `POST /api/forecast-runs` | Coordinator | Built, Ayman (backend `feature/forecast-engine`) | Body `{ targetTermId, informationCutoffTermId }` (strict; the cutoff must come before the target, else `400 FORECAST_CUTOFF_NOT_BEFORE_TARGET`; unknown term `400 UNKNOWN_TARGET_TERM` / `UNKNOWN_CUTOFF_TERM`). Runs the Table 8 baseline in one transaction. `201` with one run row (below) plus `students_without_template` (only known during the run) |
+| `GET /api/forecast-runs?termId=` | Coordinator | Built, Ayman | Runs for one target term, newest first, `page`/`page_size` (default 20). Run row: `id` (= `forecast_run_id`), `academic_term_id`, `information_cutoff_term_id`, `status` (`completed`), `method_label` (`phase1-baseline v1`), `started_at`, `finished_at`, `course_count`, `incomplete_course_count`, `term_type`, `academic_year`, `cutoff_term_type`, `cutoff_academic_year`; `started_by_name`, `students_without_template`, `error_message` null (not stored) |
+| `GET /api/forecast-runs/:runId/courses` | Coordinator | Built, Ayman | `offering_forecast` rows of the run plus `course_title`, `credits`, `bylaw_code`, `rule_numbers` (stored rules), `decision` and `decision_status` (`decided`/`pending`). Query: `q`, `bylaw_code`, `method`, `is_incomplete`, `decision_status`, `has_unresolved`, `sort` (`course_code` default, `course_title`, `bylaw_code`, `predicted_headcount`, `unresolved_pair_count`), `page`, `page_size` (default 100). `404 FORECAST_RUN_NOT_FOUND` |
+| `GET /api/forecast-runs/:runId/courses/:courseId` | Coordinator | Built, Ayman | One course row plus `course`, `components`, `by_rule` (`rule_number`, `line_count`, `trimmed_by_cap_count`), `unresolved_reasons`, `line_count_total`, `trimmed_by_cap_total`, `decision`. No student ids ([evidence-format.md](evidence-format.md)). `404 FORECAST_COURSE_NOT_FOUND` |
 | `GET /api/courses/:courseId/rules` | Coordinator | Planned, Ayman | Stored requisite groups for that course |
 | `GET /api/data-gaps` | Coordinator | Built | The data-gap register, read only. Same rows, filters (`q`, `status`, `category`, `severity`, `affected_entity`), sorts and paging as `GET /api/admin/data-gaps`, plus `open_count` and `resolved_count`. Status is `open` or `resolved`. Writes stay admin-only |
+| `GET /api/coordinator/terms` | Coordinator | Built, Omar (merged 2026-11-29 before Backend B's review) | Term picker for the forecast and decision screens. See [Proposed coordinator reads](#proposed-coordinator-reads) |
+| `GET /api/coordinator/bylaw-reference` | Coordinator | Built, Omar (merged 2026-11-29 before Backend B's review) | Both bylaws' stored rules, read only. See below |
+| `GET /api/coordinator/study-plan-baseline` | Coordinator | Built, Omar (merged 2026-11-29 before Backend B's review) | The official plan sheets, read only. See below |
+| `GET /api/coordinator/study-plan-baseline/:templateId` | Coordinator | Built, Omar (merged 2026-11-29 before Backend B's review) | One sheet with its slots. See below |
+| `GET /api/coordinator/decision-history` | Coordinator | Built, Omar (merged 2026-11-29 before Backend B's review) | Every saved opening decision, newest first, read from the audit log. See below |
+| `GET /api/advisor/dashboard` | Advisor | Built, Omar (2026-11-29) | Over the advisor's assigned students only: `advisor`, `planning_term`, `forecast_run`, `caseload` (`total`, `by_bylaw`, `flagged_count`, `unresolved_attempt_count`, `without_template_count`, `not_scored_standing_count`), `progress` (one row per student, lowest progress first), `attention` (flagged students), `offering_overview` (courses in an advisee's remaining plan by decision status) |
+| `GET /api/advisor/students` | Advisor | Built, Omar (2026-11-29) | Assigned students: `id`, `university_id`, `full_name`, `cohort_year`, `bylaw_code`, `program_code`, `track_code`, `has_template`, `credits_passed`, `graduation_credits`, `progress_percent`, `cgpa`, `standing`, `standing_status`, `unresolved_count`, `flags` (`low_cgpa`, `unresolved_attempt`, `failed_outstanding`, `no_template`, `null_credit_cap`). Query `q`, `bylaw`, `standing` (a level or `not_scored`), `flag`, `sort` (`university_id` default, `full_name`, `cohort_year`, `bylaw_code`, `credits_passed`, `progress_percent`, `cgpa`), paging |
+| `GET /api/advisor/students/:studentId` | Advisor | Built, Omar (2026-11-29) | `profile`, `summary` (+ `standing_status`), `flags`, `planning_term`, `information_cutoff_term`, `transcript` (by term, each course with `attempt_number`), `credit_limit`. A student not assigned to this advisor: `403 FORBIDDEN` |
+| `GET /api/advisor/students/:studentId/courses` | Advisor | Built, Omar (2026-11-29) | The student's plan view (as `GET /api/student/my-courses`, items also carry `plan_year`, `plan_term`) plus `next_standing`. Query `academic_term_id`, `eligibility`, `projection` (`expected`/`unresolved`/`later`). Not assigned: `403` |
+| `GET /api/advisor/offerings` | Advisor | Built, Omar (2026-11-29) | The term's forecast or decided courses (both bylaws) plus courses in an advisee's remaining plan, each with the offering and `advisee_count`, `advisee_eligible_count`. `totals.headcount_by_bylaw` is per bylaw; there is no combined headcount. Query `academic_term_id`, `q`, `bylaw`, `method`, `decision_status`, `is_incomplete`, `relevant`, `sort` (`code` default, `title`, `bylaw_code`, `predicted_headcount`, `unresolved_pair_count`, `advisee_count`), paging |
+| `GET /api/advisor/offerings/:courseId` | Advisor | Built, Omar (2026-11-29) | `course`, `components`, `requisites`, `planning_term`, `forecast_run`, `offering`, `forecast` (class sizes, counts, aggregate evidence by rule; no student ids), `decision`, `advisees` (only this advisor's students with the course remaining). `404` unknown course |
+| `GET /api/advisor-assignments/advisors` | Coordinator, admin | Built, Omar (2026-11-29) | Active advisors `{ items: [{ id, username, full_name, staff_code, student_count }], unassigned_student_count }` |
+| `GET /api/advisor-assignments/students` | Coordinator, admin | Built, Omar (2026-11-29) | One page of CS students with their advisor: `student_id`, `university_id`, `student_name`, `cohort_year`, `bylaw_code`, `track_code`, `advisor_id`, `advisor_username`, `advisor_name`, `assigned_at`. Query `q` (ID or name), `advisor_id`, `unassigned=true`, `bylaw_code`, `sort` (`university_id` default, `cohort_year`, `bylaw_code`, `advisor_name`, `assigned_at`), `page`, `page_size` (default 25) |
+| `PUT /api/advisor-assignments` | Coordinator, admin | Built, Omar (2026-11-29) | Body `{ advisor_id, student_ids: [1-500] }`. Gives the students to that advisor; a student with another advisor moves (one advisor per student). Returns `{ advisor_id, added, moved, unchanged }`. `400` on `advisor_id` (not an active advisor) or `student_ids` (not CS students). Audited as `advisor.assigned` |
+| `POST /api/advisor-assignments/unassign` | Coordinator, admin | Built, Omar (2026-11-29) | Body `{ student_ids }`. Returns `{ removed, not_assigned }`. Audited as `advisor.unassigned` |
 | `POST /api/explanations` | Coordinator | Planned, Omar (blocked on the FastAPI service) | Builds context from stored rows and calls FastAPI. Does not store the answer |
 | `GET /health` (FastAPI) | Public on FastAPI | Planned, AI team | No service key. FastAPI binds `127.0.0.1` |
 | `POST /explain` (FastAPI) | Node only | Planned, AI team | Requires `X-Service-Key` |
@@ -140,7 +163,7 @@ Returned by login, signup, `/api/me` and onboarding. Never contains password dat
 
 ```json
 {
-  "profile": { "university_id", "cohort_year", "bylaw_code", "program_code", "program_name", "track_code", "track_name", "english_path", "math_path" },
+  "profile": { "university_id", "cohort_year", "bylaw_code", "program_code", "program_name", "track_code", "track_name", "english_path", "math_path", "advisor_name" },
   "summary": { "credits_passed", "cgpa", "standing", "standing_band", "attempts", "unresolved_count", "graduation_credits", "credits_remaining", "progress_percent" },
   "terms": [{ "term": { "id", "academic_year", "term_type" }, "courses": [], "credits_attempted", "credits_passed", "term_gpa" }],
   "in_progress": []
@@ -148,6 +171,7 @@ Returned by login, signup, `/api/me` and onboarding. Never contains password dat
 ```
 
 - The student is always the session's `app_user.student_id`. `403 FORBIDDEN` if the account has no student link.
+- `advisor_name` is the assigned advisor (`advisor_assignment`), or null when none is assigned. Students have no stored name of their own in Phase 1 data.
 - Passed or not comes from the stored `enrollment.attempt_state`; nothing is recalculated.
 - `credits_passed` counts each course once, even if it was passed twice.
 - `cgpa`: the highest grade per course counts (confirmed by the doctor on 2026-11-27). Only courses with `counts_in_gpa = true` and letters that have grade points take part. String such as `"2.91"`, or null.
@@ -209,6 +233,61 @@ Every admin write is saved in the same transaction as an `audit_event` row. Sign
 
 Re-running `npm run db:seed` overwrites the seeded columns of reference tables (for example a bylaw's name or pass percentage) with the seed values. Columns the seeds do not write (`bylaw.status`, `bylaw.effective_from_cohort`) keep their admin values.
 
+### Proposed coordinator reads
+
+Proposed 2026-11-27 for Backend B (Ayman); built and merged 2026-11-29 (backend #39, #52) on Omar's decision, before Backend B's review. Ayman may still change them; the frontend reaches them only through `VITE_REAL_API_PATHS` until then. All four are read only, coordinator only, and reuse the admin reads that already exist (terms, bylaws, credit limits, grade scales, study plans), so they add no tables and no writes. They replace four calls the coordinator screens make to mocks today. Every value comes from the database; a field with no source is null, never filled in.
+
+**`GET /api/coordinator/terms`**: `{ items, total, planning_term_id, default_cutoff_term_id }`, newest first.
+
+| Field | Source |
+|---|---|
+| `id`, `academic_year`, `term_type`, `status`, `starts_on`, `ends_on`, `registration_locked` | `academic_term_calendar` view, the same values as `GET /api/admin/terms` |
+| `decision_count` | Rows in `offering_decision` for the term |
+| `run_count` | Distinct `forecast_run_id` in `offering_forecast` for the term |
+| `latest_completed_run_id` | null until question 1 is answered |
+| `is_planning_term`, `planning_term_id` | Question 2 |
+| `default_cutoff_term_id` | Question 3 |
+
+**`GET /api/coordinator/bylaw-reference`**: `{ bylaws, class_sizes, comparison }`.
+
+| Field | Source |
+|---|---|
+| `bylaws[]` | Each bylaw as in `GET /api/admin/bylaws/:id`, plus its `credit_limits`, `standing_bands`, `grade_scale` (with letters), `course_count`, `requisite_count` and `rule_count` (credit-limit rows) |
+| `comparison[]` | One row per stored bylaw field (`graduation_credits`, `pass_percentage`, `final_exam_min_percentage`, `training_credits_excluded_from_gpa`), with each bylaw's value and its `source_reference` |
+| `class_sizes` | Question 4. null until then |
+
+**`GET /api/coordinator/study-plan-baseline`**: `{ items, total, templates_2025, students_without_template, students_2025_without_sheet, data_gaps }`.
+
+| Field | Source |
+|---|---|
+| `items[]` | Each `plan_template` from the admin study-plan read: ids, `bylaw_code`, `track_code`, `track_name`, `english_path`, `math_path`, `source_sheet`, `source_reference`, `slot_count`. Renamed for the coordinator screen: `elective_slot_count` is the admin `pool_slot_count`, `total_credits` is `credits_total` (null when a pool's courses differ in credits). `term_types_used` lists the term types the slots use. `status` is `complete`, or `partial` where the admin read says `has_gaps` |
+| `templates_2025` | The 2025 bylaw's templates. Empty today: none are seeded |
+| `data_gaps` | The open gaps the admin read links to these templates (by bylaw scope) |
+| `matched_student_count`, `students_without_template`, `students_2025_without_sheet` | null. They need each student's track and paths, which the student loader does not infer yet (Kamel) |
+| `unreadable_regions` | `[]`. Nothing in the database records them |
+
+**`GET /api/coordinator/study-plan-baseline/:templateId`**: one `items[]` row plus `slots`: `id`, `study_year`, `term_type`, `position`, `course_id`, `elective_pool_id`, `source_reference`, `course` (code, title, credits) or `elective_pool` (`name`, `choose_count`, `courses`). The same data as `GET /api/admin/study-plans/:id`. `404 NOT_FOUND` for an unknown id.
+
+**`GET /api/coordinator/decision-history`** (added 2026-11-29): `{ items, total, page, page_size, approvers }`. One row per `offering_decision.saved` audit event, so no new table. Query: `termId`, `course_id`, `action` (`created`|`updated`), `actor_name`, `bylaw_code`, `q` (course code or title, notes, actor), `sort` (`occurred_at`, `course_code`, `actor_name`, `action`; default `-occurred_at`), `page`, `page_size`.
+
+| Field | Source |
+|---|---|
+| `id`, `occurred_at`, `actor_name` | The audit event |
+| `decision_id`, `academic_term_id`, `course_id` | The decision the event names, joined to `offering_decision` |
+| `action` | `created` for the decision's first event, `updated` after |
+| `lecture_open`, `tutorial_open`, `lab_open`, `decision_notes` | The decision as it stood after that save: the event's changes replayed in order from an empty decision |
+| `course_code`, `course_title`, `bylaw_code`, `term_type`, `academic_year` | `course`, `bylaw`, `academic_term` |
+| `approvers` | Distinct `actor_name` across the events |
+
+Limit: a decision saved before saves were audited (backend #40) has no first event, so its replayed values start from empty. No real decision existed then.
+
+**Questions for Backend B**
+
+1. Runs have no status column today (a run is a `forecast_run_id` on `offering_forecast` rows). What makes a run "completed", so `latest_completed_run_id` can be filled?
+2. Which term is the planning term: the term after the active one, or something the coordinator picks?
+3. Should `default_cutoff_term_id` be the latest closed term before the planning term? It feeds `informationCutoffTermId` in `POST /api/forecast-runs`, so it is your call.
+4. Class sizes (lecture 60, tutorial 30, labs 30/15/15, provisional) are config in the forecast code. Should this route read the same config, or leave `class_sizes` out?
+
 ### Admin reference reads: what is real and what is null
 
 Every value comes from the database. A field the database has no source for is null or empty, never filled in:
@@ -249,12 +328,11 @@ Python does not compute `p`, headcount, eligibility, sections or approval.
 
 ## Not in the contract
 
-- Any Phase 2 advising, plan-workspace or dynamic-block route or payload.
+- Any Phase 2 advising-case, messaging, plan-workspace or dynamic-block route or payload. (The read-only advisor routes above were added on Omar's decision, 2026-11-29.)
 - A generic student chatbot. Students have no chat in Phase 1.
 - Hidden-semester MAE, an accuracy field, or an evaluation run.
 - Client `userId` or `approvedBy` on any body; section counts on `PUT /api/offering-decisions`.
 - Stored explanation rows.
-- Student dashboard, expected offerings and my-courses routes: the frontend mocks propose them, but they need the forecast engine. They are added here when that work starts.
 - Decision history: needs a table that keeps every save.
 - SSO, password-reset email, refresh tokens.
 - API versioning, GraphQL, WebSockets, a message queue, Redis.

@@ -1,4 +1,5 @@
 import { query } from "../config/db.js";
+import { bestAttemptPerCourse } from "../utils/academic-calculations.js";
 
 // Student records: the signup check and the student's own academic record.
 // Everything here only reads what Kamel's loaders stored. It decides nothing about
@@ -24,11 +25,13 @@ async function loadProfile(studentId) {
             b.code AS bylaw_code, b.graduation_credits,
             p.code AS program_code, p.name AS program_name,
             t.code AS track_code, t.name AS track_name,
-            s.english_path, s.math_path
+            s.english_path, s.math_path, adv.full_name AS advisor_name
        FROM student s
        JOIN bylaw b ON b.id = s.bylaw_id
        LEFT JOIN program p ON p.id = s.program_id
        LEFT JOIN track t ON t.id = s.track_id
+       LEFT JOIN advisor_assignment a ON a.student_id = s.id
+       LEFT JOIN app_user adv ON adv.id = a.advisor_user_id
       WHERE s.id = $1`,
     [studentId],
   );
@@ -82,21 +85,6 @@ function gpa(attempts) {
     credits += row.credits;
   }
   return credits ? (points / credits).toFixed(2) : null;
-}
-
-// Keeps one attempt per course: the one with the highest grade points.
-// When a course is repeated, the highest grade counts in the CGPA.
-// Confirmed by the doctor on 2026-11-27 (it replaces the old bylaw Art. 22 "latest grade" rule).
-function bestAttemptPerCourse(attempts) {
-  const best = new Map();
-  for (const row of attempts) {
-    if (row.grade_points === null) continue;
-    const kept = best.get(row.course_id);
-    if (!kept || Number(row.grade_points) > Number(kept.grade_points)) {
-      best.set(row.course_id, row);
-    }
-  }
-  return [...best.values()];
 }
 
 // The standing band the passed credits reach: the highest band whose minimum is met.
@@ -189,6 +177,8 @@ export async function getAcademicRecord(studentId) {
       track_name: profile.track_name,
       english_path: profile.english_path,
       math_path: profile.math_path,
+      // The assigned advisor's name, or null when no advisor is assigned yet.
+      advisor_name: profile.advisor_name,
     },
     summary: {
       credits_passed: creditsPassed,

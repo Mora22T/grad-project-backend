@@ -1,5 +1,15 @@
+import { z } from "zod";
 import { getAcademicRecord } from "../services/student.service.js";
+import {
+  MY_COURSE_SORTS,
+  OFFERING_SORTS,
+  expectedOffering,
+  expectedOfferings,
+  myCourses,
+  studentDashboard,
+} from "../services/studentViews.service.js";
 import { AppError } from "../utils/AppError.js";
+import { optionalFilter } from "../utils/list.js";
 
 // GET /api/student/academic-data: the signed-in student's own record.
 // The student always comes from the session (app_user.student_id), never from the request.
@@ -15,4 +25,95 @@ export async function academicData(req, res) {
     );
   }
   res.json(record);
+}
+
+const id = z.coerce.number().int().positive();
+const bool = z
+  .enum(["true", "false"])
+  .optional()
+  .transform((value) => (value === undefined ? undefined : value === "true"));
+const pageFields = (sorts, defaultSort) => ({
+  sort: z.enum(sorts.flatMap((s) => [s, `-${s}`])).default(defaultSort),
+  page: z.coerce.number().int().min(1).default(1),
+  page_size: z.coerce.number().int().min(1).max(100).default(25),
+});
+const shared = {
+  academic_term_id: id.optional(),
+  q: z.string().trim().max(100).optional(),
+  plan_status: optionalFilter(),
+  eligibility: optionalFilter(),
+  decision_status: optionalFilter(),
+  expected_for_me: bool,
+};
+
+export const myCoursesQuerySchema = z.strictObject({
+  ...shared,
+  ...pageFields(MY_COURSE_SORTS, "plan_order"),
+});
+export const expectedOfferingsQuerySchema = z.strictObject({
+  ...shared,
+  on_my_plan: bool,
+  ...pageFields(OFFERING_SORTS, "code"),
+});
+export const termQuerySchema = z.strictObject({
+  academic_term_id: id.optional(),
+});
+
+// The signed-in student's id, or 403 for an account with no student row.
+function studentOf(req) {
+  if (!req.user.student_id) {
+    throw new AppError(
+      403,
+      "FORBIDDEN",
+      "This account is not linked to a student.",
+    );
+  }
+  return Number(req.user.student_id);
+}
+
+const noTerm = () =>
+  new AppError(404, "NOT_FOUND", "There is no academic term yet.");
+
+// GET /api/student/my-courses
+export async function getMyCourses(req, res) {
+  res.json(
+    (await myCourses(studentOf(req), req.validatedQuery)) ?? throwIt(noTerm()),
+  );
+}
+
+// GET /api/student/expected-offerings
+export async function getExpectedOfferings(req, res) {
+  res.json(
+    (await expectedOfferings(studentOf(req), req.validatedQuery)) ??
+      throwIt(noTerm()),
+  );
+}
+
+// GET /api/student/expected-offerings/:courseId (404 outside the student's bylaw)
+export async function getExpectedOffering(req, res) {
+  const courseId = id.safeParse(req.params.courseId);
+  const result = courseId.success
+    ? await expectedOffering(
+        studentOf(req),
+        courseId.data,
+        req.validatedQuery.academic_term_id,
+      )
+    : null;
+  if (!result)
+    throw new AppError(404, "NOT_FOUND", "This course is not in your bylaw.");
+  res.json(result);
+}
+
+// GET /api/student/dashboard
+export async function getStudentDashboard(req, res) {
+  res.json(
+    (await studentDashboard(
+      studentOf(req),
+      req.validatedQuery.academic_term_id,
+    )) ?? throwIt(noTerm()),
+  );
+}
+
+function throwIt(error) {
+  throw error;
 }

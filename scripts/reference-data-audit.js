@@ -136,21 +136,6 @@ export async function auditReferenceData(client) {
         errors.push(`${bylaw}: unexpected component ${row}`);
     }
   }
-  if (
-    components.some(
-      (row) => row.bylaw === "old_cs" && row.course === "MATH 111",
-    ) &&
-    !components.some(
-      (row) =>
-        row.bylaw === "old_cs" &&
-        row.course === "MATH 111" &&
-        row.type !== "lecture",
-    )
-  ) {
-    warnings.push(
-      "old_cs: MATH 111 has 2 unclassified Section/Lab hours in the source; only its lecture is loaded (old_weekly_hours)",
-    );
-  }
   const { rows: requisites } = await client.query(`
     SELECT b.code AS bylaw, c.code AS course, r.group_number AS "groupNumber",
       r.requisite_type AS type, rc.code AS "requiredCourse", sb.level AS standing,

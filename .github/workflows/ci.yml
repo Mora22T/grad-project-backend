@@ -37,6 +37,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - name: Migrate and seed (first run)
         run: npm run migrate:up && npm run db:seed
       - name: Migrate and seed again (must change nothing and not fail)

@@ -31,7 +31,9 @@ try {
       } catch (err) {
         try {
           await client.query("ROLLBACK");
-        } catch {}
+        } catch {
+          // The connection is already broken; the seed error below is the one to report.
+        }
         console.error(
           `Seed failed in ${file}: ${err.message || err.code || String(err)}`,
         );

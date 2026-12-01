@@ -60,7 +60,7 @@ export function errorHandler(err, req, res, next) {
   }
 
   // A real bug: log the stack for us, tell the client nothing about the cause.
-  console.error(`[${req.method} ${req.path}]`, err.stack || err);
+  req.log.error({ err }, "unhandled error");
   return send(
     res,
     500,

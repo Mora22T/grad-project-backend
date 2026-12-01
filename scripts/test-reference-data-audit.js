@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import pg from "pg";
 import { auditReferenceData } from "./reference-data-audit.js";
@@ -36,14 +37,60 @@ test("baseline passes in a read-only transaction and reports known omissions", a
   try {
     const result = await auditReferenceData(client);
     assert.deepEqual(result.errors, []);
-    assert.ok(result.warnings.some((s) => s.includes("CSCI 221")));
-    // CSCI 495 has a stored rule now (100 passed credits, team decision 2026-11-27).
+    // CSCI 221 has a stored rule now (PHYS 101, team decision Omar 2026-11-28); PHYS 101 itself
+    // still has none.
+    const noRule = result.warnings.filter((s) =>
+      s.startsWith("old_cs: no stored prerequisite"),
+    );
+    assert.equal(noRule.length, 1);
+    assert.ok(noRule[0].includes("PHYS 101"));
+    assert.ok(!noRule[0].includes("CSCI 221"));
+    // CSCI 495 has a stored rule now (99 passed credits, team decision Omar 2026-11-28).
     assert.ok(!result.warnings.some((s) => s.includes("CSCI 495")));
+    // MATH 001 (0 credits, team decision Omar 2026-11-28) is a known course without a plan slot
+    // and without a stored prerequisite.
+    assert.ok(
+      result.warnings.some(
+        (s) =>
+          s.startsWith("old_cs: no sourced plan placement") &&
+          s.includes("MATH 001"),
+      ),
+    );
+    assert.ok(
+      result.warnings.some(
+        (s) =>
+          s.startsWith("old_cs: no stored prerequisite") &&
+          s.includes("MATH 001"),
+      ),
+    );
+    // MATH 111's Section/Lab hours are a tutorial now (team decision Omar 2026-11-28).
+    assert.ok(!result.warnings.some((s) => s.includes("unclassified")));
     assert.ok(!result.warnings.some((s) => s.includes("CSC 493")));
     assert.ok(result.warnings.some((s) => s.includes("AIS 331")));
+    // CSCI 459 and CSCI 469 are placed through the Media / Big Data pools (team decision 2026-11-27).
+    assert.ok(!result.warnings.some((s) => s.includes("CSCI 459")));
+    assert.ok(!result.warnings.some((s) => s.includes("CSCI 469")));
   } finally {
     await client.query("ROLLBACK");
   }
+});
+
+test("detects CSCI 459 missing from the Media pool", async () => {
+  await withDamage(
+    `DELETE FROM elective_pool_course WHERE
+    elective_pool_id=(SELECT ep.id FROM elective_pool ep JOIN bylaw b ON b.id=ep.bylaw_id
+      WHERE b.code='old_cs' AND ep.name='Media track technical elective')
+    AND course_id=(SELECT c.id FROM course c JOIN bylaw b ON b.id=c.bylaw_id
+      WHERE b.code='old_cs' AND c.code='CSCI 459')`,
+    ({ errors }) => {
+      assert.ok(errors.includes("old_cs: expected 30 poolMembers, found 29"));
+      assert.ok(
+        errors.includes(
+          "old_cs: CSCI 459 unexpectedly has no plan placement (direct or elective)",
+        ),
+      );
+    },
+  );
 });
 
 test("detects the original failure: all 2025 plan slots missing", async () => {
@@ -164,4 +211,115 @@ test("reports students without a matching plan without exposing their identities
       assert.ok(warnings.every((s) => !s.includes("TEST_DATA_AUDIT_STUDENT")));
     },
   );
+});
+
+// The old_cs general track (team decision, Omar, 2026-11-28): pool "General track elective",
+// 4 boxes in each of the 4 general templates copied from the Big Data sheets.
+const GENERAL = [
+  ["Science_Intensive_General", "intensive", "precalculus"],
+  ["Science_ENGL1_General", "english_1", "precalculus"],
+  ["Math_ENGL1_General", "english_1", "calculus_1"],
+  ["Math_Intensive_General", "intensive", "calculus_1"],
+];
+
+test("general track courses count as placed through the general pool", async () => {
+  const result = await auditReferenceData(client);
+  assert.deepEqual(result.errors, []);
+  for (const code of ["CSCI 471", "CSCI 472", "CSCI 475", "CSCI 479"]) {
+    assert.ok(!result.warnings.some((s) => s.includes(code)), code);
+  }
+});
+
+test("detects the general pool without plan slots", async () => {
+  await withDamage(
+    `DELETE FROM plan_slot WHERE elective_pool_id=(
+    SELECT ep.id FROM elective_pool ep JOIN bylaw b ON b.id=ep.bylaw_id
+    WHERE b.code='old_cs' AND ep.name='General track elective')`,
+    ({ errors }) => {
+      assert.ok(
+        errors.includes(
+          "old_cs: General track elective: invalid per-box count, no members, or no plan slot",
+        ),
+      );
+      assert.ok(
+        errors.includes(
+          "old_cs: CSCI 471 unexpectedly has no plan placement (direct or elective)",
+        ),
+      );
+    },
+  );
+});
+
+test("detects a missing general template", async () => {
+  await withDamage(
+    `DELETE FROM plan_slot WHERE plan_template_id=(
+    SELECT id FROM plan_template WHERE source_sheet='Math_Intensive_General');
+    DELETE FROM plan_template WHERE source_sheet='Math_Intensive_General'`,
+    ({ errors }) => {
+      assert.ok(
+        errors.includes("Missing plan template: Math_Intensive_General"),
+      );
+    },
+  );
+});
+
+test("detects the 12 general credits misread as one box choosing 4", async () => {
+  await withDamage(
+    `UPDATE elective_pool SET choose_count=4 WHERE name='General track elective'`,
+    ({ errors }) => {
+      assert.ok(
+        errors.some(
+          (s) =>
+            s.includes("General track elective") &&
+            s.includes("invalid per-box count"),
+        ),
+      );
+    },
+  );
+});
+
+test("a general student matches a general template in forecast_students.sql", async () => {
+  const forecastStudents = await readFile(
+    new URL("../db/queries/forecast_students.sql", import.meta.url),
+    "utf8",
+  );
+  const unmatched = ({ warnings }) =>
+    Number(
+      warnings
+        .map((s) => s.match(/^(\d+) CS students have no matching plan/))
+        .find(Boolean)?.[1] ?? 0,
+    );
+  await client.query("BEGIN");
+  try {
+    const unmatchedBefore = unmatched(await auditReferenceData(client));
+    for (const [, english, math] of GENERAL) {
+      await client.query(
+        `INSERT INTO student (university_id, cohort_year, bylaw_id, program_id, track_id, english_path, math_path)
+         SELECT $1, 2098, b.id, p.id, t.id, $2, $3 FROM bylaw b
+         JOIN program p ON p.bylaw_id=b.id AND p.code='CS'
+         JOIN track t ON t.program_id=p.id AND t.code='general'
+         WHERE b.code='old_cs'`,
+        [`TEST_GEN_${english}_${math}`, english, math],
+      );
+    }
+    const { rows } = await client.query(forecastStudents);
+    const { rows: templates } = await client.query(
+      "SELECT id, source_sheet FROM plan_template WHERE source_sheet = ANY($1)",
+      [GENERAL.map(([sheet]) => sheet)],
+    );
+    for (const [sheet, english, math] of GENERAL) {
+      const student = rows.find(
+        (r) => r.university_id === `TEST_GEN_${english}_${math}`,
+      );
+      assert.ok(student, sheet);
+      assert.equal(
+        student.plan_template_id,
+        templates.find((t) => t.source_sheet === sheet).id,
+        sheet,
+      );
+    }
+    assert.equal(unmatched(await auditReferenceData(client)), unmatchedBefore);
+  } finally {
+    await client.query("ROLLBACK");
+  }
 });

@@ -41,6 +41,17 @@ test("GET /health answers ok without a session", async () => {
   assert.deepEqual(res.json, { status: "ok" });
 });
 
+test("every API answer carries a request id; a valid one from the browser is kept", async () => {
+  const fresh = await call("GET", "/api/me");
+  assert.match(fresh.headers.get("x-request-id") ?? "", /^[0-9a-f-]{36}$/);
+
+  const kept = await call("GET", "/api/me", { headers: { "X-Request-Id": "browser-req-12345" } });
+  assert.equal(kept.headers.get("x-request-id"), "browser-req-12345");
+
+  const replaced = await call("GET", "/api/me", { headers: { "X-Request-Id": "bad id <script>" } });
+  assert.notEqual(replaced.headers.get("x-request-id"), "bad id <script>");
+});
+
 test("unknown route answers 404 in the error envelope", async () => {
   const res = await call("GET", "/api/does-not-exist");
   assert.equal(res.status, 404);
@@ -233,4 +244,17 @@ test("change password: checks the current one, ends other sessions, keeps this o
   await pool.query("DELETE FROM audit_event WHERE entity_label = $1", [
     USERNAME,
   ]);
+});
+
+test("the seeded team accounts are locked until their owner sets a password", async () => {
+  const { rows } = await pool.query(
+    "SELECT username FROM app_user WHERE password_hash = '!locked' AND role = 'admin' ORDER BY username",
+  );
+  assert.ok(rows.length > 0, "seed 018 left no locked admin account");
+  for (const { username } of rows) {
+    const res = await call("POST", "/api/auth/login", {
+      body: { username, password: "!locked" },
+    });
+    assert.equal(res.status, 401, username);
+  }
 });

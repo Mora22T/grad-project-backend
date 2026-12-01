@@ -938,7 +938,8 @@ test("grade scales: real letters, band roles and a replace that is checked and a
   const scale = list.json.items[0];
   assert.equal(scale.passing_floor_letter, "D"); // the band that starts at 50%
   assert.ok(
-    scale.entries[0].min_percentage >= scale.entries.at(-1).min_percentage ?? 0,
+    scale.entries[0].min_percentage >=
+      (scale.entries.at(-1).min_percentage ?? 0),
   );
 
   // Replace on a copy: same letters, then put the originals back.
@@ -1321,8 +1322,10 @@ test("dashboard: the summary across every admin area matches the tables", async 
   const limits = res.json.reference_status.find(
     (d) => d.domain === "credit_limits",
   );
-  assert.ok(limits.open_gap_count >= 1); // the credit_limit gaps of the seeded register
-  assert.equal(limits.validation_state, "open_gaps");
+  // The last open credit_limit gap (old_first_year) was decided with no change needed
+  // (team decision, Omar, 2026-11-28), so the seeded register has none open.
+  assert.equal(limits.open_gap_count, 0);
+  assert.equal(limits.validation_state, "validated");
   assert.equal(res.json.last_import, null);
   assert.ok(res.json.users.by_role.admin >= 1);
 });
