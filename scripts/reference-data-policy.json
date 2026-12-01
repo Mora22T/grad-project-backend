@@ -677,7 +677,7 @@
       "track": "general",
       "englishPath": "intensive",
       "mathPath": "precalculus",
-      "slots": 48,
+      "slots": 47,
       "bylaw": "old_cs"
     },
     {
@@ -685,7 +685,7 @@
       "track": "general",
       "englishPath": "english_1",
       "mathPath": "precalculus",
-      "slots": 47,
+      "slots": 46,
       "bylaw": "old_cs"
     },
     {
@@ -693,7 +693,7 @@
       "track": "general",
       "englishPath": "intensive",
       "mathPath": "calculus_1",
-      "slots": 47,
+      "slots": 46,
       "bylaw": "old_cs"
     },
     {
@@ -701,7 +701,7 @@
       "track": "general",
       "englishPath": "english_1",
       "mathPath": "calculus_1",
-      "slots": 46,
+      "slots": 45,
       "bylaw": "old_cs"
     },
     {

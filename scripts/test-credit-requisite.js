@@ -568,53 +568,54 @@ test("the 3 data gaps answered by the credits and rules decisions are resolved",
 
 // The 4 general templates (team decision, Omar, 2026-11-28): the Big Data sheet of each pair with
 // CSCI 461 (Year 3 Spring), CSCI 467 and the technical elective (Year 4 Spring #1, #4) replaced by
-// general boxes, plus a 4th box in Year 4 Spring after the sheet's last printed "#". The "XXXX XXX"
-// gen-ed box is copied like any box (General education elective, team decision, Omar, 2026-11-28),
-// so the Intensive copies store 22 credits in Year 4 Spring.
+// the 3 general boxes, 9 credits (team decision, Omar, 2026-12-01; the 4th box of 2026-11-28, Year 4
+// Spring #8 on the Intensive copies and #7 on the ENGL1 copies, is deleted). The "XXXX XXX" gen-ed
+// box is copied like any box (General education elective, team decision, Omar, 2026-11-28), so each
+// copy stores the 135 credits of its Big Data sheet (Year 4 Spring 19 Intensive, 13 ENGL1).
 const GENERAL_TEMPLATES = [
   {
     sheet: "Science_Intensive_General",
     bigData: "Science_Intensive_bigdata",
     english: "intensive",
     math: "precalculus",
-    slots: 48,
+    slots: 47,
     y3Box: 6,
-    box4: 8,
+    deletedBox: 8,
     y4Fall: 17,
-    y4Spring: 22,
+    y4Spring: 19,
   },
   {
     sheet: "Science_ENGL1_General",
     bigData: "Science_ENGL1_Bigdata",
     english: "english_1",
     math: "precalculus",
-    slots: 47,
+    slots: 46,
     y3Box: 4,
-    box4: 7,
+    deletedBox: 7,
     y4Fall: 17,
-    y4Spring: 16,
+    y4Spring: 13,
   },
   {
     sheet: "Math_ENGL1_General",
     bigData: "Math_ENGL1_Bigdata",
     english: "english_1",
     math: "calculus_1",
-    slots: 46,
+    slots: 45,
     y3Box: 4,
-    box4: 7,
+    deletedBox: 7,
     y4Fall: 17,
-    y4Spring: 16,
+    y4Spring: 13,
   },
   {
     sheet: "Math_Intensive_General",
     bigData: "Math_Intensive_Bigdata",
     english: "intensive",
     math: "calculus_1",
-    slots: 47,
+    slots: 46,
     y3Box: 6,
-    box4: 8,
+    deletedBox: 8,
     y4Fall: 17,
-    y4Spring: 22,
+    y4Spring: 19,
   },
 ];
 
@@ -715,8 +716,12 @@ test("old_cs general track: pool and 4 templates copied from the Big Data sheets
         `3|spring|${t.y3Box}|General track elective`,
         "4|spring|1|General track elective",
         "4|spring|4|General track elective",
-        `4|spring|${t.box4}|General track elective`,
       ].sort(),
+      t.sheet,
+    );
+    // The 4th box of 2026-11-28 is gone (team decision, Omar, 2026-12-01).
+    assert.ok(
+      !general.some((b) => b.key.startsWith(`4|spring|${t.deletedBox}|`)),
       t.sheet,
     );
     // Stored slot credits (the "XXXX XXX" gen-ed box included: 3 credits).
@@ -729,7 +734,7 @@ test("old_cs general track: pool and 4 templates copied from the Big Data sheets
     assert.equal(termCredits("4|spring"), t.y4Spring, t.sheet);
     assert.equal(
       general.reduce((sum, b) => sum + b.credits, 0),
-      138,
+      135,
       t.sheet,
     );
   }
@@ -737,11 +742,13 @@ test("old_cs general track: pool and 4 templates copied from the Big Data sheets
   const { rows: gaps } = await client.query(
     `SELECT category, status FROM data_gap
       WHERE category IN ('old_general_track_elective_pool', 'old_general_track_plan_template',
-                         'old_general_track_big_data_copy')
+                         'old_general_track_big_data_copy', 'old_general_track_elective_credits')
       ORDER BY category`,
   );
   assert.deepEqual(gaps, [
     { category: "old_general_track_big_data_copy", status: "open" },
+    // the bylaw's 12 credit hours against the 9 stored (team decision, Omar, 2026-12-01)
+    { category: "old_general_track_elective_credits", status: "open" },
     { category: "old_general_track_elective_pool", status: "resolved" },
     { category: "old_general_track_plan_template", status: "resolved" },
   ]);
@@ -875,7 +882,7 @@ test("old_cs gen-ed pool, its XXXX XXX boxes and one NSCI 102 slot on the Media 
     { source_sheet: "Science_ENGL1_Media", places: "3|fall|4" },
   ]);
 
-  // every old template stores 135 credits (sheets) or 138 (general), pool boxes at 3
+  // every old template stores 135 credits (general: 3 general boxes since 2026-12-01), pool boxes at 3
   for (const sheet of Object.keys(GEN_ED_BOXES)) {
     const all = await templateBoxes(sheet);
     assert.ok(
@@ -884,7 +891,7 @@ test("old_cs gen-ed pool, its XXXX XXX boxes and one NSCI 102 slot on the Media 
     );
     assert.equal(
       all.reduce((sum, b) => sum + b.credits, 0),
-      sheet.endsWith("_General") ? 138 : 135,
+      135,
       sheet,
     );
     if (sheet === "Science_ENGL1_Media" || sheet === "Math_ENGL1_Media") {
@@ -917,7 +924,7 @@ test("the 15 data gaps answered by the gen-ed and no-change decisions are resolv
     "old_school_certificate_placement",
     "repeat_after_w_or_inc",
   ];
-  // kept open by these decisions: the Big Data copy (Year 4 Spring 22 credits waits on Omar) and the
+  // kept open by these decisions: the Big Data copy (a team choice, not a source) and the
   // parked 2025 Track Compulsory placement
   const stillOpen = ["old_general_track_big_data_copy", "plan_2025_by_term"];
   const { rows } = await client.query(
