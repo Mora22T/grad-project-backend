@@ -78,7 +78,7 @@ One requirement of one target course. The requirement is another course, a stand
 ### D. Study plan template tables
 
 **`plan_template`**
-One official path: bylaw, program, track, English path, and math path. The eight spreadsheet sheets are eight **baseline plan templates** for Phase 1 planned demand. They are not Phase 2 **dynamic offering blocks**. These columns do not live on the student ID.
+One official path: bylaw, program, track, English path, and math path. The eight spreadsheet sheets are eight **baseline plan templates** for Phase 1 planned demand; four more, for the old General track, are copies of the Big Data sheets (team decision, Omar, 2026-11-28). They are not Phase 2 **dynamic offering blocks**. These columns do not live on the student ID.
 
 **`plan_slot`**
 One position in a template: year, fall or spring, and either one course or one elective pool.
@@ -209,9 +209,9 @@ The old bylaw does not define “first year”. It is not “under 27 credits”
 | priority | term | population | CGPA | max | min |
 |---|---|---|---|---|---|
 | 1 | fall_spring | first_semester | any, including unknown | 18 | — |
-| 2 | fall_spring | default | below 2.0 | 12 | — |
+| 2 | fall_spring | graduating | any | 21 | — |
 | 3 | fall_spring | default | at least 3.3 (min 3.3, inclusive) | 21 | — |
-| 4 | fall_spring | graduating | any | 21 | — |
+| 4 | fall_spring | default | below 2.0 | 12 | — |
 | 5 | fall_spring | default | at least 2.0 and below 3.0 | 18 | — |
 | 6 | fall_spring | default | at least 3.0 and below 3.3 | 21 | — |
 | 7 | fall_spring | default | any not caught above | — | 9 |
@@ -219,9 +219,9 @@ The old bylaw does not define “first year”. It is not “under 27 credits”
 | 9 | summer | graduating | any | 9 | — |
 | 10 | summer | default | any | 6 | — |
 
-Priority 6 was an open gap (the article skips this band); its maximum is 21 by team decision, 2026-11-27, after the first semester (a first-semester student matches priority 1 first). A graduating student inside that band matches priority 4 first and also receives 21.
+Priority 6 was an open gap (the article skips this band); its maximum is 21 by team decision, 2026-11-27, after the first semester (a first-semester student matches priority 1 first). A graduating student inside that band matches priority 2 first and also receives 21.
 
-The order also means a graduating student below 2.0 matches priority 2 (12) before priority 4 (21). Article 10 has to be re-read to confirm that the low-GPA cap outranks the graduating allowance. If it does not, only the two priorities swap; no row changes.
+The graduating allowance wins over the low-GPA cap (team decision, BRIEF.md §6, 2026-11-27, and Omar, 2026-11-28; data gap `credit_cap_low_gpa_vs_graduating`, resolved): a graduating student below 2.0 matches priority 2 (21) before priority 4 (12). Until that decision the low-GPA row was priority 2 and the graduating row priority 4; seed 001 swapped the two rows, and each kept its id. The old bylaw has nothing to swap: its CGPA-below-2.0 row is fall/spring and its graduating row summer.
 
 ### `grade_scale`
 
@@ -351,7 +351,7 @@ Designed names: old `CS`. New `CS`, `AI`, `BMD`, `CSEC`. Only old and new Comput
 | created_at | timestamptz | NO | NO | — | NO | now() | |
 | updated_at | timestamptz | NO | NO | — | NO | now() | |
 
-Old Computer Science tracks that the sheets actually use: Media, Big Data. The old bylaw also names a General track (sample plan p.28, elective list p.30). It is seeded as a track row (`general`) only: it has no plan template in the spreadsheet, so no slots and no elective pool are invented for it (data gaps `old_general_track_plan_template` and `old_general_track_elective_pool`).
+Old Computer Science tracks that the sheets actually use: Media, Big Data. The old bylaw also names a General track (sample plan p.28, elective list p.30), seeded as `general`. The spreadsheet has no General sheet; by team decision (Omar, 2026-11-28) it has the pool "General track elective" (the 15 courses of pp.21-22 and p.30) and 4 plan templates copied from the Big Data sheets, with the 3 Big Data track boxes replaced by 4 general boxes (1 in Year 3 Spring, 3 in Year 4 Spring). That copy is a team choice, not a source: data gap `old_general_track_big_data_copy`.
 
 2025 Computer Science tracks named in the bylaw, with no spreadsheet templates yet: Data Engineering and Analytics, Media Informatics, Software Engineering, Quantum Computing.
 
@@ -366,7 +366,7 @@ Old Computer Science tracks that the sheets actually use: Media, Big Data. The o
 | credits | integer | NO | NO | — | NO | — | Check `>= 0`. Zero is allowed |
 | counts_toward_degree | boolean | YES | NO | — | NO | — | Whether the credits count toward the graduation total. Null means the source did not say |
 | counts_in_gpa | boolean | YES | NO | — | NO | — | Whether credits enter the GPA. Null means the source did not say |
-| counts_toward_registration_cap | boolean | YES | NO | — | NO | — | Whether the course consumes the term registration cap. Null until Nile confirms (training/internship) |
+| counts_toward_registration_cap | boolean | YES | NO | — | NO | — | Whether the course consumes the term registration cap. Null means the source did not say; no seeded course has a null since the team decisions of 2026-11-28 |
 | min_students_to_open | integer | YES | NO | — | NO | null | Minimum headcount to open a section. **Designed null** — no NU policy yet |
 | max_attempts | integer | YES | NO | — | NO | null | Maximum attempts. **Designed null** — no bylaw rule stated |
 | source_reference | text | NO | NO | — | NO | — | Sheet name or bylaw table |
@@ -379,10 +379,11 @@ The three flags are kept separate because the sources treat them separately. One
 |---|---|---|---|
 | Ordinary course, both bylaws | true | true | true |
 | `ENGL 001`, `Math 100` (old, 0 credits) | false | false | true (adds 0 credits) |
-| 2025 training courses | true (part of the 138) | false (2025 Art. 36: the 6 training credits stay out of the GPA) | **null** |
-| Old internship courses `COMM 401`, `CSCI 490` | true (part of the 135, old Art. 17) | true | **null** |
+| 2025 training courses | true (part of the 138) | false (2025 Art. 36: the 6 training credits stay out of the GPA) | true (team decision, provisional) |
+| Old internship courses `COMM 401`, `CSCI 490` | true (part of the 135, old Art. 17) | true | true (team decision, provisional) |
+| Old workbook-only codes `CSCI 112`, `CSCI 102`, `CSCI 208`, `CSCI 305`, `ECEN 101C`, `PHYS 101C`, `SSCI 105` | true (team decision 2026-11-28) | true (team decision 2026-11-27) | true (team decision 2026-11-28) |
 
-The old bylaw states no exclusion from the GPA, and its internship and training credits are part of the 135-credit total. The design therefore treats the two old internship courses as counting toward the GPA; this is the reading the report uses. Whether internship and training consume the registration cap is unresolved for both bylaws (Nile ask 6), so that flag is null and is not inferred from the GPA rule. §17a describes how the forecast handles a null cap flag.
+The old bylaw states no exclusion from the GPA, and its internship and training credits are part of the 135-credit total. The design therefore treats the two old internship courses as counting toward the GPA; this is the reading the report uses. Neither bylaw says whether internship and training consume the registration cap (Nile ask 6); the team decided that they do in both bylaws (BRIEF.md §6, 2026-11-27), provisional until the doctor confirms (Omar, 2026-11-28). The 7 workbook-only codes are official (Omar, 2026-11-28), so they get the ordinary flags; six of them are the same course as a table twin (CSCI 102 / CSCI 201, CSCI 208 / CSCI 304, CSCI 305 / CSCI 404, ECEN 101C / ECEN 101, PHYS 101C / PHYS 101, SSCI 105 / SSCI 301), and CSCI 112 has none. No seeded course has a null flag now; §17a still describes how the forecast handles a null cap flag (for example after an admin edit).
 
 ### `course_component`
 
@@ -437,10 +438,10 @@ A cell whose only value is `#N/A` produces no row.
 | id | bigint | NO | YES | — | YES | identity | |
 | bylaw_id | bigint | NO | NO | bylaw.id | NO | — | The templates in hand are the old bylaw |
 | program_id | bigint | NO | NO | program.id | NO | — | Computer Science |
-| track_id | bigint | NO | NO | track.id | NO | — | Media or Big Data for the eight sheets |
+| track_id | bigint | NO | NO | track.id | NO | — | Media or Big Data for the eight sheets; General for the 4 copies |
 | english_path | varchar(16) | NO | NO | — | NO | — | `intensive` or `english_1` |
 | math_path | varchar(16) | NO | NO | — | NO | — | `precalculus` or `calculus_1` |
-| source_sheet | varchar(64) | NO | NO | — | YES | — | Workbook sheet name |
+| source_sheet | varchar(64) | NO | NO | — | YES | — | Workbook sheet name, or a `*_General` name for the 4 General copies (not a workbook sheet) |
 | source_reference | text | NO | NO | — | NO | — | Workbook identity |
 | created_at | timestamptz | NO | NO | — | NO | now() | |
 | updated_at | timestamptz | NO | NO | — | NO | now() | |
@@ -459,6 +460,15 @@ The eight sheet names:
 | Math_Intensive_Bigdata | Big Data | intensive | calculus_1 |
 | Math_ENGL1_Media | Media | english_1 | calculus_1 |
 | Math_ENGL1_Bigdata | Big Data | english_1 | calculus_1 |
+
+The 4 General templates (no sheet; copies of the Big Data sheet of the same pair, team decision 2026-11-28):
+
+| source_sheet | track | english_path | math_path |
+|---|---|---|---|
+| Science_Intensive_General | General | intensive | precalculus |
+| Science_ENGL1_General | General | english_1 | precalculus |
+| Math_Intensive_General | General | intensive | calculus_1 |
+| Math_ENGL1_General | General | english_1 | calculus_1 |
 
 `Science_*` sheets start students in pre-calculus (`Math 100`). `Math_*` sheets start them in Calculus I. That naming is the workbook’s, and it is easy to misread. The `math_path` column is the explicit value.
 
@@ -546,7 +556,7 @@ Cohort rule, applied when the file is loaded, not as a hard-coded check that emb
 
 For the ActiveStudentsAllProg extract (Omar, 2026-10-18/19) the cohort rule above is not used: `cohort_year` is the Year of the student's earliest semester in the file (Year, then SPRG < SUMMER < FALL), never the ID, and `bylaw_id` comes from the Curriculum (every student is `old_cs`; a `-25` Curriculum stops the load). See `docs/features/db-student-roster.md`.
 
-The student’s baseline template is not stored as a column. Once `track_id`, `english_path`, and `math_path` are known, it is the `plan_template` matching `(bylaw_id, track_id, english_path, math_path)`; that table’s unique constraint guarantees at most one. While any of the three is null, or no template matches (for example the old `general` track, which has no template yet: data gap `old_general_track_plan_template`), the plan is unknown, and the rule engine does not guess one (Nile ask 2).
+The student’s baseline template is not stored as a column. Once `track_id`, `english_path`, and `math_path` are known, it is the `plan_template` matching `(bylaw_id, track_id, english_path, math_path)`; that table’s unique constraint guarantees at most one. While any of the three is null, or no template matches (for example a combination with no sheet), the plan is unknown, and the rule engine does not guess one (Nile ask 2).
 
 Name, birthdate, and sign-in details from onboarding are not on this table. They are on `app_user` (§19), so the registration record stays exactly what the university file provides.
 
@@ -1021,7 +1031,7 @@ Numbers live in rows, not in application constants.
 
 **2025 bylaw, on `bylaw`:** 138 graduation credits, 6 training credits excluded from the GPA, pass at 60 percent, final exam at least 30 percent.
 
-**2025 bylaw, on `credit_limit`:** first semester max 18; CGPA below 2.0 max 12; CGPA at least 3.3 max 21; graduating that year max 21; CGPA at least 2.0 and below 3.0 max 18; CGPA at least 3.0 and below 3.3 max 21 (team decision, 2026-11-27); minimum 9 unless fewer than 9 credits remain; summer max 6, or 9 in order to graduate.
+**2025 bylaw, on `credit_limit`:** first semester max 18; graduating that year max 21, also below CGPA 2.0 (team decision, 2026-11-28); CGPA at least 3.3 max 21; CGPA below 2.0 max 12; CGPA at least 2.0 and below 3.0 max 18; CGPA at least 3.0 and below 3.3 max 21 (team decision, 2026-11-27); minimum 9 unless fewer than 9 credits remain; summer max 6, or 9 in order to graduate.
 
 **2025 CGPA at least 3.0 and below 3.3:** the article never gives that cap. The row was seeded with a null maximum until the team set it to 21 after the first semester (team decision, 2026-11-27); CGPA exactly 3.00 is in this band. The row's `source_reference` names the team decision, not the article.
 
@@ -1077,7 +1087,7 @@ Old bylaw, four bands from Article 24 (team decision, 2026-11-27):
 | Junior | 71 up to but not including 106 |
 | Senior | 106 or more |
 
-No old requisite points at a band. “Senior Standing” (CSCI 490 in the course table, CSCI 495 on the sheet) was replaced by credit minimums: CSCI 490 and COMM 401 need 67 passed credits, CSCI 495 and CSCI 496 need 100 (§10).
+No old requisite points at a band. “Senior Standing” (CSCI 490 in the course table, CSCI 495 on the sheet) was replaced by credit minimums: CSCI 490 and COMM 401 need 67 passed credits, CSCI 495 and CSCI 496 need 99 (team decision, Omar, 2026-11-28; §10).
 
 ---
 
@@ -1131,13 +1141,13 @@ Meaning: `CSCI 207` OR `MATH 211`.
 
 **What `CSCI 207` actually requires** on the Science Intensive Big Data sheet is only `CSCI 112`, one row, group 1. It is not the AND above. The end-to-end example uses that real row.
 
-**Credit minimum** for `CSCI 495` (team decision, 2026-11-27; it replaces “Senior Standing” on the sheet and “8 core courses” in the table):
+**Credit minimum** for `CSCI 495` (team decision, 2026-11-27; it replaces “Senior Standing” on the sheet and “8 core courses” in the table; 99 credits by team decision, Omar, 2026-11-28):
 
 | Target | group | type | min_credits_passed | standing_band_id | required_course_id | placement_id |
 |---|---|---|---|---|---|---|
-| CSCI 495 | 1 | credits | 100 | null | null | null |
+| CSCI 495 | 1 | credits | 99 | null | null | null |
 
-No fake course named “Senior Standing” and no standing band. `CSCI 496` has the same 100-credit row plus `CSCI 495` in group 1, so both apply; `CSCI 490` and `COMM 401` have a 67-credit row.
+No fake course named “Senior Standing” and no standing band. `CSCI 496` has the same 99-credit row plus `CSCI 495` in group 1, so both apply; `CSCI 490` and `COMM 401` have a 67-credit row.
 
 **High-school mathematics** on a 2025 course whose prerequisite is the school certificate rather than a catalog course:
 
@@ -1210,22 +1220,22 @@ The other tables are reference data and are **designed to be seeded**. They are 
 
 ## 14. Data gaps
 
-All of these stay `open`, except the two marked resolved (team decisions, 2026-11-27; seed 017 sets their status).
+All of these stay `open`, except the ones marked resolved (team decisions of 2026-11-27 and 2026-11-28; seed 017 sets their status).
 
 | Gap | Affected table | Current value | Why unknown | Status |
 |---|---|---|---|---|
-| Official class size | course_component.max_students | null on every component | No bylaw or sheet states a room capacity. The forecast uses team class sizes and stores them on each forecast row | open |
+| Official class size | course_component.max_students | null on every component | No bylaw or sheet states a room capacity. The forecast uses team class sizes and stores them on each forecast row; decided with no change needed (Omar, 2026-11-28) | resolved |
 | Credit cap for CGPA 3.0 up to but not including 3.3 | credit_limit.max_credits | 21 on that 2025 row | The 2025 article states the bands around it and skips this one; the team set 21 after the first semester | resolved |
 | Old senior threshold | standing_band.min_credits_passed | 106 on the old senior row, plus freshman, sophomore and junior rows | The sheet says “Senior Standing” with no number. The team applied the Old Art. 24 bands (0–35, 36–70, 71–105, 106+) | resolved |
-| Old “first year” | credit_limit, population `past_first_year` | never matched | The old bylaw does not define it, so the 21-credit row is not applied (Nile ask 5) | open |
+| Old “first year” | credit_limit, population `past_first_year` | never matched | The old bylaw does not define it, so the 21-credit row is not applied (Nile ask 5); decided with no change needed (Omar, 2026-11-28) | resolved |
 | Old weekly hours | course_component | no rows for old courses | The spreadsheet has credits and prerequisites, not lecture, tutorial, and lab hours. Old courses get no implied sections | open |
-| Big Data elective CSCI 469 | elective_pool_course | not inserted from the conflict | The track map names it. The sheet’s elective list does not. No winner chosen | open |
-| Media elective CSCI 459 | elective_pool_course | not inserted from the conflict | Same conflict, media map versus media sheet | open |
-| Project management code | course, plan_slot | both courses kept | The track pictures say SSCI 301; the sheets say SSCI 105. Both are course rows; only SSCI 105 fills sheet slots, and SSCI 301 belongs to the track-picture scenario. Neither is merged into the other | open |
-| Internship and training against the registration cap | course.counts_toward_registration_cap | null on those rows, both bylaws | Neither bylaw says whether they consume the term cap, and the GPA rule does not answer it (Nile ask 6) | open |
-| Repeat eligibility after W or INC | enrollment.attempt_state | `withdrawn` and `unresolved` kept as is | 2025 Art. 13 suggests a reading that is not encoded until confirmed; the old rule is not stated (Nile ask 7) | open |
+| Big Data elective CSCI 469 | elective_pool_course | in the Big Data pool | The track map names it. The sheet’s elective list does not. The team chose the track map (2026-11-27) | resolved |
+| Media elective CSCI 459 | elective_pool_course | in the Media pool | Same conflict, media map versus media sheet; same decision | resolved |
+| Project management code | course, plan_slot | both courses kept | The track pictures say SSCI 301; the sheets say SSCI 105. Both are course rows; only SSCI 105 fills sheet slots, and SSCI 301 belongs to the track-picture scenario. The team treats them as one course: the enrollment loader reads SSCI301 as SSCI105 | resolved |
+| Internship and training against the registration cap | course.counts_toward_registration_cap | true on those rows, both bylaws | Neither bylaw says whether they consume the term cap (Nile ask 6). The team decided they do, provisional until the doctor confirms | resolved |
+| Repeat eligibility after W or INC | enrollment.attempt_state | `withdrawn` and `unresolved` kept as is | 2025 Art. 13 suggests a reading that is not encoded until confirmed; the old rule is not stated (Nile ask 7); decided with no change needed (Omar, 2026-11-28) | resolved |
 | 2025 plan by term | plan_template, plan_slot | no 2025 templates | The eight sheets and the two track pictures cover the old bylaw only (Nile ask 3) | open |
-| Confirmed equivalences | course_equivalence | zero rows | Nobody has confirmed a pair | open |
+| Confirmed equivalences | course_equivalence | zero rows | Nobody has confirmed a pair; the bylaws stay independent, decided with no change needed (Omar, 2026-11-28) | resolved |
 
 Spreadsheet defects that are not a single column also stay open as gaps: shifted semester totals, a printed total of 13 on one spring, a footer of 135 that the shifted rows do not support, jammed prerequisite text, and a `#N/A` prerequisite. Those do not become guessed slots.
 
@@ -1424,7 +1434,7 @@ These stay **design-only** until registration history and faculty rules exist:
 
 **3. Prerequisite layer.** What must already be true. Tables: `requisite`, with targets in `course`, `standing_band`, or `placement`. AND and OR are group numbers.
 
-**4. Plan template layer.** The official grids, eight of them on the old bylaw. Tables: `plan_template`, `plan_slot`, `elective_pool`, `elective_pool_course`. Connects to courses. Does not connect to a student yet.
+**4. Plan template layer.** The official grids, eight of them on the old bylaw, plus 4 General copies of the Big Data grids (team decision, 2026-11-28). Tables: `plan_template`, `plan_slot`, `elective_pool`, `elective_pool_course`. Connects to courses. Does not connect to a student yet.
 
 **5. Student record layer.** Empty until the registration file. Tables: `student`, `academic_term`, `enrollment`. A student points at one bylaw. An enrollment is one attempt.
 
@@ -1482,7 +1492,7 @@ The `is_incomplete` column follows from those counts. The same inputs and the sa
 | Bylaw / rules | bylaw, credit_limit, grade_scale, grade_scale_entry, standing_band, placement | Yes. Letter cut-points as transcribed in §3, re-checked against the PDFs at seed time. Old standing bands from Art. 24 (team decision, 2026-11-27). 2025 `placement` rows as in §3 | Rule sets |
 | Curriculum | program, track, course, course_component | Yes for names, old and new Computer Science courses, and 2025 contact hours. No old contact hours. No other programs’ courses | Catalog |
 | Prerequisites | requisite | Yes, hand-split from the sheets and the 2025 tables. No `#N/A` | Requirements |
-| Plan templates | plan_template, plan_slot, elective_pool, elective_pool_course | Yes for the eight old sheets, skipping ambiguous cells | Official paths |
+| Plan templates | plan_template, plan_slot, elective_pool, elective_pool_course | Yes for the eight old sheets, skipping ambiguous cells; the 4 General copies by team decision | Official paths |
 | Equivalence | course_equivalence | No. Stays empty | Unconfirmed pairs |
 | Student record | student, academic_term, enrollment | No. Stays empty | Future registration file |
 | Offering | offering_forecast, offering_decision | No. Stays empty | Future headcount, implied sections, and coordinator opening flags |

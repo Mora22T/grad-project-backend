@@ -1322,8 +1322,10 @@ test("dashboard: the summary across every admin area matches the tables", async 
   const limits = res.json.reference_status.find(
     (d) => d.domain === "credit_limits",
   );
-  assert.ok(limits.open_gap_count >= 1); // the credit_limit gaps of the seeded register
-  assert.equal(limits.validation_state, "open_gaps");
+  // The last open credit_limit gap (old_first_year) was decided with no change needed
+  // (team decision, Omar, 2026-11-28), so the seeded register has none open.
+  assert.equal(limits.open_gap_count, 0);
+  assert.equal(limits.validation_state, "validated");
   assert.equal(res.json.last_import, null);
   assert.ok(res.json.users.by_role.admin >= 1);
 });
