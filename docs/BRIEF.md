@@ -154,6 +154,13 @@ Bylaw sources: old CS bylaw (credit system, 135 credits, 3 tracks incl. general)
 - Same-course pairs are stored as **one course under the sheet code** (102, 208, 305, PHYS 101C, ECEN 101C): the loader maps 201->102, 304->208, 404->305, PHYS 101->101C, ECEN 101->101C (like SSCI 301 -> 105) and requisites point at the sheet codes. `course_equivalence` stays old -> 2025 only. Reason: students and plan slots use the sheet codes (CSCI 102: 1,186 enrollments vs CSCI 201: 58), while 8 requisites pointed at CSCI 304 (5 enrollments) [Omar].
 - `CSCI 495`: only the 99-credit rule; no "or concurrent" schema change (gap closed) [Omar + Kamel]. `CSCI 112` and the 6 workbook-only codes (CSCI 102, 208, 305, ECEN 101C, PHYS 101C, SSCI 105): `counts_toward_degree` and `counts_toward_registration_cap` true, like their table twins [Omar].
 - The graduating allowance applies in fall and spring too (locked rule above). old_cs gets a fall/spring graduating `credit_limit` row with a null maximum and a note; the engine (Ayman) computes the remaining credits [Omar].
+**Forecast engine decisions (2026-12-01, proposed by Ayman, accepted by Omar)**
+- **Run completed:** a run is `completed` when every target course was processed, all rows were stored and the one transaction committed. Incomplete course data does not fail the run; the reasons are stored in the four incomplete counts. No separate run table (this is the current behaviour).
+- **Planning term:** chosen by the coordinator; when none is chosen, the newest run's target term is the fallback (today's behaviour). Proposed storage (not built): an `is_planning_term` flag on `academic_term` (Kamel) and a coordinator route to set it (Omar).
+- **Default information cutoff:** the latest term before the target with finalised results, i.e. with no `active` (blank-grade) enrollments; the coordinator can override it (the cutoff is already a required field of `POST /api/forecast-runs`). Only the New run dialog default is missing.
+- **Class sizes:** stay in the `FORECAST_CLASS_SIZES` constant for now. Later (after the doctor confirms the sizes): a table with defaults per component type and per-course overrides (Kamel).
+- **Summer position:** a summer term belongs to the study year whose spring it follows (the summer after Year 1 Spring is Year 1 Summer). `studentPlan.service.js` (`planningPosition`) already does this; the engine's `slotForStudent` does not (it computes summer as the next year), so summer runs read the wrong sheet year. Fix (Ayman): move `planningPosition` into the engine utils and use it in both services.
+- **Known Phase 1 limitation (question to Ayman):** rule 7 gives p = 0 to an eligible course that is not on the target term's sheet, so students behind their plan add no demand for earlier courses (part of why `CSCI 463` and `SSCI 105` show 0 against ~250 Fall 2026 registrations).
 - Parked: which term holds 2025 "Track Compulsory 1/2" and the other 2025 entry paths (no 2025 student reaches semester 6 before 2027).
 
 ## 7. Forecast engine (Phase 1, Ayman)
@@ -233,7 +240,7 @@ Still stale: `database-design.md` (Kamel's doc). His unmerged branches `feature/
 Code and seed changes still to make (Kamel unless noted):
 - Seed: 2025 3.0-3.3 band at 21; old standing bands (0, 36, 71, 106); old summer 9 graduating row; `CSCI 490`/`COMM 401` credits 67; `CSCI 495`/`496` credits 99 (was 100); prerequisites from the 2026-11-28 data-gap decisions (313, 305, 415, 467, 221, 471, 475, 479; pairs 304/208, 201/102, 404/305, 101/101C as one course); `CSCI 221` stays 4 credits; `CSCI 459`/`469` into their track pools; `counts_toward_registration_cap = true` for `CSCI 490`, `COMM 401`, `CSC 291`, `CSC 391`; graduating allowance over the low-CGPA cap; one `NSCI 102` slot on the Media ENGL1 sheets; close the answered gaps in seed 017; `CSC 211` lab kind; `general` track row and template; gen-ed course seeds; `counts_in_gpa` for the 7 NULL old courses.
 - `load_students.sql`: done (backend #68, run on `grad_project` 2026-12-01). The 9 Spring-2025 starters stay `old_cs` until the doctor answers. 34 CS students still have no English or math path (Kamel to check).
-- Ayman: forecast engine merged (see §8). Still open: the Table 10 fixture rows (`1.00 + 0.80 + 0.25 = 2.05`), the section-calculation reads (`/coordinator/forecast-runs/:runId/sections`), and deleting the superseded `feature/forecast-sections` branch (it holds the student extract).
+- Ayman: forecast engine merged (see §8). Still open: the summer-position fix in `slotForStudent` (§6, 2026-12-01), the Table 10 fixture rows (`1.00 + 0.80 + 0.25 = 2.05`), the section-calculation reads (`/coordinator/forecast-runs/:runId/sections`), and deleting the superseded `feature/forecast-sections` branch (it holds the student extract).
 - Hamza: drop `phone` from the profile save (or Kamel adds a column).
 
 ## 11. Open questions
@@ -256,7 +263,7 @@ Answered: highest grade counts for CGPA (doctor, 2026-11-27).
 8. Admin pages: decided "real data only" (2026-11-27). Open: should Kamel add real columns later for values the team can source (gap severity, bylaw status, term dates)?
 9. Decision history: answered 2026-11-29, no new table; `GET /api/coordinator/decision-history` reads the audit log (backend #52).
 10. May admins save offering decisions?
-11. For Ayman (#39, merged before his review): what makes a forecast run completed; which term is the planning term; the default information-cutoff term; where class sizes live. Also: review the merged coordinator routes, and say whether `GET /courses/:id/rules` (a plain requisite read) can move to Omar.
+11. For Ayman: the four #39 questions (run completed, planning term, default cutoff, class sizes) and the summer position were **answered 2026-12-01** (§6). Still open: review the merged coordinator routes; say whether `GET /courses/:id/rules` (a plain requisite read) can move to Omar; approve backend #49; whether rule 7's zero for students behind their plan stays a stated Phase 1 limitation; review the null-track template change (question 12).
 
 Parked: doctor items 1 and 4 do not block Phase 1 work.
 
