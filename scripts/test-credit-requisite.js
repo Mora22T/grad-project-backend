@@ -148,7 +148,8 @@ test("old credit minimums: CSCI 490 and COMM 401 67, CSCI 495 and CSCI 496 99", 
     [1, "course", "CSCI 495"],
     [1, "credits", null],
   ]);
-  // CSCI 467: CSCI 322 only (track images).
+  // CSCI 467: CSCI 322 and CSCI 305 in one group (track images; team decision, Omar,
+  // 2026-11-28, replacing CSCI 322 alone from 2026-11-27).
   assert.deepEqual(
     rules
       .filter((r) => codes.get(r.course_id) === "CSCI 467")
@@ -156,9 +157,100 @@ test("old credit minimums: CSCI 490 and COMM 401 67, CSCI 495 and CSCI 496 99", 
         r.group_number,
         r.requisite_type,
         codes.get(r.required_course_id),
-      ]),
-    [[1, "course", "CSCI 322"]],
+      ])
+      .sort(),
+    [
+      [1, "course", "CSCI 305"],
+      [1, "course", "CSCI 322"],
+    ],
   );
+});
+
+// Team decision (Omar, 2026-11-28): the track images win where they show the course; every other
+// table reading stays as seeded. Same group = AND.
+test("old prerequisites of the 2026-11-28 decision (track images)", async () => {
+  const { rows } = await client.query(
+    `SELECT c.code, r.group_number, r.requisite_type, rc.code AS required
+       FROM requisite r
+       JOIN course c ON c.id = r.course_id
+       LEFT JOIN course rc ON rc.id = r.required_course_id
+      WHERE c.bylaw_id = $1
+        AND c.code IN ('CSCI 221', 'CSCI 305', 'CSCI 313', 'CSCI 404', 'CSCI 415',
+                       'CSCI 467', 'CSCI 471', 'CSCI 475', 'CSCI 479')
+      ORDER BY c.code, rc.code`,
+    [await oldBylawId()],
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.code, r.group_number, r.requisite_type, r.required]),
+    [
+      ["CSCI 221", 1, "course", "PHYS 101"],
+      ["CSCI 305", 1, "course", "CSCI 217"],
+      ["CSCI 313", 1, "course", "CSCI 217"],
+      ["CSCI 404", 1, "course", "CSCI 217"],
+      ["CSCI 415", 1, "course", "CSCI 311"],
+      ["CSCI 415", 1, "course", "CSCI 419"],
+      ["CSCI 467", 1, "course", "CSCI 305"],
+      ["CSCI 467", 1, "course", "CSCI 322"],
+      ["CSCI 471", 1, "course", "CSCI 208"],
+      ["CSCI 475", 1, "course", "CSCI 315"],
+      ["CSCI 479", 1, "course", "CSCI 102"],
+    ],
+  );
+  const { rows: totals } = await client.query(
+    `SELECT count(*)::int AS total,
+            count(*) FILTER (WHERE r.requisite_type = 'course')::int AS course,
+            count(*) FILTER (WHERE r.requisite_type = 'credits')::int AS credits
+       FROM requisite r JOIN course c ON c.id = r.course_id WHERE c.bylaw_id = $1`,
+    [await oldBylawId()],
+  );
+  assert.deepEqual(totals, [{ total: 55, course: 51, credits: 4 }]);
+});
+
+test("all 28 old_prereq_conflict gaps are resolved; the pair and co-requisite gaps stay open", async () => {
+  const { rows } = await client.query(
+    `SELECT count(*)::int AS total,
+            count(*) FILTER (WHERE status = 'resolved')::int AS resolved
+       FROM data_gap WHERE left(category, 20) = 'old_prereq_conflict_'`,
+  );
+  assert.deepEqual(rows, [{ total: 28, resolved: 28 }]);
+  const { rows: open } = await client.query(
+    `SELECT category, status FROM data_gap WHERE category = ANY($1) ORDER BY category`,
+    [
+      [
+        "old_or_concurrent",
+        "old_plan_prereq_order_csci_313",
+        "old_school_certificate_placement",
+        "old_sheet_vs_table_codes",
+      ],
+    ],
+  );
+  assert.deepEqual(open, [
+    { category: "old_or_concurrent", status: "open" },
+    { category: "old_plan_prereq_order_csci_313", status: "open" },
+    // school certificate: decided, no change needed (team decision, Omar, 2026-11-28)
+    { category: "old_school_certificate_placement", status: "resolved" },
+    { category: "old_sheet_vs_table_codes", status: "open" },
+  ]);
+  // The open gap records that the 4 Intensive sheets place CSCI 313 (Year 3 Fall) a term before
+  // its prerequisite CSCI 217 (Year 3 Spring); the plan slots are not moved.
+  const { rows: order } = await client.query(
+    `SELECT pt.source_sheet, c.code, ps.study_year, ps.term_type
+       FROM plan_slot ps
+       JOIN plan_template pt ON pt.id = ps.plan_template_id
+       JOIN course c ON c.id = ps.course_id
+      WHERE pt.bylaw_id = $1 AND c.code IN ('CSCI 217', 'CSCI 313')
+        AND pt.english_path = 'intensive'
+      ORDER BY pt.source_sheet, c.code`,
+    [await oldBylawId()],
+  );
+  assert.equal(order.length, 12);
+  for (const r of order) {
+    assert.deepEqual(
+      [r.study_year, r.term_type],
+      r.code === "CSCI 313" ? [3, "fall"] : [3, "spring"],
+      `${r.source_sheet} ${r.code}`,
+    );
+  }
 });
 
 test("old standing bands: 0-35, 36-70, 71-105, 106+ (maximum exclusive)", async () => {
@@ -386,14 +478,17 @@ test("the 6 data gaps answered by the team decisions are resolved", async () => 
   );
   assert.equal(rows.length, 6);
   assert.ok(rows.every((r) => r.status === "resolved"));
-  // Out of scope, still open: the old "first year" and the CSCI 221 co-requisite.
-  const open = (
-    await client.query(
-      `SELECT count(*)::int AS n FROM data_gap
-        WHERE category IN ('old_first_year', 'old_prereq_conflict_csci_221') AND status = 'open'`,
-    )
-  ).rows[0].n;
-  assert.equal(open, 2);
+  // Both decided on 2026-11-28 and resolved: the old "first year" with no change needed (team
+  // decision, Omar), and the CSCI 221 conflict by the prerequisite decision (a plain PHYS 101
+  // prerequisite).
+  const { rows: later } = await client.query(
+    `SELECT category, status FROM data_gap
+      WHERE category IN ('old_first_year', 'old_prereq_conflict_csci_221') ORDER BY category`,
+  );
+  assert.deepEqual(later, [
+    { category: "old_first_year", status: "resolved" },
+    { category: "old_prereq_conflict_csci_221", status: "resolved" },
+  ]);
 });
 
 // MATH 001 has 0 credits (the course description's "(O CH)"; team decision, Omar, 2026-11-28),
@@ -457,8 +552,10 @@ test("the 3 data gaps answered by the credits and rules decisions are resolved",
     { category: "old_general_track_big_data_copy", status: "open" },
     { category: "old_math_001_credits", status: "resolved" },
     { category: "old_or_concurrent", status: "open" },
-    { category: "old_prereq_conflict_csci_221", status: "open" },
-    { category: "old_school_certificate_placement", status: "open" },
+    // resolved by the prerequisite decision (Omar, 2026-11-28)
+    { category: "old_prereq_conflict_csci_221", status: "resolved" },
+    // school certificate / ENGL placement: decided, no change needed (team decision, Omar, 2026-11-28)
+    { category: "old_school_certificate_placement", status: "resolved" },
     { category: "old_weekly_hours", status: "open" },
   ]);
   // CSCI 221 stays one 4-credit course (team decision, Omar, 2026-11-29).
@@ -471,28 +568,30 @@ test("the 3 data gaps answered by the credits and rules decisions are resolved",
 
 // The 4 general templates (team decision, Omar, 2026-11-28): the Big Data sheet of each pair with
 // CSCI 461 (Year 3 Spring), CSCI 467 and the technical elective (Year 4 Spring #1, #4) replaced by
-// general boxes, plus a 4th box in Year 4 Spring after the sheet's last printed "#".
+// general boxes, plus a 4th box in Year 4 Spring after the sheet's last printed "#". The "XXXX XXX"
+// gen-ed box is copied like any box (General education elective, team decision, Omar, 2026-11-28),
+// so the Intensive copies store 22 credits in Year 4 Spring.
 const GENERAL_TEMPLATES = [
   {
     sheet: "Science_Intensive_General",
     bigData: "Science_Intensive_bigdata",
     english: "intensive",
     math: "precalculus",
-    slots: 47,
+    slots: 48,
     y3Box: 6,
     box4: 8,
     y4Fall: 17,
-    y4Spring: 19,
+    y4Spring: 22,
   },
   {
     sheet: "Science_ENGL1_General",
     bigData: "Science_ENGL1_Bigdata",
     english: "english_1",
     math: "precalculus",
-    slots: 46,
+    slots: 47,
     y3Box: 4,
     box4: 7,
-    y4Fall: 14,
+    y4Fall: 17,
     y4Spring: 16,
   },
   {
@@ -500,10 +599,10 @@ const GENERAL_TEMPLATES = [
     bigData: "Math_ENGL1_Bigdata",
     english: "english_1",
     math: "calculus_1",
-    slots: 45,
+    slots: 46,
     y3Box: 4,
     box4: 7,
-    y4Fall: 14,
+    y4Fall: 17,
     y4Spring: 16,
   },
   {
@@ -511,11 +610,11 @@ const GENERAL_TEMPLATES = [
     bigData: "Math_Intensive_Bigdata",
     english: "intensive",
     math: "calculus_1",
-    slots: 46,
+    slots: 47,
     y3Box: 6,
     box4: 8,
     y4Fall: 17,
-    y4Spring: 19,
+    y4Spring: 22,
   },
 ];
 
@@ -620,7 +719,7 @@ test("old_cs general track: pool and 4 templates copied from the Big Data sheets
       ].sort(),
       t.sheet,
     );
-    // Stored slot credits (no slot for the "XXXX XXX" gen-ed box).
+    // Stored slot credits (the "XXXX XXX" gen-ed box included: 3 credits).
     const termCredits = (term) =>
       general
         .filter((b) => b.term === term)
@@ -630,7 +729,7 @@ test("old_cs general track: pool and 4 templates copied from the Big Data sheets
     assert.equal(termCredits("4|spring"), t.y4Spring, t.sheet);
     assert.equal(
       general.reduce((sum, b) => sum + b.credits, 0),
-      135,
+      138,
       t.sheet,
     );
   }
@@ -705,5 +804,138 @@ test("audit detects a wrong minimum even if rule counts and course coverage matc
     );
   } finally {
     await client.query("ROLLBACK");
+  }
+});
+
+// The old general-education elective (team decision, Omar, 2026-11-28): pool "General education
+// elective" with the old_cs NSCI / SSCI / HUMA courses of 3 credits (HUMA 101 and HUMA 102 left out),
+// one box per old template at the "XXXX XXX" place; one NSCI 102 slot (B30) on the two Media ENGL1 sheets.
+const GEN_ED_BOXES = {
+  Science_Intensive_Media: "4|spring|6",
+  Science_Intensive_bigdata: "4|spring|6",
+  Math_Intensive_Media: "4|spring|6",
+  Math_Intensive_Bigdata: "4|spring|6",
+  Science_ENGL1_Media: "4|spring|1",
+  Math_ENGL1_Media: "4|spring|1",
+  Science_ENGL1_Bigdata: "4|fall|6",
+  Math_ENGL1_Bigdata: "4|fall|6",
+  Science_Intensive_General: "4|spring|6",
+  Math_Intensive_General: "4|spring|6",
+  Science_ENGL1_General: "4|fall|6",
+  Math_ENGL1_General: "4|fall|6",
+};
+
+test("old_cs gen-ed pool, its XXXX XXX boxes and one NSCI 102 slot on the Media ENGL1 sheets (team decision 2026-11-28)", async () => {
+  const { rows: pools } = await client.query(
+    `SELECT ep.track_id, ep.choose_count,
+            array_agg(c.code ORDER BY c.code) AS codes,
+            array_agg(DISTINCT c.credits) AS credits
+       FROM elective_pool ep JOIN bylaw b ON b.id = ep.bylaw_id
+       JOIN elective_pool_course epc ON epc.elective_pool_id = ep.id
+       JOIN course c ON c.id = epc.course_id
+      WHERE b.code = 'old_cs' AND ep.name = 'General education elective'
+      GROUP BY ep.id, ep.track_id, ep.choose_count`,
+  );
+  assert.equal(pools.length, 1);
+  assert.equal(pools[0].track_id, null);
+  assert.equal(pools[0].choose_count, 1);
+  assert.deepEqual(pools[0].codes, [
+    "HUMA 103",
+    "NSCI 102",
+    "SSCI 101",
+    "SSCI 102",
+    "SSCI 103",
+    "SSCI 105",
+  ]);
+  assert.deepEqual(pools[0].credits, [3]);
+
+  const { rows: boxes } = await client.query(
+    `SELECT pt.source_sheet,
+            string_agg(ps.study_year || '|' || ps.term_type || '|' || ps.position, ',') AS places
+       FROM plan_slot ps JOIN plan_template pt ON pt.id = ps.plan_template_id
+       JOIN elective_pool ep ON ep.id = ps.elective_pool_id
+      WHERE ep.name = 'General education elective'
+      GROUP BY pt.source_sheet`,
+  );
+  assert.deepEqual(
+    Object.fromEntries(boxes.map((r) => [r.source_sheet, r.places])),
+    GEN_ED_BOXES,
+  );
+
+  const { rows: nsci } = await client.query(
+    `SELECT pt.source_sheet,
+            string_agg(ps.study_year || '|' || ps.term_type || '|' || ps.position, ',') AS places
+       FROM plan_slot ps JOIN plan_template pt ON pt.id = ps.plan_template_id
+       JOIN course c ON c.id = ps.course_id
+      WHERE c.code = 'NSCI 102' AND pt.source_sheet IN ('Science_ENGL1_Media', 'Math_ENGL1_Media')
+      GROUP BY pt.source_sheet ORDER BY pt.source_sheet`,
+  );
+  assert.deepEqual(nsci, [
+    { source_sheet: "Math_ENGL1_Media", places: "3|fall|4" },
+    { source_sheet: "Science_ENGL1_Media", places: "3|fall|4" },
+  ]);
+
+  // every old template stores 135 credits (sheets) or 138 (general), pool boxes at 3
+  for (const sheet of Object.keys(GEN_ED_BOXES)) {
+    const all = await templateBoxes(sheet);
+    assert.ok(
+      all.every((b) => Number.isInteger(b.credits)),
+      sheet,
+    );
+    assert.equal(
+      all.reduce((sum, b) => sum + b.credits, 0),
+      sheet.endsWith("_General") ? 138 : 135,
+      sheet,
+    );
+    if (sheet === "Science_ENGL1_Media" || sheet === "Math_ENGL1_Media") {
+      assert.equal(
+        all
+          .filter((b) => b.term === "4|fall")
+          .reduce((s, b) => s + b.credits, 0),
+        14,
+        sheet,
+      );
+    }
+  }
+});
+
+test("the 15 data gaps answered by the gen-ed and no-change decisions are resolved (team decision 2026-11-28)", async () => {
+  const resolved = [
+    "confirmed_equivalences",
+    "new_csc_493_87_credits",
+    "new_engl_univ_regulations",
+    "new_other_programs_not_seeded",
+    "new_school_certificate_prereq",
+    "new_training_project_components",
+    "new_training_project_credits",
+    "official_class_size",
+    "old_csci_322_credits",
+    "old_csci_490_credits",
+    "old_first_year",
+    "old_gen_ed_elective_pool",
+    "old_plan_nsci_102_twice",
+    "old_school_certificate_placement",
+    "repeat_after_w_or_inc",
+  ];
+  // kept open by these decisions: the Big Data copy (Year 4 Spring 22 credits waits on Omar) and the
+  // parked 2025 Track Compulsory placement
+  const stillOpen = ["old_general_track_big_data_copy", "plan_2025_by_term"];
+  const { rows } = await client.query(
+    `SELECT category, status, notes FROM data_gap WHERE category = ANY($1) ORDER BY category`,
+    [[...resolved, ...stillOpen]],
+  );
+  const byCategory = (a, b) => (a[0] < b[0] ? -1 : 1);
+  assert.deepEqual(
+    rows.map((r) => [r.category, r.status]).sort(byCategory),
+    [
+      ...resolved.map((c) => [c, "resolved"]),
+      ...stillOpen.map((c) => [c, "open"]),
+    ].sort(byCategory),
+  );
+  for (const r of rows.filter((x) => resolved.includes(x.category))) {
+    assert.ok(
+      r.notes.startsWith("Resolved by team decision (Omar, 2026-11-28)"),
+      r.category,
+    );
   }
 });

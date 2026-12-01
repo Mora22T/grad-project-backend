@@ -79,14 +79,12 @@
         "ECEN 101",
         "ENGL 100",
         "MATH 001",
-        "PHYS 101",
-        "SSCI 103"
+        "PHYS 101"
       ],
       "knownWithoutRequisite": [
         "CSCI 101",
         "CSCI 102",
         "CSCI 201",
-        "CSCI 221",
         "ENGL 001",
         "ENGL 100",
         "ENGL 101",
@@ -106,10 +104,10 @@
       ],
       "expectedCounts": {
         "courses": 68,
-        "requisites": 53,
+        "requisites": 55,
         "components": 100,
-        "pools": 3,
-        "poolMembers": 24
+        "pools": 4,
+        "poolMembers": 30
       },
       "requisites": [
         ["ENGL 102", 1, "course", "ENGL 101", null, null, null],
@@ -132,14 +130,15 @@
         ["CSCI 217", 1, "course", "CSCI 207", null, null, null],
         ["CSCI 304", 1, "course", "CSCI 207", null, null, null],
         ["CSCI 304", 1, "course", "MATH 211", null, null, null],
+        ["CSCI 221", 1, "course", "PHYS 101", null, null, null],
         ["CSCI 311", 1, "course", "CSCI 221", null, null, null],
-        ["CSCI 313", 1, "course", "CSCI 207", null, null, null],
+        ["CSCI 313", 1, "course", "CSCI 217", null, null, null],
         ["CSCI 315", 1, "course", "CSCI 311", null, null, null],
         ["CSCI 315", 1, "course", "CSCI 304", null, null, null],
         ["CSCI 322", 1, "course", "MATH 201", null, null, null],
-        ["CSCI 404", 1, "course", "CSCI 313", null, null, null],
+        ["CSCI 404", 1, "course", "CSCI 217", null, null, null],
         ["CSCI 415", 1, "course", "CSCI 311", null, null, null],
-        ["CSCI 415", 1, "course", "CSCI 304", null, null, null],
+        ["CSCI 415", 1, "course", "CSCI 419", null, null, null],
         ["CSCI 417", 1, "course", "CSCI 304", null, null, null],
         ["CSCI 419", 1, "course", "CSCI 304", null, null, null],
         ["CSCI 463", 1, "course", "CSCI 207", null, null, null],
@@ -159,10 +158,11 @@
         ["CSCI 464", 1, "course", "CSCI 304", null, null, null],
         ["CSCI 465", 1, "course", "CSCI 419", null, null, null],
         ["CSCI 467", 1, "course", "CSCI 322", null, null, null],
-        ["CSCI 471", 1, "course", "CSCI 304", null, null, null],
+        ["CSCI 467", 1, "course", "CSCI 305", null, null, null],
+        ["CSCI 471", 1, "course", "CSCI 208", null, null, null],
         ["CSCI 472", 1, "course", "ECEN 101", null, null, null],
         ["CSCI 475", 1, "course", "CSCI 315", null, null, null],
-        ["CSCI 479", 1, "course", "CSCI 201", null, null, null],
+        ["CSCI 479", 1, "course", "CSCI 102", null, null, null],
         ["CSCI 459", 1, "course", "CSCI 451", null, null, null],
         ["CSCI 469", 1, "course", "CSCI 461", null, null, null]
       ],
@@ -613,7 +613,7 @@
       "track": "media",
       "englishPath": "intensive",
       "mathPath": "precalculus",
-      "slots": 46,
+      "slots": 47,
       "bylaw": "old_cs"
     },
     {
@@ -621,7 +621,7 @@
       "track": "big_data",
       "englishPath": "intensive",
       "mathPath": "precalculus",
-      "slots": 46,
+      "slots": 47,
       "bylaw": "old_cs"
     },
     {
@@ -637,7 +637,7 @@
       "track": "big_data",
       "englishPath": "english_1",
       "mathPath": "precalculus",
-      "slots": 45,
+      "slots": 46,
       "bylaw": "old_cs"
     },
     {
@@ -645,7 +645,7 @@
       "track": "media",
       "englishPath": "intensive",
       "mathPath": "calculus_1",
-      "slots": 45,
+      "slots": 46,
       "bylaw": "old_cs"
     },
     {
@@ -653,7 +653,7 @@
       "track": "big_data",
       "englishPath": "intensive",
       "mathPath": "calculus_1",
-      "slots": 45,
+      "slots": 46,
       "bylaw": "old_cs"
     },
     {
@@ -669,7 +669,7 @@
       "track": "big_data",
       "englishPath": "english_1",
       "mathPath": "calculus_1",
-      "slots": 44,
+      "slots": 45,
       "bylaw": "old_cs"
     },
     {
@@ -677,7 +677,7 @@
       "track": "general",
       "englishPath": "intensive",
       "mathPath": "precalculus",
-      "slots": 47,
+      "slots": 48,
       "bylaw": "old_cs"
     },
     {
@@ -685,7 +685,7 @@
       "track": "general",
       "englishPath": "english_1",
       "mathPath": "precalculus",
-      "slots": 46,
+      "slots": 47,
       "bylaw": "old_cs"
     },
     {
@@ -693,7 +693,7 @@
       "track": "general",
       "englishPath": "intensive",
       "mathPath": "calculus_1",
-      "slots": 46,
+      "slots": 47,
       "bylaw": "old_cs"
     },
     {
@@ -701,7 +701,7 @@
       "track": "general",
       "englishPath": "english_1",
       "mathPath": "calculus_1",
-      "slots": 45,
+      "slots": 46,
       "bylaw": "old_cs"
     },
     {
