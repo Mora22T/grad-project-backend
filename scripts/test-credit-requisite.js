@@ -89,7 +89,8 @@ async function oldBylawId() {
     .rows[0].id;
 }
 
-test("old credit minimums: CSCI 490 and COMM 401 67, CSCI 495 and CSCI 496 100", async () => {
+// CSCI 495 and CSCI 496: 99 passed credits (team decision, Omar, 2026-11-28; BRIEF.md §6 said 100).
+test("old credit minimums: CSCI 490 and COMM 401 67, CSCI 495 and CSCI 496 99", async () => {
   const oldBylaw = await oldBylawId();
   const codes = new Map(
     (
@@ -111,8 +112,8 @@ test("old credit minimums: CSCI 490 and COMM 401 67, CSCI 495 and CSCI 496 100",
     [
       ["COMM 401", 1, 67],
       ["CSCI 490", 1, 67],
-      ["CSCI 495", 1, 100],
-      ["CSCI 496", 1, 100],
+      ["CSCI 495", 1, 99],
+      ["CSCI 496", 1, 99],
     ],
   );
   for (const rule of credits) {
@@ -129,8 +130,8 @@ test("old credit minimums: CSCI 490 and COMM 401 67, CSCI 495 and CSCI 496 100",
   for (const [minimum, completed, meets] of [
     [67, 66, false],
     [67, 67, true],
-    [100, 99, false],
-    [100, 100, true],
+    [99, 98, false],
+    [99, 99, true],
   ]) {
     assert.equal(completed >= minimum, meets);
   }
@@ -233,6 +234,30 @@ test("credit limits: old summer graduating 9 before default 7; 2025 CGPA 3.00-3.
   const firstSemester = rows2025.find((r) => r.population === "first_semester");
   assert.equal(firstSemester.max_credits, 18);
   assert.ok(firstSemester.priority < band.priority);
+  // The graduating allowance (21) wins over the CGPA-below-2.00 cap (12): team decision
+  // (BRIEF.md §6, 2026-11-27; Omar, 2026-11-28). The two rows swapped priorities 2 and 4.
+  assert.deepEqual(
+    rows2025
+      .filter((r) => r.term_type === "fall_spring")
+      .map((r) => [r.priority, r.population, r.max_cgpa, r.max_credits]),
+    [
+      [1, "first_semester", null, 18],
+      [2, "graduating", null, 21],
+      [3, "default", null, 21],
+      [4, "default", "2.00", 12],
+      [5, "default", "3.00", 18],
+      [6, "default", "3.30", 21],
+      [7, "default", null, null],
+      [8, "credits_remaining_below_minimum", null, null],
+    ],
+  );
+  const graduating = rows2025.find(
+    (r) => r.term_type === "fall_spring" && r.population === "graduating",
+  );
+  const lowGpa = rows2025.find(
+    (r) => r.term_type === "fall_spring" && r.max_cgpa === "2.00",
+  );
+  assert.ok(graduating.priority < lowGpa.priority);
 });
 
 // Team decision (Omar, 2026-11-28): the workbook codes are official, so the 7 sheet-only old
@@ -369,6 +394,79 @@ test("the 6 data gaps answered by the team decisions are resolved", async () => 
     )
   ).rows[0].n;
   assert.equal(open, 2);
+});
+
+// MATH 001 has 0 credits (the course description's "(O CH)"; team decision, Omar, 2026-11-28),
+// the zero-credit flags, lecture 2 and tutorial 2 (team decision, Omar, 2026-11-29); it has no
+// requisite and no plan slot. Its same-course pair with the workbook's MATH 100 is not stored yet.
+test("MATH 001 is an old course with 0 credits, the zero-credit flags, no requisite and no slot", async () => {
+  const oldBylaw = await oldBylawId();
+  const { rows } = await client.query(
+    `SELECT c.code, c.credits, c.counts_toward_degree, c.counts_in_gpa, c.counts_toward_registration_cap,
+            (SELECT count(*)::int FROM requisite r WHERE r.course_id = c.id) AS requisites,
+            (SELECT count(*)::int FROM plan_slot ps WHERE ps.course_id = c.id) AS slots,
+            (SELECT count(*)::int FROM elective_pool_course pc WHERE pc.course_id = c.id) AS pools
+       FROM course c WHERE c.bylaw_id = $1 AND c.code IN ('MATH 001', 'MATH 100') ORDER BY c.code`,
+    [oldBylaw],
+  );
+  assert.deepEqual(
+    rows.map((r) => [
+      r.code,
+      r.credits,
+      r.counts_toward_degree,
+      r.counts_in_gpa,
+      r.counts_toward_registration_cap,
+      r.requisites,
+      r.pools,
+    ]),
+    [
+      ["MATH 001", 0, false, false, true, 0, 0],
+      ["MATH 100", 0, false, false, true, 0, 0],
+    ],
+  );
+  assert.equal(rows[0].slots, 0);
+  assert.ok(rows[1].slots > 0);
+  const { rows: pairs } = await client.query(
+    `SELECT count(*)::int AS n FROM course_equivalence ce
+       JOIN course a ON a.id = ce.old_course_id JOIN course b ON b.id = ce.new_course_id
+      WHERE 'MATH 001' IN (a.code, b.code)`,
+  );
+  assert.equal(pairs[0].n, 0);
+});
+
+// Team decisions of 2026-11-28 and 2026-11-29 on credits and rules.
+test("the 3 data gaps answered by the credits and rules decisions are resolved", async () => {
+  const { rows } = await client.query(
+    `SELECT category, status FROM data_gap WHERE category = ANY($1) ORDER BY category`,
+    [
+      [
+        "credit_cap_low_gpa_vs_graduating",
+        "old_csci_221l_lab",
+        "old_math_001_credits",
+        "old_general_track_big_data_copy",
+        "old_or_concurrent",
+        "old_prereq_conflict_csci_221",
+        "old_school_certificate_placement",
+        "old_weekly_hours",
+      ],
+    ],
+  );
+  assert.deepEqual(rows, [
+    { category: "credit_cap_low_gpa_vs_graduating", status: "resolved" },
+    { category: "old_csci_221l_lab", status: "resolved" },
+    { category: "old_general_track_big_data_copy", status: "open" },
+    { category: "old_math_001_credits", status: "resolved" },
+    { category: "old_or_concurrent", status: "open" },
+    { category: "old_prereq_conflict_csci_221", status: "open" },
+    { category: "old_school_certificate_placement", status: "open" },
+    { category: "old_weekly_hours", status: "open" },
+  ]);
+  // CSCI 221 stays one 4-credit course (team decision, Omar, 2026-11-29).
+  const { rows: logic } = await client.query(
+    `SELECT credits FROM course WHERE bylaw_id = $1 AND code = 'CSCI 221'`,
+    [await oldBylawId()],
+  );
+  assert.deepEqual(logic, [{ credits: 4 }]);
 });
 
 // The 4 general templates (team decision, Omar, 2026-11-28): the Big Data sheet of each pair with

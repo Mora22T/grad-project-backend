@@ -38,8 +38,26 @@ test("baseline passes in a read-only transaction and reports known omissions", a
     const result = await auditReferenceData(client);
     assert.deepEqual(result.errors, []);
     assert.ok(result.warnings.some((s) => s.includes("CSCI 221")));
-    // CSCI 495 has a stored rule now (100 passed credits, team decision 2026-11-27).
+    // CSCI 495 has a stored rule now (99 passed credits, team decision Omar 2026-11-28).
     assert.ok(!result.warnings.some((s) => s.includes("CSCI 495")));
+    // MATH 001 (0 credits, team decision Omar 2026-11-28) is a known course without a plan slot
+    // and without a stored prerequisite.
+    assert.ok(
+      result.warnings.some(
+        (s) =>
+          s.startsWith("old_cs: no sourced plan placement") &&
+          s.includes("MATH 001"),
+      ),
+    );
+    assert.ok(
+      result.warnings.some(
+        (s) =>
+          s.startsWith("old_cs: no stored prerequisite") &&
+          s.includes("MATH 001"),
+      ),
+    );
+    // MATH 111's Section/Lab hours are a tutorial now (team decision Omar 2026-11-28).
+    assert.ok(!result.warnings.some((s) => s.includes("unclassified")));
     assert.ok(!result.warnings.some((s) => s.includes("CSC 493")));
     assert.ok(result.warnings.some((s) => s.includes("AIS 331")));
     // CSCI 459 and CSCI 469 are placed through the Media / Big Data pools (team decision 2026-11-27).

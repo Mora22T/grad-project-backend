@@ -209,9 +209,9 @@ The old bylaw does not define “first year”. It is not “under 27 credits”
 | priority | term | population | CGPA | max | min |
 |---|---|---|---|---|---|
 | 1 | fall_spring | first_semester | any, including unknown | 18 | — |
-| 2 | fall_spring | default | below 2.0 | 12 | — |
+| 2 | fall_spring | graduating | any | 21 | — |
 | 3 | fall_spring | default | at least 3.3 (min 3.3, inclusive) | 21 | — |
-| 4 | fall_spring | graduating | any | 21 | — |
+| 4 | fall_spring | default | below 2.0 | 12 | — |
 | 5 | fall_spring | default | at least 2.0 and below 3.0 | 18 | — |
 | 6 | fall_spring | default | at least 3.0 and below 3.3 | 21 | — |
 | 7 | fall_spring | default | any not caught above | — | 9 |
@@ -219,9 +219,9 @@ The old bylaw does not define “first year”. It is not “under 27 credits”
 | 9 | summer | graduating | any | 9 | — |
 | 10 | summer | default | any | 6 | — |
 
-Priority 6 was an open gap (the article skips this band); its maximum is 21 by team decision, 2026-11-27, after the first semester (a first-semester student matches priority 1 first). A graduating student inside that band matches priority 4 first and also receives 21.
+Priority 6 was an open gap (the article skips this band); its maximum is 21 by team decision, 2026-11-27, after the first semester (a first-semester student matches priority 1 first). A graduating student inside that band matches priority 2 first and also receives 21.
 
-The order also means a graduating student below 2.0 matches priority 2 (12) before priority 4 (21). Article 10 has to be re-read to confirm that the low-GPA cap outranks the graduating allowance. If it does not, only the two priorities swap; no row changes.
+The graduating allowance wins over the low-GPA cap (team decision, BRIEF.md §6, 2026-11-27, and Omar, 2026-11-28; data gap `credit_cap_low_gpa_vs_graduating`, resolved): a graduating student below 2.0 matches priority 2 (21) before priority 4 (12). Until that decision the low-GPA row was priority 2 and the graduating row priority 4; seed 001 swapped the two rows, and each kept its id. The old bylaw has nothing to swap: its CGPA-below-2.0 row is fall/spring and its graduating row summer.
 
 ### `grade_scale`
 
@@ -1031,7 +1031,7 @@ Numbers live in rows, not in application constants.
 
 **2025 bylaw, on `bylaw`:** 138 graduation credits, 6 training credits excluded from the GPA, pass at 60 percent, final exam at least 30 percent.
 
-**2025 bylaw, on `credit_limit`:** first semester max 18; CGPA below 2.0 max 12; CGPA at least 3.3 max 21; graduating that year max 21; CGPA at least 2.0 and below 3.0 max 18; CGPA at least 3.0 and below 3.3 max 21 (team decision, 2026-11-27); minimum 9 unless fewer than 9 credits remain; summer max 6, or 9 in order to graduate.
+**2025 bylaw, on `credit_limit`:** first semester max 18; graduating that year max 21, also below CGPA 2.0 (team decision, 2026-11-28); CGPA at least 3.3 max 21; CGPA below 2.0 max 12; CGPA at least 2.0 and below 3.0 max 18; CGPA at least 3.0 and below 3.3 max 21 (team decision, 2026-11-27); minimum 9 unless fewer than 9 credits remain; summer max 6, or 9 in order to graduate.
 
 **2025 CGPA at least 3.0 and below 3.3:** the article never gives that cap. The row was seeded with a null maximum until the team set it to 21 after the first semester (team decision, 2026-11-27); CGPA exactly 3.00 is in this band. The row's `source_reference` names the team decision, not the article.
 
@@ -1087,7 +1087,7 @@ Old bylaw, four bands from Article 24 (team decision, 2026-11-27):
 | Junior | 71 up to but not including 106 |
 | Senior | 106 or more |
 
-No old requisite points at a band. “Senior Standing” (CSCI 490 in the course table, CSCI 495 on the sheet) was replaced by credit minimums: CSCI 490 and COMM 401 need 67 passed credits, CSCI 495 and CSCI 496 need 100 (§10).
+No old requisite points at a band. “Senior Standing” (CSCI 490 in the course table, CSCI 495 on the sheet) was replaced by credit minimums: CSCI 490 and COMM 401 need 67 passed credits, CSCI 495 and CSCI 496 need 99 (team decision, Omar, 2026-11-28; §10).
 
 ---
 
@@ -1141,13 +1141,13 @@ Meaning: `CSCI 207` OR `MATH 211`.
 
 **What `CSCI 207` actually requires** on the Science Intensive Big Data sheet is only `CSCI 112`, one row, group 1. It is not the AND above. The end-to-end example uses that real row.
 
-**Credit minimum** for `CSCI 495` (team decision, 2026-11-27; it replaces “Senior Standing” on the sheet and “8 core courses” in the table):
+**Credit minimum** for `CSCI 495` (team decision, 2026-11-27; it replaces “Senior Standing” on the sheet and “8 core courses” in the table; 99 credits by team decision, Omar, 2026-11-28):
 
 | Target | group | type | min_credits_passed | standing_band_id | required_course_id | placement_id |
 |---|---|---|---|---|---|---|
-| CSCI 495 | 1 | credits | 100 | null | null | null |
+| CSCI 495 | 1 | credits | 99 | null | null | null |
 
-No fake course named “Senior Standing” and no standing band. `CSCI 496` has the same 100-credit row plus `CSCI 495` in group 1, so both apply; `CSCI 490` and `COMM 401` have a 67-credit row.
+No fake course named “Senior Standing” and no standing band. `CSCI 496` has the same 99-credit row plus `CSCI 495` in group 1, so both apply; `CSCI 490` and `COMM 401` have a 67-credit row.
 
 **High-school mathematics** on a 2025 course whose prerequisite is the school certificate rather than a catalog course:
 

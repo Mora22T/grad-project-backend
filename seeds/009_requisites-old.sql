@@ -126,38 +126,39 @@ WHERE NOT EXISTS (
 );
 
 -- Credit minimums (team decision, 2026-11-27): the internships CSCI 490 and COMM 401 need 67
--- passed credits, the senior projects CSCI 495 and CSCI 496 need 100 (CSCI 496 also keeps
--- CSCI 495 in the same group, so both apply). Same pattern as CSC 493 in 007: match by
--- target/group/type so a re-run corrects the value rather than appending a second rule.
-WITH v (course_code, min_credits_passed) AS (
+-- passed credits, the senior projects CSCI 495 and CSCI 496 need 99 (team decision (Omar,
+-- 2026-11-28); BRIEF.md §6 said 100). CSCI 496 also keeps CSCI 495 in the same group, so both
+-- apply. Same pattern as CSC 493 in 007: match by target/group/type so a re-run corrects the
+-- value and its source in place rather than appending a second rule.
+WITH v (course_code, min_credits_passed, source_reference) AS (
   VALUES
-  ('CSCI 490', 67),
-  ('COMM 401', 67),
-  ('CSCI 495', 100),
-  ('CSCI 496', 100)
+  ('CSCI 490', 67, 'team decision (BRIEF.md §6, 2026-11-27)'),
+  ('COMM 401', 67, 'team decision (BRIEF.md §6, 2026-11-27)'),
+  ('CSCI 495', 99, 'team decision (BRIEF.md §6, 2026-11-27); 99 credits: team decision (Omar, 2026-11-28)'),
+  ('CSCI 496', 99, 'team decision (BRIEF.md §6, 2026-11-27); 99 credits: team decision (Omar, 2026-11-28)')
 ),
 target AS (
-  SELECT c.id AS course_id, v.min_credits_passed
+  SELECT c.id AS course_id, v.min_credits_passed, v.source_reference
   FROM v
   JOIN bylaw b ON b.code = 'old_cs'
   JOIN course c ON c.bylaw_id = b.id AND c.code = v.course_code
 )
 UPDATE requisite r SET
   min_credits_passed = target.min_credits_passed,
-  source_reference = 'team decision (BRIEF.md §6, 2026-11-27)',
+  source_reference = target.source_reference,
   updated_at = now()
 FROM target
 WHERE r.course_id = target.course_id AND r.group_number = 1 AND r.requisite_type = 'credits';
 
-WITH v (course_code, min_credits_passed) AS (
+WITH v (course_code, min_credits_passed, source_reference) AS (
   VALUES
-  ('CSCI 490', 67),
-  ('COMM 401', 67),
-  ('CSCI 495', 100),
-  ('CSCI 496', 100)
+  ('CSCI 490', 67, 'team decision (BRIEF.md §6, 2026-11-27)'),
+  ('COMM 401', 67, 'team decision (BRIEF.md §6, 2026-11-27)'),
+  ('CSCI 495', 99, 'team decision (BRIEF.md §6, 2026-11-27); 99 credits: team decision (Omar, 2026-11-28)'),
+  ('CSCI 496', 99, 'team decision (BRIEF.md §6, 2026-11-27); 99 credits: team decision (Omar, 2026-11-28)')
 )
 INSERT INTO requisite (course_id, group_number, requisite_type, min_credits_passed, source_reference)
-SELECT c.id, 1, 'credits', v.min_credits_passed, 'team decision (BRIEF.md §6, 2026-11-27)'
+SELECT c.id, 1, 'credits', v.min_credits_passed, v.source_reference
 FROM v
 JOIN bylaw b ON b.code = 'old_cs'
 JOIN course c ON c.bylaw_id = b.id AND c.code = v.course_code
@@ -209,12 +210,12 @@ BEGIN
     FROM requisite r
     JOIN course c ON c.id = r.course_id
     JOIN bylaw b ON b.id = c.bylaw_id
-    JOIN (VALUES ('CSCI 490', 67), ('COMM 401', 67), ('CSCI 495', 100), ('CSCI 496', 100))
+    JOIN (VALUES ('CSCI 490', 67), ('COMM 401', 67), ('CSCI 495', 99), ('CSCI 496', 99))
       AS e (course_code, min_credits_passed)
       ON e.course_code = c.code AND e.min_credits_passed = r.min_credits_passed
     WHERE b.code = 'old_cs' AND r.group_number = 1 AND r.requisite_type = 'credits'
   ) <> 4 THEN
-    RAISE EXCEPTION 'Expected group 1 credit minimums CSCI 490 67, COMM 401 67, CSCI 495 100 and CSCI 496 100, once each';
+    RAISE EXCEPTION 'Expected group 1 credit minimums CSCI 490 67, COMM 401 67, CSCI 495 99 and CSCI 496 99, once each';
   END IF;
 
   IF duplicate_count > 0 THEN

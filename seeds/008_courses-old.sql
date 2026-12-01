@@ -1,5 +1,6 @@
 -- course (old bylaw, Computer Science, course tables of the old bylaw PDF;
--- CSCI 112 and 8 more sheet-only codes only from the study-plan workbook, by owner decision)
+-- CSCI 112 and 8 more sheet-only codes only from the study-plan workbook, by owner decision;
+-- MATH 001 with 0 credits, the course description's "(O CH)", team decision (Omar, 2026-11-28))
 INSERT INTO course (
   bylaw_id,
   code,
@@ -35,6 +36,7 @@ FROM (VALUES
   ('old_cs', 'NSCI 102', 'Selected Topics in Natural Sciences', 3, true, true, true, 'Old CS bylaw course tables, p.19'),
   ('old_cs', 'PHYS 101', 'Physics I', 4, true, true, true, 'Old CS bylaw course tables, p.19'),
   ('old_cs', 'ECEN 101', 'Electric Circuits', 3, true, true, true, 'Old CS bylaw course tables, p.20'),
+  ('old_cs', 'MATH 001', 'Pre-Calculus Mathematics', 0, false, false, true, 'Old CS bylaw course tables, p.20; 0 credits: course descriptions, p.33 ("(O CH)"), team decision (Omar, 2026-11-28)'),
   ('old_cs', 'MATH 111', 'Analytical Geometry & Calculus I', 4, true, true, true, 'Old CS bylaw course tables, p.20'),
   ('old_cs', 'MATH 201', 'Introduction to Probability & Statistics', 3, true, true, true, 'Old CS bylaw course tables, p.20'),
   ('old_cs', 'MATH 112', 'Calculus II', 4, true, true, true, 'Old CS bylaw course tables, p.20'),
@@ -100,7 +102,8 @@ ON CONFLICT (bylaw_id, code) DO UPDATE SET
   max_attempts = NULL,
   updated_at = now();
 
--- check: 67 courses for the old bylaw, no code with leading/trailing spaces, no NULL flag
+-- check: 68 courses for the old bylaw, no code with leading/trailing spaces, no NULL flag,
+-- the 4 zero-credit old courses with the zero-credit flags
 DO $$
 DECLARE
   course_count integer;
@@ -117,8 +120,8 @@ BEGIN
   WHERE b.code = 'old_cs'
     AND c.code <> btrim(c.code);
 
-  IF course_count <> 67 THEN
-    RAISE EXCEPTION 'Expected 67 old_cs courses, found %', course_count;
+  IF course_count <> 68 THEN
+    RAISE EXCEPTION 'Expected 68 old_cs courses, found %', course_count;
   END IF;
 
   IF bad_code_count > 0 THEN
@@ -146,5 +149,19 @@ BEGIN
       AND c.counts_toward_registration_cap
   ) <> 9 THEN
     RAISE EXCEPTION 'Expected the 7 sheet-only old_cs courses, COMM 401, and CSCI 490 with all three flags true';
+  END IF;
+
+  -- the zero-credit rule (false / false / true): ENGL 100, the workbook's ENGL 001 and MATH 100,
+  -- and MATH 001 (0 credits, team decision (Omar, 2026-11-28))
+  IF (
+    SELECT count(*) FROM course c JOIN bylaw b ON b.id = c.bylaw_id
+    WHERE b.code = 'old_cs'
+      AND c.code IN ('ENGL 100', 'ENGL 001', 'MATH 100', 'MATH 001')
+      AND c.credits = 0
+      AND NOT c.counts_toward_degree
+      AND NOT c.counts_in_gpa
+      AND c.counts_toward_registration_cap
+  ) <> 4 THEN
+    RAISE EXCEPTION 'Expected ENGL 100, ENGL 001, MATH 100 and MATH 001 with 0 credits and false / false / true';
   END IF;
 END $$;

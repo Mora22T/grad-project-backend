@@ -57,6 +57,63 @@ BEGIN
   END IF;
 END $$;
 
+-- bylaw_2025 fall/spring: the graduating allowance (21) comes before the low-GPA cap (12)
+-- (team decision (BRIEF.md §6, 2026-11-27; Omar, 2026-11-28)). On a database seeded before, the
+-- low-GPA row is priority 2 and the graduating row priority 4: swap them by id, so each rule keeps
+-- its id (forecast_line.matched_credit_limit_id keeps its meaning). UNIQUE (bylaw_id, priority) is
+-- not deferrable, so the two rows are parked on negative priorities first (as the admin reorder in
+-- adminCreditLimits.service.js does). Then every existing rule at priorities 1-10 must be the rule
+-- the upsert below writes at that priority; any other order stops the seed instead of rewriting
+-- one rule's id into another rule.
+DO $$
+DECLARE
+  bylaw_2025_id bigint;
+  low_id bigint;
+  graduating_id bigint;
+BEGIN
+  SELECT id INTO bylaw_2025_id FROM bylaw WHERE code = 'bylaw_2025';
+
+  IF EXISTS (SELECT 1 FROM credit_limit WHERE bylaw_id = bylaw_2025_id AND priority < 1) THEN
+    RAISE EXCEPTION 'A bylaw_2025 credit_limit rule has a priority below 1; reorder the bylaw_2025 rules before seeding';
+  END IF;
+
+  SELECT id INTO low_id FROM credit_limit
+  WHERE bylaw_id = bylaw_2025_id AND priority = 2 AND term_type = 'fall_spring'
+    AND population = 'default' AND min_cgpa IS NULL AND max_cgpa = 2.00;
+  SELECT id INTO graduating_id FROM credit_limit
+  WHERE bylaw_id = bylaw_2025_id AND priority = 4 AND term_type = 'fall_spring'
+    AND population = 'graduating';
+
+  IF low_id IS NOT NULL AND graduating_id IS NOT NULL THEN
+    UPDATE credit_limit SET priority = -priority, updated_at = now() WHERE id IN (low_id, graduating_id);
+    UPDATE credit_limit SET priority = 4 WHERE id = low_id;
+    UPDATE credit_limit SET priority = 2 WHERE id = graduating_id;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM credit_limit cl
+    WHERE cl.bylaw_id = bylaw_2025_id AND cl.priority BETWEEN 1 AND 10
+      AND NOT EXISTS (
+        SELECT 1 FROM (VALUES
+          (1, 'fall_spring', 'first_semester', NULL::numeric, NULL::numeric),
+          (2, 'fall_spring', 'graduating', NULL, NULL),
+          (3, 'fall_spring', 'default', 3.30, NULL),
+          (4, 'fall_spring', 'default', NULL, 2.00),
+          (5, 'fall_spring', 'default', 2.00, 3.00),
+          (6, 'fall_spring', 'default', 3.00, 3.30),
+          (7, 'fall_spring', 'default', NULL, NULL),
+          (8, 'fall_spring', 'credits_remaining_below_minimum', NULL, NULL),
+          (9, 'summer', 'graduating', NULL, NULL),
+          (10, 'summer', 'default', NULL, NULL)
+        ) AS e (priority, term_type, population, min_cgpa, max_cgpa)
+        WHERE e.priority = cl.priority AND e.term_type = cl.term_type AND e.population = cl.population
+          AND e.min_cgpa IS NOT DISTINCT FROM cl.min_cgpa AND e.max_cgpa IS NOT DISTINCT FROM cl.max_cgpa
+      )
+  ) THEN
+    RAISE EXCEPTION 'bylaw_2025 credit_limit rules are in an order this seed does not know; reorder them before seeding';
+  END IF;
+END $$;
+
 INSERT INTO credit_limit (
   bylaw_id,
   priority,
@@ -89,9 +146,9 @@ FROM (VALUES
   ('old_cs', 4, 'summer', 'graduating', NULL, NULL, false, false, 9, NULL, 'team decision (BRIEF.md §6, 2026-11-27)'),
   ('old_cs', 5, 'summer', 'default', NULL, NULL, false, false, 7, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
   ('bylaw_2025', 1, 'fall_spring', 'first_semester', NULL, NULL, false, false, 18, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9'),
-  ('bylaw_2025', 2, 'fall_spring', 'default', NULL, 2.00, false, false, 12, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9 (order vs the graduating row: see data_gap credit_cap_low_gpa_vs_graduating)'),
+  ('bylaw_2025', 2, 'fall_spring', 'graduating', NULL, NULL, false, false, 21, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9; before the low-GPA row: team decision (BRIEF.md §6, 2026-11-27; Omar, 2026-11-28)'),
   ('bylaw_2025', 3, 'fall_spring', 'default', 3.30, NULL, true, false, 21, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9'),
-  ('bylaw_2025', 4, 'fall_spring', 'graduating', NULL, NULL, false, false, 21, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9 (order vs the low-GPA row: see data_gap credit_cap_low_gpa_vs_graduating)'),
+  ('bylaw_2025', 4, 'fall_spring', 'default', NULL, 2.00, false, false, 12, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9; after the graduating row: team decision (BRIEF.md §6, 2026-11-27; Omar, 2026-11-28)'),
   ('bylaw_2025', 5, 'fall_spring', 'default', 2.00, 3.00, true, false, 18, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9'),
   ('bylaw_2025', 6, 'fall_spring', 'default', 3.00, 3.30, true, false, 21, NULL, 'team decision (BRIEF.md §6, 2026-11-27)'),
   ('bylaw_2025', 7, 'fall_spring', 'default', NULL, NULL, false, false, NULL, 9, 'CS New Bylaws - 25.pdf, Art. 10, p.9'),
@@ -239,7 +296,8 @@ ON CONFLICT (bylaw_id, code) DO UPDATE SET
   updated_at = now();
 
 -- check: old_cs has 5 credit_limit rows with summer graduating 9 (priority 4) before summer
--- default 7 (priority 5); bylaw_2025 has 10 rows with 21 on the CGPA 3.00-3.30 band (priority 6);
+-- default 7 (priority 5); bylaw_2025 has 10 rows with 21 on the CGPA 3.00-3.30 band (priority 6)
+-- and the fall/spring graduating row 21 (priority 2) before the CGPA-below-2.00 row 12 (priority 4);
 -- old_cs has the 4 standing bands 0-36, 36-71, 71-106, 106+ (upper bound exclusive)
 DO $$
 DECLARE
@@ -279,6 +337,20 @@ BEGIN
       AND cl.max_cgpa = 3.30 AND NOT cl.max_cgpa_inclusive AND cl.max_credits = 21
   ) THEN
     RAISE EXCEPTION 'Expected bylaw_2025 priority 6 (CGPA 3.00 inclusive to 3.30 exclusive) to allow 21 credits';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
+    WHERE b.code = 'bylaw_2025' AND cl.priority = 2 AND cl.term_type = 'fall_spring'
+      AND cl.population = 'graduating' AND cl.min_cgpa IS NULL AND cl.max_cgpa IS NULL
+      AND cl.max_credits = 21
+  ) OR NOT EXISTS (
+    SELECT 1 FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
+    WHERE b.code = 'bylaw_2025' AND cl.priority = 4 AND cl.term_type = 'fall_spring'
+      AND cl.population = 'default' AND cl.min_cgpa IS NULL AND cl.max_cgpa = 2.00
+      AND NOT cl.max_cgpa_inclusive AND cl.max_credits = 12
+  ) THEN
+    RAISE EXCEPTION 'Expected bylaw_2025 fall/spring graduating 21 at priority 2 before CGPA below 2.00 max 12 at priority 4';
   END IF;
 
   SELECT count(*) INTO old_band_count

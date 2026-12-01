@@ -52,7 +52,7 @@ Suggested run: target term fall 2026, information cutoff spring 2026. No SYN enr
 - **Loading twice:** terms use `ON CONFLICT DO NOTHING`; students and enrollments use `ON CONFLICT DO UPDATE` on their unique keys. `bylaw_id` is never updated (Omar, 2026-10-17: it becomes immutable after insert); an existing SYN student under another bylaw stops the load.
 - **Old enrollments from the sheet:** rows are generated from the seeded `plan_slot` rows. The self-check catches a change in the row counts and any unexpected non-passed row; it does not catch a same-count change of courses or terms (the test checks the full key list).
 - **No null credit maximum is left for SYN-0004:** since the team decision of 2026-11-27 its band allows 21, so `null_cap_student_count` stays 0 for it; it stays as the CGPA 3.00 boundary case.
-- **Senior Standing course:** no old course uses Senior Standing now: CSCI 490 needs 67 passed credits and CSCI 495 needs 100 (team decision 2026-11-27; data gap `old_senior_standing_course` resolved). SYN-0008 tests the CSCI 490 rule.
+- **Senior Standing course:** no old course uses Senior Standing now: CSCI 490 needs 67 passed credits and CSCI 495 needs 99 (team decision 2026-11-27; 99 instead of 100: Omar, 2026-11-28; data gap `old_senior_standing_course` resolved). SYN-0008 tests the CSCI 490 rule.
 
 ## Pending
 
