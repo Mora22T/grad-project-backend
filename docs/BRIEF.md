@@ -1,6 +1,6 @@
 # ACOPS Graduation Project: Claude Code Brief
 
-Snapshot date: 2026-11-29 (first written 2026-11-26 from the planning chat, the repos and the uploaded data files; sections 4, 6, 8, 10, 11 and 12 updated 2026-11-27; sections 6, 8, 9 and 10 updated 2026-11-28/29).
+Snapshot date: 2026-12-01 (first written 2026-11-26 from the planning chat, the repos and the uploaded data files; sections 4, 6, 8, 10, 11 and 12 updated 2026-11-27; sections 6, 8, 9 and 10 updated 2026-11-28/29).
 Owner: Omar (OtamaOmar). Read this first. Treat it as the current truth. Where it conflicts with `docs/*.md` in the repo, **this file wins**, except `docs/api-contract.md` and `contracts/errors.md`, which were rewritten on 2026-11-27 to match this file.
 
 Your role: act as the thinker and reviewer. Know where we are, spot conflicts, propose the next smallest step, write or review code. Do not invent facts, dates, approvals or data. Mark every assumption.
@@ -131,6 +131,15 @@ Bylaw sources: old CS bylaw (credit system, 135 credits, 3 tracks incl. general)
 - **Student sign-in by university ID alone (Omar, 2026-11-29):** `POST /api/auth/student-login` with the ID only, no password. The first sign-in creates the account (username = the ID in lowercase, no usable password). Risk accepted by Omar: anyone who knows a student's ID can open that student's record; the auth rate limit (20 per 15 min per IP) only slows guessing.
 - **Advisor accounts (Omar, 2026-11-29):** created by an admin (CLI or admin Users page) or by self-signup (`POST /api/auth/signup/advisor`). A new advisor sees no student until assigned.
 - **Advisor assignment (Omar, 2026-11-29):** table `advisor_assignment`, one advisor per student, many students per advisor. Coordinators and admins add, move and remove students (`/api/advisor-assignments`), audited. An advisor sees only their assigned students; any other student is 403. Coordinator/advisor/admin accounts are created by CLI (not self-signup).
+- **Decisions 2026-12-01 (Omar):**
+  - No password reset: the forgot/reset pages are removed. An admin resets a staff password with `npm run user:reset-password`.
+  - No student password signup (2026-11-30): students only sign in with the university ID.
+  - **All 1,005 students may sign in** for now, not only the 726 CS students.
+  - Sign-out lands on the landing page.
+  - **Owners:**
+    - notifications and help pages (backend and frontend): Hamza;
+    - soft delete for graduates and the summer form: Hamza;
+    - the real import pipeline: Omar.
 - Transferred and graduated students are **soft-deleted** and excluded from calculations (exact graduate cases unresolved). Added Phase 1 features: soft delete, course update, summer form. (Per-student custom plan: Phase 2.)
 - Advisors will later be assigned a share of students. Not defined yet.
 - AI recommends, a human approves. Each module and phase will have its own agents.
@@ -194,6 +203,7 @@ Reads `docs/forecast-io.md` and `docs/evidence-format.md` (stale in places, see 
 | Coordinator and advisor pages, Abdelrahman (2026-11-29, frontend PRs #49-#56, merged) | Coordinator: data gaps, offering decisions, rule reference, study-plan baseline, course forecasts, forecast details, section calculation, offering-decision history, AI explanation; navigation keeps the chosen term and run between pages. Advisor (Phase 2, mocks only): dashboard, students, student overview, student courses, offering information, offering forecast. #56 was reworked before merging: its second copies of the forecast pages and its rewrites of the dashboard and run pages were dropped (main kept #53-#55), a missing helper restored, one flaky advisor test fixed. All on mocks: offering decisions stay on mocks until real terms (#39) and forecast rows (Ayman) exist, because mock course/term ids would save wrong rows; data gaps always uses the real API (frontend PR #58, `/data-gaps` in `BUILT_ON_BACKEND`). Proposal reads (bylaw reference, study-plan baseline, decision history, advisor) refuse the real API with `501` until a route is in the contract. 57 tests, lint and build pass |
 | Coordinator reads (2026-11-29, backend #39, #52, frontend #58, #60, merged) | `GET /api/coordinator/terms`, `/bylaw-reference`, `/study-plan-baseline[/:templateId]`, `/decision-history` (one row per `offering_decision.saved` audit event, values replayed; no new table). Read only, coordinator only, reuse the admin reads. **Merged on Omar's decision before Backend B's review; Ayman still to review** (he may change shapes). Null until Ayman answers #39's 4 questions: planning term, default cutoff, latest completed run, class sizes; study-plan student counts wait on Kamel's track inference. 62 API tests. Frontend: data gaps always real (#58); rule reference, study-plan baseline, offering decisions and decision history call the backend only when their paths are in `VITE_REAL_API_PATHS` (#60), because the forecast pages are still on mocks and link mock course ids. Checked in headless Chromium against the test database |
 | Advisor and student backend (2026-11-29, backend `feature/advisor-accounts` -> `feature/student-plan-routes` -> `feature/advisor-routes`, stacked, not merged) | Student sign-in by university ID, advisor signup, `advisor_assignment` migration and assignment routes (coordinator and admin). One shared plan service (`studentPlan.service.js`): plan sheet, position, remaining courses, requisite eligibility and credit cap through the forecast engine's functions, newest run and decision per course. On it: `GET /api/student/dashboard`, `/my-courses`, `/expected-offerings[/:courseId]` and the six `/api/advisor/*` reads. 84 API tests pass on a fresh database (14 new). Frontend not wired yet: login page, advisor signup page, assignment page, student and advisor pages still on mocks. Seen while testing: requisites still point at `CSCI 304` instead of the sheet code 208 until Kamel's seed branches merge. Planning term is an assumption (the newest run's target term) until Ayman answers |
+| No mock data, student pages real (2026-11-30/12-01, merged: backend #58-#61, #65, #66; frontend #65-#70, landed by #67 and #71; #72 open) | Advisor and student backend merged (§6). Kamel's seed stack merged (#65): General track, credits, rules, prerequisites, gen-ed pool, 60 gaps resolved. Frontend has **no mock data**: every call goes to the backend; calls with no route (notifications, help, course rules, explanations) fail with `NOT_WIRED` and the page shows "Not connected yet". Test fixtures live in `src/test/mockApi`. Student pages (Hamza #68 + fixes #69) read only real data, with dark-mode-safe colours. No student signup, password reset dropped (#72). Open: the General sheets total 138 instead of 135 (one extra box; Kamel to fix, doctor to confirm the bylaw's 12 credits), same-course pairs, the old fall/spring graduating row, track inference. Stacked PRs twice landed on their base branches instead of `main` (#59, #60, #66, #69, #70); merge stacks bottom-up and retarget each PR to `main` first |
 | Team accounts, lint, tests, manual (2026-11-29, merged: backend #53, #54, frontend #61, #62; #63 open) | Seed 018 creates the 5 team admin accounts locked (`!locked`, no password stored); each owner sets a password with `user:reset-password`. Backend `eslint.config.js` added, two findings fixed, CI runs lint. Flaky frontend auth test fixed (cleanup before clearing the shared query client). Header toggles save language/theme. Frontend `docs/admin-user-manual.md` (#63). Kamel's 3 unmerged branches checked: only `forecast-io.md`/`evidence-format.md` conflict (Track row); on main + his branches, seeds twice and all suites pass (63 API tests) |
 
 ## 9. Known mismatches and risks
@@ -234,10 +244,12 @@ Code and seed changes still to make (Kamel unless noted):
 4. Which old course does each of `CSC101/102/103/111` replace?
 5. Confirm class sizes (60, 75 on request, 30, 30, 15), the 2025 cap numbers, and the old summer rule.
 
+6. Old bylaw pp.21-22 and p.30 list 12 credit hours of General track electives, but the official Media and Big Data sheets give each track 9 within 135. General plans use 3 boxes until confirmed.
+
 Answered: highest grade counts for CGPA (doctor, 2026-11-27).
 
 **Team**
-6. New-bylaw summer form scenario; exact soft-delete cases for graduates; owners of AI A and B and the FastAPI skeleton.
+6. New-bylaw summer form scenario and exact soft-delete cases for graduates (owner Hamza); owners of AI A and B and the FastAPI skeleton.
 7. 2025 "graduating" definition in code (old and 2025 "first year" = first 2 regular semesters, decided 2026-11-28).
 8. Admin pages: decided "real data only" (2026-11-27). Open: should Kamel add real columns later for values the team can source (gap severity, bylaw status, term dates)?
 9. Decision history: answered 2026-11-29, no new table; `GET /api/coordinator/decision-history` reads the audit log (backend #52).
@@ -251,7 +263,7 @@ Parked: doctor items 1 and 4 do not block Phase 1 work.
 1. Everyone pulls `main` in both repos, runs `npm install`, `npm run migrate:up`, `npm run db:seed`, and signs in again (old login cookies stopped working when session_version was added).
 2. Forecast engine merged (2026-11-29). Next: Kamel's track/path inference so real runs have demand; then switch the coordinator forecast pages off mocks.
 3. Kamel's next seed PR (section 10), then the student-loader update. Decide whether seeds should stop overwriting admin edits (`ON CONFLICT DO UPDATE` resets seeded columns).
-4. Team decision: a real import/snapshot pipeline (today 501), needs Kamel (loaders, student data).
+4. Real import/snapshot pipeline (today 501): owner Omar (decided 2026-12-01), with Kamel's loaders.
 5. FastAPI skeleton (AI owners to be named), then Omar's `POST /api/explanations`.
 6. Switch the coordinator forecast pages off mocks once Ayman's API is merged.
 7. Thesis, risk log and weekly logs in parallel.
