@@ -1,12 +1,29 @@
 -- plan_slot (the 8 old study-plan sheets of CS-StudyPlan_Sep 24.xlsx; owner decision 2026-10-15)
--- One row per filled box: a course of the old bylaw, or the track's Technical Elective pool. The 8 "XXXX XXX"
--- gen-ed boxes get no slot (no pool for them, data gap old_gen_ed_elective_pool). Position = the printed "#",
--- or the box's order in its term where no "#" is printed. Upsert on the slot's UNIQUE key.
+-- One row per filled box: a course of the old bylaw, the track's Technical Elective pool, or the "XXXX XXX"
+-- gen-ed box ("Elective HUMA, SSCI or NSCI"), which takes the pool "General education elective" (no track;
+-- team decision (Omar, 2026-11-28)). Position = the printed "#", or the box's order in its term where no "#"
+-- is printed. Upsert on the slot's UNIQUE key.
+-- Science_ENGL1_Media and Math_ENGL1_Media print NSCI 102 twice (B30 and B43): one slot is kept, B30 (Year 3 Fall
+-- #4, where the Big Data sheet of the pair has it); B43 (Year 4 Fall #6, the cell where the Big Data sheet prints
+-- "XXXX XXX") gets no slot and is deleted from databases seeded before (team decision (Omar, 2026-11-28)).
 -- Then the 4 general templates (team decision, Omar, 2026-11-28; data gap old_general_track_big_data_copy):
 -- each is the Big Data sheet of its english/math pair, slot by slot, with CSCI 461 (Year 3 Spring), CSCI 467
 -- (Year 4 Spring #1) and the Big Data technical elective (Year 4 Spring #4) replaced by the "General track
 -- elective" pool, plus a 4th general box in Year 4 Spring after the sheet's last printed "#" (8 on the
--- Intensive sheets, 7 on the ENGL1 sheets). Their "XXXX XXX" box gets no slot either.
+-- Intensive sheets, 7 on the ENGL1 sheets). Their "XXXX XXX" box is copied from the Big Data sheet like any box.
+DELETE FROM plan_slot ps
+USING plan_template pt, bylaw b, course c
+WHERE pt.id = ps.plan_template_id
+  AND b.id = pt.bylaw_id
+  AND b.code = 'old_cs'
+  AND pt.source_sheet IN ('Science_ENGL1_Media', 'Math_ENGL1_Media')
+  AND ps.study_year = 4
+  AND ps.term_type = 'fall'
+  AND ps.position = 6
+  AND c.id = ps.course_id
+  AND c.bylaw_id = b.id
+  AND c.code = 'NSCI 102';
+
 INSERT INTO plan_slot (
   plan_template_id,
   study_year,
@@ -70,6 +87,7 @@ FROM (VALUES
   ('Science_Intensive_Media', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, H40'),
   ('Science_Intensive_Media', 4, 'spring', 4, NULL, 'Media track technical elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, H41'),
   ('Science_Intensive_Media', 4, 'spring', 5, 'SSCI 105', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, H42'),
+  ('Science_Intensive_Media', 4, 'spring', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, H43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI"); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Science_Intensive_Media', 4, 'spring', 7, 'NSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, H44'),
   ('Science_Intensive_bigdata', 1, 'fall', 1, 'CSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, B5'),
   ('Science_Intensive_bigdata', 1, 'fall', 2, 'ENGL 001', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, B6'),
@@ -116,6 +134,7 @@ FROM (VALUES
   ('Science_Intensive_bigdata', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H40'),
   ('Science_Intensive_bigdata', 4, 'spring', 4, NULL, 'Big Data track technical elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H41'),
   ('Science_Intensive_bigdata', 4, 'spring', 5, 'SSCI 105', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H42'),
+  ('Science_Intensive_bigdata', 4, 'spring', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI"); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Science_Intensive_bigdata', 4, 'spring', 7, 'NSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H44'),
   ('Science_ENGL1_Media', 1, 'fall', 1, 'CSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, B5'),
   ('Science_ENGL1_Media', 1, 'fall', 2, 'CSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, B6'),
@@ -140,7 +159,6 @@ FROM (VALUES
   ('Science_ENGL1_Media', 4, 'fall', 3, 'CSCI 452', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, B40'),
   ('Science_ENGL1_Media', 4, 'fall', 4, 'CSCI 415', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, B41'),
   ('Science_ENGL1_Media', 4, 'fall', 5, 'CSCI 495', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, B42'),
-  ('Science_ENGL1_Media', 4, 'fall', 6, 'NSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, B43'),
   ('Science_ENGL1_Media', 1, 'spring', 1, 'CSCI 112', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, H5'),
   ('Science_ENGL1_Media', 1, 'spring', 2, 'PHYS 101C', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, H6'),
   ('Science_ENGL1_Media', 1, 'spring', 3, 'ENGL 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, H7'),
@@ -158,6 +176,7 @@ FROM (VALUES
   ('Science_ENGL1_Media', 3, 'spring', 4, 'CSCI 451', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, H30'),
   ('Science_ENGL1_Media', 3, 'spring', 5, 'CSCI 463', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, H31'),
   ('Science_ENGL1_Media', 3, 'spring', 6, 'SSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, H32'),
+  ('Science_ENGL1_Media', 4, 'spring', 1, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, H38 ("XXXX XXX", "Elective HUMA, SSCI or NSCI"); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Science_ENGL1_Media', 4, 'spring', 2, 'CSCI 490', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, H39'),
   ('Science_ENGL1_Media', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, H40'),
   ('Science_ENGL1_Media', 4, 'spring', 4, NULL, 'Media track technical elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Media, H41'),
@@ -186,6 +205,7 @@ FROM (VALUES
   ('Science_ENGL1_Bigdata', 4, 'fall', 3, 'CSCI 495', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B40'),
   ('Science_ENGL1_Bigdata', 4, 'fall', 4, 'CSCI 415', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B41'),
   ('Science_ENGL1_Bigdata', 4, 'fall', 5, 'SSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B42'),
+  ('Science_ENGL1_Bigdata', 4, 'fall', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI"); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Science_ENGL1_Bigdata', 1, 'spring', 1, 'CSCI 112', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H5'),
   ('Science_ENGL1_Bigdata', 1, 'spring', 2, 'PHYS 101C', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H6'),
   ('Science_ENGL1_Bigdata', 1, 'spring', 3, 'ENGL 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H7'),
@@ -230,7 +250,6 @@ FROM (VALUES
   ('Math_ENGL1_Media', 4, 'fall', 3, 'CSCI 452', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, B40'),
   ('Math_ENGL1_Media', 4, 'fall', 4, 'CSCI 415', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, B41'),
   ('Math_ENGL1_Media', 4, 'fall', 5, 'CSCI 495', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, B42'),
-  ('Math_ENGL1_Media', 4, 'fall', 6, 'NSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, B43'),
   ('Math_ENGL1_Media', 1, 'spring', 1, 'CSCI 112', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, H5'),
   ('Math_ENGL1_Media', 1, 'spring', 2, 'ECEN 101C', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, H6'),
   ('Math_ENGL1_Media', 1, 'spring', 3, 'ENGL 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, H7'),
@@ -248,6 +267,7 @@ FROM (VALUES
   ('Math_ENGL1_Media', 3, 'spring', 4, 'CSCI 451', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, H30'),
   ('Math_ENGL1_Media', 3, 'spring', 5, 'CSCI 463', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, H31'),
   ('Math_ENGL1_Media', 3, 'spring', 6, 'SSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, H32'),
+  ('Math_ENGL1_Media', 4, 'spring', 1, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, H38 ("XXXX XXX", "Elective HUMA, SSCI or NSCI"); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Math_ENGL1_Media', 4, 'spring', 2, 'CSCI 490', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, H39'),
   ('Math_ENGL1_Media', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, H40'),
   ('Math_ENGL1_Media', 4, 'spring', 4, NULL, 'Media track technical elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Media, H41'),
@@ -275,6 +295,7 @@ FROM (VALUES
   ('Math_ENGL1_Bigdata', 4, 'fall', 3, 'CSCI 495', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, B40'),
   ('Math_ENGL1_Bigdata', 4, 'fall', 4, 'CSCI 415', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, B41'),
   ('Math_ENGL1_Bigdata', 4, 'fall', 5, 'SSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, B42'),
+  ('Math_ENGL1_Bigdata', 4, 'fall', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, B43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI"); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Math_ENGL1_Bigdata', 1, 'spring', 1, 'CSCI 112', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H5'),
   ('Math_ENGL1_Bigdata', 1, 'spring', 2, 'ECEN 101C', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H6'),
   ('Math_ENGL1_Bigdata', 1, 'spring', 3, 'ENGL 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H7'),
@@ -341,6 +362,7 @@ FROM (VALUES
   ('Math_Intensive_Media', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Media, H40'),
   ('Math_Intensive_Media', 4, 'spring', 4, NULL, 'Media track technical elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Media, H41'),
   ('Math_Intensive_Media', 4, 'spring', 5, 'SSCI 105', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Media, H42'),
+  ('Math_Intensive_Media', 4, 'spring', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Media, H43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI"); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Math_Intensive_Media', 4, 'spring', 7, 'NSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Media, H44'),
   ('Math_Intensive_Bigdata', 1, 'fall', 1, 'CSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, B5'),
   ('Math_Intensive_Bigdata', 1, 'fall', 2, 'CSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, B6'),
@@ -386,6 +408,7 @@ FROM (VALUES
   ('Math_Intensive_Bigdata', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H40'),
   ('Math_Intensive_Bigdata', 4, 'spring', 4, NULL, 'Big Data track technical elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H41'),
   ('Math_Intensive_Bigdata', 4, 'spring', 5, 'SSCI 105', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H42'),
+  ('Math_Intensive_Bigdata', 4, 'spring', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI"); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Math_Intensive_Bigdata', 4, 'spring', 7, 'NSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H44'),
   ('Science_Intensive_General', 1, 'fall', 1, 'CSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, B5 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_Intensive_General', 1, 'fall', 2, 'ENGL 001', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, B6 (copied to the general plan: team decision (Omar, 2026-11-28))'),
@@ -432,6 +455,7 @@ FROM (VALUES
   ('Science_Intensive_General', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H40 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_Intensive_General', 4, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H41 (Big Data track technical elective); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
   ('Science_Intensive_General', 4, 'spring', 5, 'SSCI 105', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H42 (copied to the general plan: team decision (Omar, 2026-11-28))'),
+  ('Science_Intensive_General', 4, 'spring', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI") (copied to the general plan: team decision (Omar, 2026-11-28)); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Science_Intensive_General', 4, 'spring', 7, 'NSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H44 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_Intensive_General', 4, 'spring', 8, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box added after the last printed box of CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H44 (Year 4 Spring); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
   ('Science_ENGL1_General', 1, 'fall', 1, 'CSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B5 (copied to the general plan: team decision (Omar, 2026-11-28))'),
@@ -457,6 +481,7 @@ FROM (VALUES
   ('Science_ENGL1_General', 4, 'fall', 3, 'CSCI 495', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B40 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_ENGL1_General', 4, 'fall', 4, 'CSCI 415', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B41 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_ENGL1_General', 4, 'fall', 5, 'SSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B42 (copied to the general plan: team decision (Omar, 2026-11-28))'),
+  ('Science_ENGL1_General', 4, 'fall', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI") (copied to the general plan: team decision (Omar, 2026-11-28)); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Science_ENGL1_General', 1, 'spring', 1, 'CSCI 112', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H5 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_ENGL1_General', 1, 'spring', 2, 'PHYS 101C', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H6 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_ENGL1_General', 1, 'spring', 3, 'ENGL 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H7 (copied to the general plan: team decision (Omar, 2026-11-28))'),
@@ -502,6 +527,7 @@ FROM (VALUES
   ('Math_ENGL1_General', 4, 'fall', 3, 'CSCI 495', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, B40 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_ENGL1_General', 4, 'fall', 4, 'CSCI 415', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, B41 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_ENGL1_General', 4, 'fall', 5, 'SSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, B42 (copied to the general plan: team decision (Omar, 2026-11-28))'),
+  ('Math_ENGL1_General', 4, 'fall', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, B43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI") (copied to the general plan: team decision (Omar, 2026-11-28)); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Math_ENGL1_General', 1, 'spring', 1, 'CSCI 112', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H5 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_ENGL1_General', 1, 'spring', 2, 'ECEN 101C', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H6 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_ENGL1_General', 1, 'spring', 3, 'ENGL 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H7 (copied to the general plan: team decision (Omar, 2026-11-28))'),
@@ -569,12 +595,13 @@ FROM (VALUES
   ('Math_Intensive_General', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H40 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_Intensive_General', 4, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H41 (Big Data track technical elective); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
   ('Math_Intensive_General', 4, 'spring', 5, 'SSCI 105', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H42 (copied to the general plan: team decision (Omar, 2026-11-28))'),
+  ('Math_Intensive_General', 4, 'spring', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI") (copied to the general plan: team decision (Omar, 2026-11-28)); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Math_Intensive_General', 4, 'spring', 7, 'NSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H44 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_Intensive_General', 4, 'spring', 8, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box added after the last printed box of CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H44 (Year 4 Spring); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)')
 ) AS v (source_sheet, study_year, term_type, position, course_code, pool_name, source_reference)
 JOIN plan_template pt ON pt.source_sheet = v.source_sheet
 LEFT JOIN course c ON c.bylaw_id = pt.bylaw_id AND c.code = v.course_code
-LEFT JOIN elective_pool ep ON ep.bylaw_id = pt.bylaw_id AND ep.track_id = pt.track_id AND ep.name = v.pool_name
+LEFT JOIN elective_pool ep ON ep.bylaw_id = pt.bylaw_id AND (ep.track_id = pt.track_id OR ep.track_id IS NULL) AND ep.name = v.pool_name
 WHERE (v.course_code IS NULL) = (c.id IS NULL)
   AND (v.pool_name IS NULL) = (ep.id IS NULL)
 ON CONFLICT (plan_template_id, study_year, term_type, position) DO UPDATE SET
@@ -583,12 +610,14 @@ ON CONFLICT (plan_template_id, study_year, term_type, position) DO UPDATE SET
   source_reference = EXCLUDED.source_reference,
   updated_at = now();
 
--- check: 546 slots (522 course, 24 pool) in the 12 old templates (8 sheets: 362 = 354 course + 8 pool; 4 general:
--- 184 = 168 course + 16 pool), the count of each template, CSCI 207 -> CSCI 112, Science_Intensive_bigdata year 2
--- fall = 19 credits including ECEN 101C, every term's course credits + credits of its elective boxes = the printed
--- term total (general templates: the Big Data total with the general boxes; elective and "XXXX XXX" boxes 3 each),
--- and each general template = its Big Data template minus CSCI 461, CSCI 467 and the technical elective, plus
--- 4 "General track elective" boxes
+-- check: 556 slots (520 course, 36 pool) in the 12 old templates (8 sheets: 368 = 352 course + 16 pool; 4 general:
+-- 188 = 168 course + 20 pool), the count of each template, CSCI 207 -> CSCI 112, Science_Intensive_bigdata year 2
+-- fall = 19 credits including ECEN 101C, every term's stored credits (course credits + 3 per pool box) = its
+-- expected total, which is the printed term total (general templates: the Big Data total with the general boxes)
+-- except Year 4 Fall of Science_ENGL1_Media and Math_ENGL1_Media (printed 17 with NSCI 102 twice, stored 14),
+-- one "General education elective" box per old template at its "XXXX XXX" place, the 2 deleted B43 NSCI 102 rows
+-- gone and one NSCI 102 slot (Year 3 Fall #4) on those 2 sheets, and each general template = its Big Data template
+-- minus CSCI 461, CSCI 467 and the technical elective, plus 4 "General track elective" boxes
 DO $$
 DECLARE
   total_count integer;
@@ -600,6 +629,8 @@ DECLARE
   y2_ecen integer;
   bad_term_count integer;
   bad_copy_count integer;
+  bad_gen_ed_count integer;
+  bad_nsci_count integer;
 BEGIN
   SELECT count(*), count(ps.course_id), count(ps.elective_pool_id)
   INTO total_count, course_count, pool_count
@@ -610,18 +641,18 @@ BEGIN
 
   SELECT count(*) INTO bad_template_count
   FROM (VALUES
-    ('Science_Intensive_Media', 46),
-    ('Science_Intensive_bigdata', 46),
+    ('Science_Intensive_Media', 47),
+    ('Science_Intensive_bigdata', 47),
     ('Science_ENGL1_Media', 46),
-    ('Science_ENGL1_Bigdata', 45),
+    ('Science_ENGL1_Bigdata', 46),
     ('Math_ENGL1_Media', 45),
-    ('Math_ENGL1_Bigdata', 44),
-    ('Math_Intensive_Media', 45),
-    ('Math_Intensive_Bigdata', 45),
-    ('Science_Intensive_General', 47),
-    ('Science_ENGL1_General', 46),
-    ('Math_ENGL1_General', 45),
-    ('Math_Intensive_General', 46)
+    ('Math_ENGL1_Bigdata', 45),
+    ('Math_Intensive_Media', 46),
+    ('Math_Intensive_Bigdata', 46),
+    ('Science_Intensive_General', 48),
+    ('Science_ENGL1_General', 47),
+    ('Math_ENGL1_General', 46),
+    ('Math_Intensive_General', 47)
   ) AS e (source_sheet, slot_count)
   WHERE e.slot_count <> (
     SELECT count(*) FROM plan_slot ps
@@ -645,110 +676,156 @@ BEGIN
 
   SELECT count(*) INTO bad_term_count
   FROM (VALUES
-    ('Science_Intensive_Media', 1, 'fall', 6, 0),
-    ('Science_Intensive_Media', 1, 'spring', 18, 0),
-    ('Science_Intensive_Media', 2, 'fall', 19, 0),
-    ('Science_Intensive_Media', 2, 'spring', 19, 0),
-    ('Science_Intensive_Media', 3, 'fall', 19, 0),
-    ('Science_Intensive_Media', 3, 'spring', 18, 0),
-    ('Science_Intensive_Media', 4, 'fall', 17, 0),
-    ('Science_Intensive_Media', 4, 'spring', 19, 6),
-    ('Science_Intensive_bigdata', 1, 'fall', 6, 0),
-    ('Science_Intensive_bigdata', 1, 'spring', 18, 0),
-    ('Science_Intensive_bigdata', 2, 'fall', 19, 0),
-    ('Science_Intensive_bigdata', 2, 'spring', 19, 0),
-    ('Science_Intensive_bigdata', 3, 'fall', 19, 0),
-    ('Science_Intensive_bigdata', 3, 'spring', 18, 0),
-    ('Science_Intensive_bigdata', 4, 'fall', 17, 0),
-    ('Science_Intensive_bigdata', 4, 'spring', 19, 6),
-    ('Science_ENGL1_Media', 1, 'fall', 13, 0),
-    ('Science_ENGL1_Media', 1, 'spring', 19, 0),
-    ('Science_ENGL1_Media', 2, 'fall', 19, 0),
-    ('Science_ENGL1_Media', 2, 'spring', 17, 0),
-    ('Science_ENGL1_Media', 3, 'fall', 19, 0),
-    ('Science_ENGL1_Media', 3, 'spring', 18, 0),
-    ('Science_ENGL1_Media', 4, 'fall', 17, 0),
-    ('Science_ENGL1_Media', 4, 'spring', 16, 6),
-    ('Science_ENGL1_Bigdata', 1, 'fall', 13, 0),
-    ('Science_ENGL1_Bigdata', 1, 'spring', 19, 0),
-    ('Science_ENGL1_Bigdata', 2, 'fall', 19, 0),
-    ('Science_ENGL1_Bigdata', 2, 'spring', 17, 0),
-    ('Science_ENGL1_Bigdata', 3, 'fall', 19, 0),
-    ('Science_ENGL1_Bigdata', 3, 'spring', 18, 0),
-    ('Science_ENGL1_Bigdata', 4, 'fall', 17, 3),
-    ('Science_ENGL1_Bigdata', 4, 'spring', 13, 3),
-    ('Math_ENGL1_Media', 1, 'fall', 18, 0),
-    ('Math_ENGL1_Media', 1, 'spring', 18, 0),
-    ('Math_ENGL1_Media', 2, 'fall', 18, 0),
-    ('Math_ENGL1_Media', 2, 'spring', 17, 0),
-    ('Math_ENGL1_Media', 3, 'fall', 16, 0),
-    ('Math_ENGL1_Media', 3, 'spring', 18, 0),
-    ('Math_ENGL1_Media', 4, 'fall', 17, 0),
-    ('Math_ENGL1_Media', 4, 'spring', 16, 6),
-    ('Math_ENGL1_Bigdata', 1, 'fall', 18, 0),
-    ('Math_ENGL1_Bigdata', 1, 'spring', 18, 0),
-    ('Math_ENGL1_Bigdata', 2, 'fall', 18, 0),
-    ('Math_ENGL1_Bigdata', 2, 'spring', 17, 0),
-    ('Math_ENGL1_Bigdata', 3, 'fall', 16, 0),
-    ('Math_ENGL1_Bigdata', 3, 'spring', 18, 0),
-    ('Math_ENGL1_Bigdata', 4, 'fall', 17, 3),
-    ('Math_ENGL1_Bigdata', 4, 'spring', 13, 3),
-    ('Math_Intensive_Media', 1, 'fall', 10, 0),
-    ('Math_Intensive_Media', 1, 'spring', 17, 0),
-    ('Math_Intensive_Media', 2, 'fall', 18, 0),
-    ('Math_Intensive_Media', 2, 'spring', 17, 0),
-    ('Math_Intensive_Media', 3, 'fall', 19, 0),
-    ('Math_Intensive_Media', 3, 'spring', 18, 0),
-    ('Math_Intensive_Media', 4, 'fall', 17, 0),
-    ('Math_Intensive_Media', 4, 'spring', 19, 6),
-    ('Math_Intensive_Bigdata', 1, 'fall', 10, 0),
-    ('Math_Intensive_Bigdata', 1, 'spring', 17, 0),
-    ('Math_Intensive_Bigdata', 2, 'fall', 18, 0),
-    ('Math_Intensive_Bigdata', 2, 'spring', 17, 0),
-    ('Math_Intensive_Bigdata', 3, 'fall', 19, 0),
-    ('Math_Intensive_Bigdata', 3, 'spring', 18, 0),
-    ('Math_Intensive_Bigdata', 4, 'fall', 17, 0),
-    ('Math_Intensive_Bigdata', 4, 'spring', 19, 6),
-    ('Science_Intensive_General', 1, 'fall', 6, 0),
-    ('Science_Intensive_General', 1, 'spring', 18, 0),
-    ('Science_Intensive_General', 2, 'fall', 19, 0),
-    ('Science_Intensive_General', 2, 'spring', 19, 0),
-    ('Science_Intensive_General', 3, 'fall', 19, 0),
-    ('Science_Intensive_General', 3, 'spring', 18, 3),
-    ('Science_Intensive_General', 4, 'fall', 17, 0),
-    ('Science_Intensive_General', 4, 'spring', 22, 12),
-    ('Science_ENGL1_General', 1, 'fall', 13, 0),
-    ('Science_ENGL1_General', 1, 'spring', 19, 0),
-    ('Science_ENGL1_General', 2, 'fall', 19, 0),
-    ('Science_ENGL1_General', 2, 'spring', 17, 0),
-    ('Science_ENGL1_General', 3, 'fall', 19, 0),
-    ('Science_ENGL1_General', 3, 'spring', 18, 3),
-    ('Science_ENGL1_General', 4, 'fall', 17, 3),
-    ('Science_ENGL1_General', 4, 'spring', 16, 9),
-    ('Math_ENGL1_General', 1, 'fall', 18, 0),
-    ('Math_ENGL1_General', 1, 'spring', 18, 0),
-    ('Math_ENGL1_General', 2, 'fall', 18, 0),
-    ('Math_ENGL1_General', 2, 'spring', 17, 0),
-    ('Math_ENGL1_General', 3, 'fall', 16, 0),
-    ('Math_ENGL1_General', 3, 'spring', 18, 3),
-    ('Math_ENGL1_General', 4, 'fall', 17, 3),
-    ('Math_ENGL1_General', 4, 'spring', 16, 9),
-    ('Math_Intensive_General', 1, 'fall', 10, 0),
-    ('Math_Intensive_General', 1, 'spring', 17, 0),
-    ('Math_Intensive_General', 2, 'fall', 18, 0),
-    ('Math_Intensive_General', 2, 'spring', 17, 0),
-    ('Math_Intensive_General', 3, 'fall', 19, 0),
-    ('Math_Intensive_General', 3, 'spring', 18, 3),
-    ('Math_Intensive_General', 4, 'fall', 17, 0),
-    ('Math_Intensive_General', 4, 'spring', 22, 12)
-  ) AS e (source_sheet, study_year, term_type, printed_total, box_credits)
-  WHERE e.printed_total <> e.box_credits + (
-    SELECT coalesce(sum(c.credits), 0)
+    ('Science_Intensive_Media', 1, 'fall', 6, 6),
+    ('Science_Intensive_Media', 1, 'spring', 18, 18),
+    ('Science_Intensive_Media', 2, 'fall', 19, 19),
+    ('Science_Intensive_Media', 2, 'spring', 19, 19),
+    ('Science_Intensive_Media', 3, 'fall', 19, 19),
+    ('Science_Intensive_Media', 3, 'spring', 18, 18),
+    ('Science_Intensive_Media', 4, 'fall', 17, 17),
+    ('Science_Intensive_Media', 4, 'spring', 19, 19),
+    ('Science_Intensive_bigdata', 1, 'fall', 6, 6),
+    ('Science_Intensive_bigdata', 1, 'spring', 18, 18),
+    ('Science_Intensive_bigdata', 2, 'fall', 19, 19),
+    ('Science_Intensive_bigdata', 2, 'spring', 19, 19),
+    ('Science_Intensive_bigdata', 3, 'fall', 19, 19),
+    ('Science_Intensive_bigdata', 3, 'spring', 18, 18),
+    ('Science_Intensive_bigdata', 4, 'fall', 17, 17),
+    ('Science_Intensive_bigdata', 4, 'spring', 19, 19),
+    ('Science_ENGL1_Media', 1, 'fall', 13, 13),
+    ('Science_ENGL1_Media', 1, 'spring', 19, 19),
+    ('Science_ENGL1_Media', 2, 'fall', 19, 19),
+    ('Science_ENGL1_Media', 2, 'spring', 17, 17),
+    ('Science_ENGL1_Media', 3, 'fall', 19, 19),
+    ('Science_ENGL1_Media', 3, 'spring', 18, 18),
+    ('Science_ENGL1_Media', 4, 'fall', 17, 14),
+    ('Science_ENGL1_Media', 4, 'spring', 16, 16),
+    ('Science_ENGL1_Bigdata', 1, 'fall', 13, 13),
+    ('Science_ENGL1_Bigdata', 1, 'spring', 19, 19),
+    ('Science_ENGL1_Bigdata', 2, 'fall', 19, 19),
+    ('Science_ENGL1_Bigdata', 2, 'spring', 17, 17),
+    ('Science_ENGL1_Bigdata', 3, 'fall', 19, 19),
+    ('Science_ENGL1_Bigdata', 3, 'spring', 18, 18),
+    ('Science_ENGL1_Bigdata', 4, 'fall', 17, 17),
+    ('Science_ENGL1_Bigdata', 4, 'spring', 13, 13),
+    ('Math_ENGL1_Media', 1, 'fall', 18, 18),
+    ('Math_ENGL1_Media', 1, 'spring', 18, 18),
+    ('Math_ENGL1_Media', 2, 'fall', 18, 18),
+    ('Math_ENGL1_Media', 2, 'spring', 17, 17),
+    ('Math_ENGL1_Media', 3, 'fall', 16, 16),
+    ('Math_ENGL1_Media', 3, 'spring', 18, 18),
+    ('Math_ENGL1_Media', 4, 'fall', 17, 14),
+    ('Math_ENGL1_Media', 4, 'spring', 16, 16),
+    ('Math_ENGL1_Bigdata', 1, 'fall', 18, 18),
+    ('Math_ENGL1_Bigdata', 1, 'spring', 18, 18),
+    ('Math_ENGL1_Bigdata', 2, 'fall', 18, 18),
+    ('Math_ENGL1_Bigdata', 2, 'spring', 17, 17),
+    ('Math_ENGL1_Bigdata', 3, 'fall', 16, 16),
+    ('Math_ENGL1_Bigdata', 3, 'spring', 18, 18),
+    ('Math_ENGL1_Bigdata', 4, 'fall', 17, 17),
+    ('Math_ENGL1_Bigdata', 4, 'spring', 13, 13),
+    ('Math_Intensive_Media', 1, 'fall', 10, 10),
+    ('Math_Intensive_Media', 1, 'spring', 17, 17),
+    ('Math_Intensive_Media', 2, 'fall', 18, 18),
+    ('Math_Intensive_Media', 2, 'spring', 17, 17),
+    ('Math_Intensive_Media', 3, 'fall', 19, 19),
+    ('Math_Intensive_Media', 3, 'spring', 18, 18),
+    ('Math_Intensive_Media', 4, 'fall', 17, 17),
+    ('Math_Intensive_Media', 4, 'spring', 19, 19),
+    ('Math_Intensive_Bigdata', 1, 'fall', 10, 10),
+    ('Math_Intensive_Bigdata', 1, 'spring', 17, 17),
+    ('Math_Intensive_Bigdata', 2, 'fall', 18, 18),
+    ('Math_Intensive_Bigdata', 2, 'spring', 17, 17),
+    ('Math_Intensive_Bigdata', 3, 'fall', 19, 19),
+    ('Math_Intensive_Bigdata', 3, 'spring', 18, 18),
+    ('Math_Intensive_Bigdata', 4, 'fall', 17, 17),
+    ('Math_Intensive_Bigdata', 4, 'spring', 19, 19),
+    ('Science_Intensive_General', 1, 'fall', 6, 6),
+    ('Science_Intensive_General', 1, 'spring', 18, 18),
+    ('Science_Intensive_General', 2, 'fall', 19, 19),
+    ('Science_Intensive_General', 2, 'spring', 19, 19),
+    ('Science_Intensive_General', 3, 'fall', 19, 19),
+    ('Science_Intensive_General', 3, 'spring', 18, 18),
+    ('Science_Intensive_General', 4, 'fall', 17, 17),
+    ('Science_Intensive_General', 4, 'spring', 22, 22),
+    ('Science_ENGL1_General', 1, 'fall', 13, 13),
+    ('Science_ENGL1_General', 1, 'spring', 19, 19),
+    ('Science_ENGL1_General', 2, 'fall', 19, 19),
+    ('Science_ENGL1_General', 2, 'spring', 17, 17),
+    ('Science_ENGL1_General', 3, 'fall', 19, 19),
+    ('Science_ENGL1_General', 3, 'spring', 18, 18),
+    ('Science_ENGL1_General', 4, 'fall', 17, 17),
+    ('Science_ENGL1_General', 4, 'spring', 16, 16),
+    ('Math_ENGL1_General', 1, 'fall', 18, 18),
+    ('Math_ENGL1_General', 1, 'spring', 18, 18),
+    ('Math_ENGL1_General', 2, 'fall', 18, 18),
+    ('Math_ENGL1_General', 2, 'spring', 17, 17),
+    ('Math_ENGL1_General', 3, 'fall', 16, 16),
+    ('Math_ENGL1_General', 3, 'spring', 18, 18),
+    ('Math_ENGL1_General', 4, 'fall', 17, 17),
+    ('Math_ENGL1_General', 4, 'spring', 16, 16),
+    ('Math_Intensive_General', 1, 'fall', 10, 10),
+    ('Math_Intensive_General', 1, 'spring', 17, 17),
+    ('Math_Intensive_General', 2, 'fall', 18, 18),
+    ('Math_Intensive_General', 2, 'spring', 17, 17),
+    ('Math_Intensive_General', 3, 'fall', 19, 19),
+    ('Math_Intensive_General', 3, 'spring', 18, 18),
+    ('Math_Intensive_General', 4, 'fall', 17, 17),
+    ('Math_Intensive_General', 4, 'spring', 22, 22)
+  ) AS e (source_sheet, study_year, term_type, printed_total, stored_total)
+  WHERE e.stored_total <> (
+    SELECT coalesce(sum(c.credits), 0) + 3 * count(ps.elective_pool_id)
+    FROM plan_slot ps
+    JOIN plan_template pt ON pt.id = ps.plan_template_id
+    LEFT JOIN course c ON c.id = ps.course_id
+    WHERE pt.source_sheet = e.source_sheet AND ps.study_year = e.study_year AND ps.term_type = e.term_type
+  )
+    OR e.printed_total - e.stored_total <> CASE
+      WHEN e.source_sheet IN ('Science_ENGL1_Media', 'Math_ENGL1_Media') AND e.study_year = 4 AND e.term_type = 'fall' THEN 3
+      ELSE 0
+    END;
+
+  -- one gen-ed box per old template, at the "XXXX XXX" place of its sheet (general: of its Big Data sheet)
+  SELECT count(*) INTO bad_gen_ed_count
+  FROM (VALUES
+    ('Science_Intensive_Media', 4, 'spring', 6),
+    ('Science_Intensive_bigdata', 4, 'spring', 6),
+    ('Math_Intensive_Media', 4, 'spring', 6),
+    ('Math_Intensive_Bigdata', 4, 'spring', 6),
+    ('Science_ENGL1_Media', 4, 'spring', 1),
+    ('Math_ENGL1_Media', 4, 'spring', 1),
+    ('Science_ENGL1_Bigdata', 4, 'fall', 6),
+    ('Math_ENGL1_Bigdata', 4, 'fall', 6),
+    ('Science_Intensive_General', 4, 'spring', 6),
+    ('Math_Intensive_General', 4, 'spring', 6),
+    ('Science_ENGL1_General', 4, 'fall', 6),
+    ('Math_ENGL1_General', 4, 'fall', 6)
+  ) AS e (source_sheet, study_year, term_type, position)
+  WHERE (
+    SELECT string_agg(ps.study_year || '|' || ps.term_type || '|' || ps.position, ',')
+    FROM plan_slot ps
+    JOIN plan_template pt ON pt.id = ps.plan_template_id
+    JOIN elective_pool ep ON ep.id = ps.elective_pool_id
+    WHERE pt.source_sheet = e.source_sheet AND ep.name = 'General education elective'
+  ) IS DISTINCT FROM e.study_year || '|' || e.term_type || '|' || e.position;
+
+  -- Science_ENGL1_Media and Math_ENGL1_Media: the B43 NSCI 102 row is gone, B30 (Year 3 Fall #4) is the only one
+  SELECT count(*) INTO bad_nsci_count
+  FROM (VALUES ('Science_ENGL1_Media'), ('Math_ENGL1_Media')) AS e (source_sheet)
+  WHERE (
+    SELECT string_agg(ps.study_year || '|' || ps.term_type || '|' || ps.position, ',')
     FROM plan_slot ps
     JOIN plan_template pt ON pt.id = ps.plan_template_id
     JOIN course c ON c.id = ps.course_id
-    WHERE pt.source_sheet = e.source_sheet AND ps.study_year = e.study_year AND ps.term_type = e.term_type
-  );
+    WHERE pt.source_sheet = e.source_sheet AND c.code = 'NSCI 102'
+  ) IS DISTINCT FROM '3|fall|4'
+    OR EXISTS (
+      SELECT 1
+      FROM plan_slot ps
+      JOIN plan_template pt ON pt.id = ps.plan_template_id
+      WHERE pt.source_sheet = e.source_sheet AND ps.study_year = 4 AND ps.term_type = 'fall' AND ps.position = 6
+    );
+
 
   WITH pair (general_sheet, big_data_sheet) AS (
     VALUES
@@ -789,8 +866,8 @@ BEGIN
     OR (SELECT count(*) FROM only_general o WHERE o.general_sheet = pair.general_sheet AND o.content = 'General track elective') <> 4
     OR (SELECT count(*) FROM only_general o WHERE o.general_sheet = pair.general_sheet) <> 4;
 
-  IF total_count <> 546 OR course_count <> 522 OR pool_count <> 24 THEN
-    RAISE EXCEPTION 'Expected 546 old plan slots (522 course, 24 pool), found % (% course, % pool)',
+  IF total_count <> 556 OR course_count <> 520 OR pool_count <> 36 THEN
+    RAISE EXCEPTION 'Expected 556 old plan slots (520 course, 36 pool), found % (% course, % pool)',
       total_count, course_count, pool_count;
   END IF;
 
@@ -807,7 +884,15 @@ BEGIN
   END IF;
 
   IF bad_term_count > 0 THEN
-    RAISE EXCEPTION '% old plan terms do not match their printed credit total', bad_term_count;
+    RAISE EXCEPTION '% old plan terms do not match their expected stored credit total', bad_term_count;
+  END IF;
+
+  IF bad_gen_ed_count > 0 THEN
+    RAISE EXCEPTION '% old plan templates do not have exactly one General education elective box at their "XXXX XXX" place', bad_gen_ed_count;
+  END IF;
+
+  IF bad_nsci_count > 0 THEN
+    RAISE EXCEPTION '% of Science_ENGL1_Media and Math_ENGL1_Media do not have NSCI 102 only at Year 3 Fall #4 with Year 4 Fall #6 empty', bad_nsci_count;
   END IF;
 
   IF bad_copy_count > 0 THEN
