@@ -148,7 +148,8 @@ test("old credit minimums: CSCI 490 and COMM 401 67, CSCI 495 and CSCI 496 99", 
     [1, "course", "CSCI 495"],
     [1, "credits", null],
   ]);
-  // CSCI 467: CSCI 322 only (track images).
+  // CSCI 467: CSCI 322 and CSCI 305 in one group (track images; team decision, Omar,
+  // 2026-11-28, replacing CSCI 322 alone from 2026-11-27).
   assert.deepEqual(
     rules
       .filter((r) => codes.get(r.course_id) === "CSCI 467")
@@ -156,9 +157,99 @@ test("old credit minimums: CSCI 490 and COMM 401 67, CSCI 495 and CSCI 496 99", 
         r.group_number,
         r.requisite_type,
         codes.get(r.required_course_id),
-      ]),
-    [[1, "course", "CSCI 322"]],
+      ])
+      .sort(),
+    [
+      [1, "course", "CSCI 305"],
+      [1, "course", "CSCI 322"],
+    ],
   );
+});
+
+// Team decision (Omar, 2026-11-28): the track images win where they show the course; every other
+// table reading stays as seeded. Same group = AND.
+test("old prerequisites of the 2026-11-28 decision (track images)", async () => {
+  const { rows } = await client.query(
+    `SELECT c.code, r.group_number, r.requisite_type, rc.code AS required
+       FROM requisite r
+       JOIN course c ON c.id = r.course_id
+       LEFT JOIN course rc ON rc.id = r.required_course_id
+      WHERE c.bylaw_id = $1
+        AND c.code IN ('CSCI 221', 'CSCI 305', 'CSCI 313', 'CSCI 404', 'CSCI 415',
+                       'CSCI 467', 'CSCI 471', 'CSCI 475', 'CSCI 479')
+      ORDER BY c.code, rc.code`,
+    [await oldBylawId()],
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.code, r.group_number, r.requisite_type, r.required]),
+    [
+      ["CSCI 221", 1, "course", "PHYS 101"],
+      ["CSCI 305", 1, "course", "CSCI 217"],
+      ["CSCI 313", 1, "course", "CSCI 217"],
+      ["CSCI 404", 1, "course", "CSCI 217"],
+      ["CSCI 415", 1, "course", "CSCI 311"],
+      ["CSCI 415", 1, "course", "CSCI 419"],
+      ["CSCI 467", 1, "course", "CSCI 305"],
+      ["CSCI 467", 1, "course", "CSCI 322"],
+      ["CSCI 471", 1, "course", "CSCI 208"],
+      ["CSCI 475", 1, "course", "CSCI 315"],
+      ["CSCI 479", 1, "course", "CSCI 102"],
+    ],
+  );
+  const { rows: totals } = await client.query(
+    `SELECT count(*)::int AS total,
+            count(*) FILTER (WHERE r.requisite_type = 'course')::int AS course,
+            count(*) FILTER (WHERE r.requisite_type = 'credits')::int AS credits
+       FROM requisite r JOIN course c ON c.id = r.course_id WHERE c.bylaw_id = $1`,
+    [await oldBylawId()],
+  );
+  assert.deepEqual(totals, [{ total: 55, course: 51, credits: 4 }]);
+});
+
+test("all 28 old_prereq_conflict gaps are resolved; the pair and co-requisite gaps stay open", async () => {
+  const { rows } = await client.query(
+    `SELECT count(*)::int AS total,
+            count(*) FILTER (WHERE status = 'resolved')::int AS resolved
+       FROM data_gap WHERE left(category, 20) = 'old_prereq_conflict_'`,
+  );
+  assert.deepEqual(rows, [{ total: 28, resolved: 28 }]);
+  const { rows: open } = await client.query(
+    `SELECT category, status FROM data_gap WHERE category = ANY($1) ORDER BY category`,
+    [
+      [
+        "old_or_concurrent",
+        "old_plan_prereq_order_csci_313",
+        "old_school_certificate_placement",
+        "old_sheet_vs_table_codes",
+      ],
+    ],
+  );
+  assert.deepEqual(open, [
+    { category: "old_or_concurrent", status: "open" },
+    { category: "old_plan_prereq_order_csci_313", status: "open" },
+    { category: "old_school_certificate_placement", status: "open" },
+    { category: "old_sheet_vs_table_codes", status: "open" },
+  ]);
+  // The open gap records that the 4 Intensive sheets place CSCI 313 (Year 3 Fall) a term before
+  // its prerequisite CSCI 217 (Year 3 Spring); the plan slots are not moved.
+  const { rows: order } = await client.query(
+    `SELECT pt.source_sheet, c.code, ps.study_year, ps.term_type
+       FROM plan_slot ps
+       JOIN plan_template pt ON pt.id = ps.plan_template_id
+       JOIN course c ON c.id = ps.course_id
+      WHERE pt.bylaw_id = $1 AND c.code IN ('CSCI 217', 'CSCI 313')
+        AND pt.english_path = 'intensive'
+      ORDER BY pt.source_sheet, c.code`,
+    [await oldBylawId()],
+  );
+  assert.equal(order.length, 12);
+  for (const r of order) {
+    assert.deepEqual(
+      [r.study_year, r.term_type],
+      r.code === "CSCI 313" ? [3, "fall"] : [3, "spring"],
+      `${r.source_sheet} ${r.code}`,
+    );
+  }
 });
 
 test("old standing bands: 0-35, 36-70, 71-105, 106+ (maximum exclusive)", async () => {
@@ -386,14 +477,15 @@ test("the 6 data gaps answered by the team decisions are resolved", async () => 
   );
   assert.equal(rows.length, 6);
   assert.ok(rows.every((r) => r.status === "resolved"));
-  // Out of scope, still open: the old "first year" and the CSCI 221 co-requisite.
+  // Out of scope, still open: the old "first year". (The CSCI 221 conflict is resolved since the
+  // team decision of 2026-11-28: a plain PHYS 101 prerequisite.)
   const open = (
     await client.query(
       `SELECT count(*)::int AS n FROM data_gap
-        WHERE category IN ('old_first_year', 'old_prereq_conflict_csci_221') AND status = 'open'`,
+        WHERE category = 'old_first_year' AND status = 'open'`,
     )
   ).rows[0].n;
-  assert.equal(open, 2);
+  assert.equal(open, 1);
 });
 
 // MATH 001 has 0 credits (the course description's "(O CH)"; team decision, Omar, 2026-11-28),
@@ -457,7 +549,8 @@ test("the 3 data gaps answered by the credits and rules decisions are resolved",
     { category: "old_general_track_big_data_copy", status: "open" },
     { category: "old_math_001_credits", status: "resolved" },
     { category: "old_or_concurrent", status: "open" },
-    { category: "old_prereq_conflict_csci_221", status: "open" },
+    // resolved by the prerequisite decision (Omar, 2026-11-28)
+    { category: "old_prereq_conflict_csci_221", status: "resolved" },
     { category: "old_school_certificate_placement", status: "open" },
     { category: "old_weekly_hours", status: "open" },
   ]);

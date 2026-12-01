@@ -5,7 +5,11 @@
 -- provisional cap, and the MATH 302 inference, applied in seeds 008 and 011; the graduating row
 -- before the low-GPA row, CSCI 495/496 99 credits, MATH 001 0 credits and the MATH 111 tutorial,
 -- applied in seeds 001, 008, 009 and 016); and of 2026-11-29 (Omar: CSCI 221 is one 4-credit
--- course; MATH 001 has lecture 2 and tutorial 2, applied in seed 016). Their text lives in
+-- course; MATH 001 has lecture 2 and tutorial 2, applied in seed 016); and the old_cs
+-- prerequisites of 2026-11-28 (Omar: CSCI 313, 305 and 404 -> CSCI 217, CSCI 415 -> CSCI 419 +
+-- CSCI 311, CSCI 467 -> CSCI 322 + CSCI 305, CSCI 221 -> PHYS 101, CSCI 471 -> CSCI 208,
+-- CSCI 475 -> CSCI 315, CSCI 479 -> CSCI 102, every other table reading stays as seeded, applied
+-- in seed 009: the remaining 25 old_prereq_conflict_* gaps). Their text lives in
 -- the files that own them (003, 011, 014);
 -- this file only sets their status, and it is the only seed that changes an existing status.
 -- Runs after every data_gap seed. A gap reopened by an admin is resolved again on the next
@@ -33,11 +37,36 @@ WHERE category IN (
     'old_math_302_unknown',
     'old_csci_221l_lab',
     'old_math_001_credits',
-    'credit_cap_low_gpa_vs_graduating'
+    'credit_cap_low_gpa_vs_graduating',
+    'old_prereq_conflict_csci_221',
+    'old_prereq_conflict_csci_313',
+    'old_prereq_conflict_csci_404',
+    'old_prereq_conflict_csci_471',
+    'old_prereq_conflict_csci_475',
+    'old_prereq_conflict_csci_479',
+    'old_prereq_conflict_csci_205',
+    'old_prereq_conflict_csci_217',
+    'old_prereq_conflict_csci_304',
+    'old_prereq_conflict_csci_311',
+    'old_prereq_conflict_csci_322',
+    'old_prereq_conflict_csci_451',
+    'old_prereq_conflict_csci_452',
+    'old_prereq_conflict_csci_455',
+    'old_prereq_conflict_csci_456',
+    'old_prereq_conflict_csci_457',
+    'old_prereq_conflict_csci_458',
+    'old_prereq_conflict_csci_459',
+    'old_prereq_conflict_csci_462',
+    'old_prereq_conflict_csci_463',
+    'old_prereq_conflict_csci_464',
+    'old_prereq_conflict_csci_465',
+    'old_prereq_conflict_csci_469',
+    'old_prereq_conflict_ecen_101',
+    'old_prereq_conflict_phys_101'
   )
   AND status <> 'resolved';
 
--- check: the 20 categories exist once each and are resolved
+-- check: the 45 categories exist once each and are resolved, and so are all 28 old_prereq_conflict_* gaps
 DO $$
 DECLARE
   resolved_count integer;
@@ -64,11 +93,36 @@ BEGIN
       'old_math_302_unknown',
       'old_csci_221l_lab',
       'old_math_001_credits',
-      'credit_cap_low_gpa_vs_graduating'
+      'credit_cap_low_gpa_vs_graduating',
+      'old_prereq_conflict_csci_221',
+      'old_prereq_conflict_csci_313',
+      'old_prereq_conflict_csci_404',
+      'old_prereq_conflict_csci_471',
+      'old_prereq_conflict_csci_475',
+      'old_prereq_conflict_csci_479',
+      'old_prereq_conflict_csci_205',
+      'old_prereq_conflict_csci_217',
+      'old_prereq_conflict_csci_304',
+      'old_prereq_conflict_csci_311',
+      'old_prereq_conflict_csci_322',
+      'old_prereq_conflict_csci_451',
+      'old_prereq_conflict_csci_452',
+      'old_prereq_conflict_csci_455',
+      'old_prereq_conflict_csci_456',
+      'old_prereq_conflict_csci_457',
+      'old_prereq_conflict_csci_458',
+      'old_prereq_conflict_csci_459',
+      'old_prereq_conflict_csci_462',
+      'old_prereq_conflict_csci_463',
+      'old_prereq_conflict_csci_464',
+      'old_prereq_conflict_csci_465',
+      'old_prereq_conflict_csci_469',
+      'old_prereq_conflict_ecen_101',
+      'old_prereq_conflict_phys_101'
     )
     AND d.status = 'resolved';
 
-  IF resolved_count <> 20 OR (
+  IF resolved_count <> 45 OR (
     SELECT count(*) FROM data_gap d
     WHERE d.category IN (
       'credit_cap_cgpa_3_0_to_3_3',
@@ -90,9 +144,39 @@ BEGIN
       'old_math_302_unknown',
       'old_csci_221l_lab',
       'old_math_001_credits',
-      'credit_cap_low_gpa_vs_graduating'
+      'credit_cap_low_gpa_vs_graduating',
+      'old_prereq_conflict_csci_221',
+      'old_prereq_conflict_csci_313',
+      'old_prereq_conflict_csci_404',
+      'old_prereq_conflict_csci_471',
+      'old_prereq_conflict_csci_475',
+      'old_prereq_conflict_csci_479',
+      'old_prereq_conflict_csci_205',
+      'old_prereq_conflict_csci_217',
+      'old_prereq_conflict_csci_304',
+      'old_prereq_conflict_csci_311',
+      'old_prereq_conflict_csci_322',
+      'old_prereq_conflict_csci_451',
+      'old_prereq_conflict_csci_452',
+      'old_prereq_conflict_csci_455',
+      'old_prereq_conflict_csci_456',
+      'old_prereq_conflict_csci_457',
+      'old_prereq_conflict_csci_458',
+      'old_prereq_conflict_csci_459',
+      'old_prereq_conflict_csci_462',
+      'old_prereq_conflict_csci_463',
+      'old_prereq_conflict_csci_464',
+      'old_prereq_conflict_csci_465',
+      'old_prereq_conflict_csci_469',
+      'old_prereq_conflict_ecen_101',
+      'old_prereq_conflict_phys_101'
     )
-  ) <> 20 THEN
-    RAISE EXCEPTION 'Expected the 20 team-decision data gaps once each, all resolved (found % resolved)', resolved_count;
+  ) <> 45 THEN
+    RAISE EXCEPTION 'Expected the 45 team-decision data gaps once each, all resolved (found % resolved)', resolved_count;
+  END IF;
+
+  IF (SELECT count(*) FROM data_gap d WHERE left(d.category, 20) = 'old_prereq_conflict_' AND d.status = 'resolved') <> 28
+    OR (SELECT count(*) FROM data_gap d WHERE left(d.category, 20) = 'old_prereq_conflict_') <> 28 THEN
+    RAISE EXCEPTION 'Expected all 28 old_prereq_conflict_* data gaps resolved';
   END IF;
 END $$;
