@@ -178,6 +178,14 @@ test("matching the implied sections needs no notes; approver comes from the sess
   assert.equal(res.json.implied_lecture_sections, 1);
   assert.equal(res.json.predicted_headcount, "2.05");
   assert.equal(res.json.differs_from_implied, false);
+  const { rows } = await pool.query(
+    `SELECT n.params FROM notification n JOIN app_user u ON u.id = n.user_id
+      WHERE u.username = $1 AND n.type = 'offering_decision'`,
+    [COORDINATOR],
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].params.audience, "coordinator");
+  assert.equal(rows[0].params.course_code, course.code);
 });
 
 test("differing from the implied sections needs notes, then updates the same row", async () => {

@@ -40,12 +40,13 @@ Screen owner: Hamza.
 
 | Call | Frontend module | Status | Notes |
 |---|---|---|---|
-| `GET /help` | `shared/shared.js` | Not built | Owner Hamza (decided 2026-12-01). The page shows \"Not connected yet\" |
-| `GET /notifications` | `shared/shared.js` | Not built | Owner Hamza (decided 2026-12-01). The page shows \"Not connected yet\" |
-| `POST /notifications/:id/read` | `shared/shared.js` | Not built | Owner Hamza (decided 2026-12-01). The page shows \"Not connected yet\" |
-| `POST /notifications/read-all` | `shared/shared.js` | Not built | Owner Hamza (decided 2026-12-01). The page shows \"Not connected yet\" |
-| `GET /profile` | `shared/shared.js` | Not built | Overlaps `GET /me` and `PATCH /me/onboarding` (built). Proposal: point the profile page at those. `phone` has no column |
-| `PATCH /profile` | `shared/shared.js` | Not built | Overlaps `GET /me` and `PATCH /me/onboarding` (built). Proposal: point the profile page at those. `phone` has no column |
+| `GET /help` | `shared/shared.js` | Not needed | Help content is bundled in the frontend (frontend #73); the page no longer calls this |
+| `GET /notifications` | `shared/shared.js` | Built | Hamza's area, built by Omar 2026-12-05. Own rows only |
+| `POST /notifications/:id/read` | `shared/shared.js` | Built | Idempotent; another user's row is a 404 |
+| `POST /notifications/read-all` | `shared/shared.js` | Built |  |
+| `POST /notifications/:id/dismiss` | `shared/shared.js` | Built | Hides the user's own row |
+| `GET /profile` | `shared/shared.js` | Not needed | Overlaps `GET /me` and `PATCH /me/onboarding` (built). The profile page uses those; it no longer sends `phone` |
+| `PATCH /profile` | `shared/shared.js` | Not needed | Overlaps `GET /me` and `PATCH /me/onboarding` (built). The profile page uses those; it no longer sends `phone` |
 
 ## Student
 

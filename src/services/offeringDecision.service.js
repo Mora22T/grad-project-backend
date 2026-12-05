@@ -2,6 +2,7 @@ import { query } from "../config/db.js";
 import { orderBy } from "../utils/list.js";
 import { transaction } from "../utils/transaction.js";
 import { changes, recordAudit } from "./audit.service.js";
+import { notify, termLabel, userIdsWithRole } from "./notification.service.js";
 
 // The coordinator's opening decision per course and term: three yes/no flags
 // (lecture, tutorial, lab). It never stores section counts. Implied sections are read
@@ -142,6 +143,13 @@ export async function saveDecision(
       `Saved the opening decision for ${code}, ${term}: ${changed.length ? changed.join(", ") : "no change"}.`,
       { details: { changes: diff, forecast_id: forecastRowId } },
     );
+    await notify(client, await userIdsWithRole(client, "coordinator"), {
+      type: "offering_decision",
+      title: "Offering decision saved",
+      body: `The opening decision for ${code}, ${termLabel(...term.split(" "))}, was saved.`,
+      link: "/coordinator/decisions",
+      params: { audience: "coordinator", course_code: code, term: termLabel(...term.split(" ")) },
+    });
     return decisionId;
   });
 }

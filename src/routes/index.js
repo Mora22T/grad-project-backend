@@ -200,6 +200,13 @@ import {
   getAdvisorStudentCourses,
   getAdvisorStudents,
 } from "../controllers/advisor.controller.js";
+import {
+  getNotifications,
+  notificationsQuerySchema,
+  postNotificationDismiss,
+  postNotificationRead,
+  postNotificationsReadAll,
+} from "../controllers/notification.controller.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import { authRateLimit } from "../middleware/rateLimit.js";
 import { validate } from "../middleware/validate.js";
@@ -245,6 +252,15 @@ apiRouter.post("/auth/logout", authRateLimit, logout);
 
 // Session required
 apiRouter.get("/me", authenticate, me);
+apiRouter.get(
+  "/notifications",
+  authenticate,
+  validate({ query: notificationsQuerySchema }),
+  getNotifications,
+);
+apiRouter.post("/notifications/read-all", authenticate, postNotificationsReadAll);
+apiRouter.post("/notifications/:id/read", authenticate, postNotificationRead);
+apiRouter.post("/notifications/:id/dismiss", authenticate, postNotificationDismiss);
 apiRouter.patch(
   "/me/onboarding",
   authenticate,

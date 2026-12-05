@@ -125,6 +125,15 @@ test("a run follows the baseline rules and stores only rules 1-6 and unresolved 
   // and matches the General sheet (null-track rule, 2026-12-05).
   assert.ok(res.json.students_without_template >= 2);
 
+  const note = await pool.query(
+    `SELECT n.params, n.link FROM notification n JOIN app_user u ON u.id = n.user_id
+      WHERE u.username = $1 AND n.type = 'forecast_ready'`,
+    [COORDINATOR],
+  );
+  assert.equal(note.rows.length, 1);
+  assert.equal(note.rows[0].params.run_id, res.json.forecast_run_id);
+  assert.equal(note.rows[0].link, `/coordinator/forecast-runs/${res.json.forecast_run_id}`);
+
   const lines = await pool.query(
     `SELECT l.rule_number, l.is_unresolved, l.p FROM forecast_line l
        JOIN offering_forecast f ON f.id = l.offering_forecast_id
