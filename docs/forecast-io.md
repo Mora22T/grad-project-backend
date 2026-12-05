@@ -7,7 +7,7 @@ Sources: [database-design.md](database-design.md) §3 (`offering_forecast`, `off
 Related: [api-contract.md](api-contract.md), [evidence-format.md](evidence-format.md).
 
 
-## Locked decisions (2026-11-27, updated 2026-11-29)
+## Locked decisions (2026-11-27, updated 2026-11-29 and 2026-12-01)
 
 These team and doctor decisions replace older text in this document. Where a seed does not match them yet, the seed is the gap (Backend A), not the rule.
 
@@ -25,7 +25,11 @@ These team and doctor decisions replace older text in this document. Where a see
 | Internships `CSCI 490` / `COMM 401` | 67 passed credits (no senior standing) |
 | Track and paths | Inferred from course history: only Media track courses (compulsory and electives) `media`, only Big Data track courses `big_data`, both `general`, none null (course lists in `features/db-student-roster.md`). `general` uses the 4 General templates, copies of the Big Data sheets (team decision 2026-11-28, data gap `old_general_track_big_data_copy`); only null still means no sheet demand |
 | Same course, two codes | Table and sheet codes 201/102, 304/208, 404/305, PHYS 101/101C, ECEN 101/101C are one course, stored under the sheet code. Requisites point at the sheet code |
-| Class sizes | Lecture 60 (75 on request), tutorial 30, computing lab 30, physics and circuits labs 15. No minimum to open |
+| Class sizes | Lecture 60 (75 on request), tutorial 30, computing lab 30, physics and circuits labs 15. No minimum to open. Kept in `FORECAST_CLASS_SIZES` until the doctor confirms; later a table with per-component defaults and per-course overrides (2026-12-01) |
+| Run completed | Every target course processed, all rows stored, the one transaction committed. Incomplete data is recorded in the four counts, not a failure. No run table (2026-12-01) |
+| Planning term | Chosen by the coordinator; fallback: the newest run's target term (2026-12-01; storage not built) |
+| Default cutoff | The latest term before the target with no `active` enrollments; the coordinator can override it (2026-12-01) |
+| Summer position | A summer belongs to the study year whose spring it follows (Year 1 Spring -> Year 1 Summer). One shared `planningPosition` for the engine and the student plan service (2026-12-01; engine fix pending) |
 ## Whole system
 
 A forecast run is a deterministic snapshot for one target term. Demand comes from the official study-plan sheets (`plan_template` / `plan_slot`), not from every course whose prerequisites a student happens to meet. The same inputs and the same ordered rules produce the same `offering_forecast` and `forecast_line` rows, aside from ids and timestamps. The run does not approve anything. A person records opening flags on `offering_decision` afterward.
