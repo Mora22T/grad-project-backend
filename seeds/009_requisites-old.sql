@@ -56,12 +56,52 @@ WHERE r.course_id = x.course_id
       AND r2.required_course_id = x.new_required_id
   );
 
+-- Team decision (Omar, 2026-11-28, BRIEF.md §6): a same-course pair is stored once, under the sheet code, and
+-- requisites point at the sheet code: 304 -> 208, 404 -> 305, 201 -> 102, PHYS 101 -> PHYS 101C, ECEN 101 -> ECEN 101C.
+-- Students pass the sheet codes (CSCI 208: 925 enrollments, CSCI 304: 5), so a requisite on the table code could never
+-- be met and CSCI 221, 315, 417, 419, 451, 461, 464, 472 got no demand. On a database seeded before, a row on the
+-- table code is re-linked in place (id kept); if the sheet-code row already exists in the same group, the table-code
+-- row is deleted. Runs after the five re-links above, which still read the table codes.
+WITH m (twin_code, sheet_code) AS (
+  VALUES
+  ('CSCI 304', 'CSCI 208'),
+  ('CSCI 404', 'CSCI 305'),
+  ('CSCI 201', 'CSCI 102'),
+  ('PHYS 101', 'PHYS 101C'),
+  ('ECEN 101', 'ECEN 101C')
+),
+pair AS (
+  SELECT t.id AS twin_id, s.id AS sheet_id
+  FROM m
+  JOIN bylaw b ON b.code = 'old_cs'
+  JOIN course t ON t.bylaw_id = b.id AND t.code = m.twin_code
+  JOIN course s ON s.bylaw_id = b.id AND s.code = m.sheet_code
+),
+dup AS (
+  DELETE FROM requisite r
+  USING pair
+  WHERE r.required_course_id = pair.twin_id
+    AND EXISTS (
+      SELECT 1 FROM requisite o
+      WHERE o.course_id = r.course_id
+        AND o.group_number = r.group_number
+        AND o.requisite_type = r.requisite_type
+        AND o.required_course_id = pair.sheet_id
+    )
+  RETURNING r.id
+)
+UPDATE requisite r
+SET required_course_id = pair.sheet_id, updated_at = now()
+FROM pair
+WHERE r.required_course_id = pair.twin_id
+  AND r.id NOT IN (SELECT id FROM dup);
+
 WITH v (bylaw_code, course_code, group_number, requisite_type, required_course_code, standing_level, placement_code, source_reference) AS (
   VALUES
   ('old_cs', 'ENGL 102', 1, 'course', 'ENGL 101', NULL, NULL, 'Old CS bylaw course tables, p.19, prerequisite'),
   ('old_cs', 'ENGL 201', 1, 'course', 'ENGL 102', NULL, NULL, 'Old CS bylaw course tables, p.19, prerequisite'),
   ('old_cs', 'ENGL 202', 1, 'course', 'ENGL 201', NULL, NULL, 'Old CS bylaw course tables, p.19, prerequisite'),
-  ('old_cs', 'ECEN 101', 1, 'course', 'PHYS 101', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
+  ('old_cs', 'ECEN 101', 1, 'course', 'PHYS 101C', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
   ('old_cs', 'MATH 201', 1, 'course', 'MATH 111', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
   ('old_cs', 'MATH 112', 1, 'course', 'MATH 111', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
   ('old_cs', 'MATH 210', 1, 'course', 'MATH 112', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
@@ -73,38 +113,38 @@ WITH v (bylaw_code, course_code, group_number, requisite_type, required_course_c
   ('old_cs', 'CSCI 208', 1, 'course', 'MATH 211', NULL, NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, K18, prerequisite'),
   ('old_cs', 'CSCI 305', 1, 'course', 'CSCI 217', NULL, NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, K28, prerequisite; track images (team copy, not in source-files); team decision (Omar, 2026-11-28)'),
   ('old_cs', 'ECEN 101C', 1, 'course', 'PHYS 101C', NULL, NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, E16, prerequisite'),
-  ('old_cs', 'CSCI 205', 1, 'course', 'CSCI 201', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
+  ('old_cs', 'CSCI 205', 1, 'course', 'CSCI 102', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
   ('old_cs', 'CSCI 207', 1, 'course', 'CSCI 112', NULL, NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, E20, prerequisite'),
   ('old_cs', 'CSCI 217', 1, 'course', 'CSCI 207', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
   ('old_cs', 'CSCI 304', 1, 'course', 'CSCI 207', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
   ('old_cs', 'CSCI 304', 1, 'course', 'MATH 211', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
-  ('old_cs', 'CSCI 221', 1, 'course', 'PHYS 101', NULL, NULL, 'Old CS bylaw course tables, p.20 (without "or concurrent"); course descriptions, p.37; team decision (Omar, 2026-11-28)'),
+  ('old_cs', 'CSCI 221', 1, 'course', 'PHYS 101C', NULL, NULL, 'Old CS bylaw course tables, p.20 (without "or concurrent"); course descriptions, p.37; team decision (Omar, 2026-11-28)'),
   ('old_cs', 'CSCI 311', 1, 'course', 'CSCI 221', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
   ('old_cs', 'CSCI 313', 1, 'course', 'CSCI 217', NULL, NULL, 'Track images (team copy, not in source-files); team decision (Omar, 2026-11-28)'),
   ('old_cs', 'CSCI 315', 1, 'course', 'CSCI 311', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
-  ('old_cs', 'CSCI 315', 1, 'course', 'CSCI 304', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
+  ('old_cs', 'CSCI 315', 1, 'course', 'CSCI 208', NULL, NULL, 'Old CS bylaw course tables, p.20, prerequisite'),
   ('old_cs', 'CSCI 322', 1, 'course', 'MATH 201', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
   ('old_cs', 'CSCI 404', 1, 'course', 'CSCI 217', NULL, NULL, 'Track images (team copy, not in source-files); team decision (Omar, 2026-11-28)'),
   ('old_cs', 'CSCI 415', 1, 'course', 'CSCI 311', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite; track images (team copy, not in source-files); team decision (Omar, 2026-11-28)'),
   ('old_cs', 'CSCI 415', 1, 'course', 'CSCI 419', NULL, NULL, 'Track images (team copy, not in source-files); team decision (Omar, 2026-11-28)'),
-  ('old_cs', 'CSCI 417', 1, 'course', 'CSCI 304', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
-  ('old_cs', 'CSCI 419', 1, 'course', 'CSCI 304', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
+  ('old_cs', 'CSCI 417', 1, 'course', 'CSCI 208', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
+  ('old_cs', 'CSCI 419', 1, 'course', 'CSCI 208', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
   ('old_cs', 'CSCI 463', 1, 'course', 'CSCI 207', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
   ('old_cs', 'CSCI 496', 1, 'course', 'CSCI 495', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
-  ('old_cs', 'CSCI 451', 1, 'course', 'CSCI 304', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
+  ('old_cs', 'CSCI 451', 1, 'course', 'CSCI 208', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
   ('old_cs', 'CSCI 452', 1, 'course', 'CSCI 451', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
   ('old_cs', 'CSCI 455', 1, 'course', 'CSCI 452', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
   ('old_cs', 'CSCI 456', 1, 'course', 'CSCI 452', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
   ('old_cs', 'CSCI 457', 1, 'course', 'CSCI 452', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
   ('old_cs', 'CSCI 458', 1, 'course', 'CSCI 452', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
-  ('old_cs', 'CSCI 461', 1, 'course', 'CSCI 304', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
+  ('old_cs', 'CSCI 461', 1, 'course', 'CSCI 208', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
   ('old_cs', 'CSCI 462', 1, 'course', 'CSCI 417', NULL, NULL, 'Old CS bylaw course tables, p.21, prerequisite'),
-  ('old_cs', 'CSCI 464', 1, 'course', 'CSCI 304', NULL, NULL, 'Old CS bylaw course tables, p.22, prerequisite'),
+  ('old_cs', 'CSCI 464', 1, 'course', 'CSCI 208', NULL, NULL, 'Old CS bylaw course tables, p.22, prerequisite'),
   ('old_cs', 'CSCI 465', 1, 'course', 'CSCI 419', NULL, NULL, 'Old CS bylaw course tables, p.22, prerequisite'),
   ('old_cs', 'CSCI 467', 1, 'course', 'CSCI 322', NULL, NULL, 'Track images (team copy, not in source-files); team decision (Omar, 2026-11-28), replacing CSCI 322 alone (BRIEF.md §6, 2026-11-27)'),
   ('old_cs', 'CSCI 467', 1, 'course', 'CSCI 305', NULL, NULL, 'Track images (team copy, not in source-files); team decision (Omar, 2026-11-28)'),
   ('old_cs', 'CSCI 471', 1, 'course', 'CSCI 208', NULL, NULL, 'Track images (team copy, not in source-files); team decision (Omar, 2026-11-28)'),
-  ('old_cs', 'CSCI 472', 1, 'course', 'ECEN 101', NULL, NULL, 'Old CS bylaw course tables, p.22, prerequisite'),
+  ('old_cs', 'CSCI 472', 1, 'course', 'ECEN 101C', NULL, NULL, 'Old CS bylaw course tables, p.22, prerequisite'),
   ('old_cs', 'CSCI 475', 1, 'course', 'CSCI 315', NULL, NULL, 'Old CS bylaw course tables, p.22, prerequisite; team decision (Omar, 2026-11-28)'),
   ('old_cs', 'CSCI 479', 1, 'course', 'CSCI 102', NULL, NULL, 'Track images (team copy, not in source-files); team decision (Omar, 2026-11-28)'),
   ('old_cs', 'CSCI 459', 1, 'course', 'CSCI 451', NULL, NULL, 'Old CS bylaw course tables, pp.22-23, prerequisite'),
@@ -263,7 +303,7 @@ BEGIN
     JOIN bylaw b ON b.id = c.bylaw_id
     JOIN course rc ON rc.id = r.required_course_id
     JOIN (VALUES
-      ('CSCI 221', 'PHYS 101'),
+      ('CSCI 221', 'PHYS 101C'),
       ('CSCI 305', 'CSCI 217'),
       ('CSCI 313', 'CSCI 217'),
       ('CSCI 404', 'CSCI 217'),
