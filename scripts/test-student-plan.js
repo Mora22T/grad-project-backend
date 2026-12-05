@@ -234,6 +234,35 @@ test("expected offerings stay inside the student's bylaw", async () => {
   );
 });
 
+test("student responses carry no forecast numbers", async () => {
+  const hidden = /"(predicted_headcount|implied_[a-z_]*sections[a-z_]*|is_incomplete|unresolved_pair_count|method)":/;
+  const list = await call(
+    "GET",
+    `/api/student/expected-offerings?academic_term_id=${target}&page_size=100`,
+    { cookie: cookies.sheet },
+  );
+  const paths = [
+    `/api/student/my-courses?academic_term_id=${target}&page_size=100`,
+    `/api/student/expected-offerings/${list.json.items[0].course_id}?academic_term_id=${target}`,
+    `/api/student/dashboard?academic_term_id=${target}`,
+  ];
+  for (const res of [
+    list,
+    ...(await Promise.all(
+      paths.map((p) => call("GET", p, { cookie: cookies.sheet })),
+    )),
+  ]) {
+    assert.equal(res.status, 200);
+    assert.equal(hidden.test(JSON.stringify(res.json)), false);
+  }
+  const bySort = await call(
+    "GET",
+    `/api/student/expected-offerings?academic_term_id=${target}&sort=predicted_headcount`,
+    { cookie: cookies.sheet },
+  );
+  assert.equal(bySort.status, 400);
+});
+
 test("dashboard: record summary, plan position and decision counts", async () => {
   const res = await call(
     "GET",
