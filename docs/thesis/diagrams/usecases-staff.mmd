@@ -1,0 +1,21 @@
+flowchart LR
+  CO(["Coordinator"])
+  AM(["Administrator"])
+  subgraph SYS["ACOPS: coordinator and administrator use cases"]
+    U6["UC-06 Run a forecast"]
+    U7["UC-07 Review course forecasts<br/>and implied sections"]
+    U8["UC-08 Save an opening decision"]
+    U9["UC-09 Assign students<br/>to advisors"]
+    U10["UC-10 Manage users and<br/>student status"]
+    U11["UC-11 Maintain reference data"]
+    U12["UC-12 Review imports<br/>and data gaps"]
+  end
+  CO --> U6
+  CO --> U7
+  CO --> U8
+  CO --> U9
+  CO --> U12
+  AM --> U9
+  AM --> U10
+  AM --> U11
+  AM --> U12

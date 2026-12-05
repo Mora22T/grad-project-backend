@@ -1,0 +1,13 @@
+{
+  "name": "acops-thesis-tools",
+  "private": true,
+  "description": "Builds the thesis .docx from the Markdown in docs/thesis, and renders its diagrams. Not part of the app.",
+  "type": "module",
+  "dependencies": {
+    "docx": "9.5.1",
+    "mermaid": "11.4.1",
+    "playwright-core": "1.48.2",
+    "pptxgenjs": "3.12.0",
+    "jszip": "3.10.1"
+  }
+}

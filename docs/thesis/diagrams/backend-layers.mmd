@@ -1,0 +1,9 @@
+flowchart TB
+  R["routes<br/>endpoints, guards"] --> V["middleware<br/>auth, validate, rate limit,<br/>error handler, request log"]
+  V --> C["controllers<br/>strict schemas, response shape"]
+  C --> S["services<br/>business rules, audit, notifications"]
+  S --> E["forecast engine<br/>rules and utils"]
+  S --> Q["db/queries<br/>parameterised SQL"]
+  E --> Q
+  Q --> DB[("PostgreSQL")]
+  S --> DB

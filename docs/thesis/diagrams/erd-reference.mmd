@@ -1,0 +1,11 @@
+erDiagram
+  bylaw ||--o{ program : has
+  bylaw ||--o{ course : owns
+  bylaw ||--o{ credit_limit : sets
+  program ||--o{ track : has
+  program ||--o{ plan_template : has
+  track ||--o{ plan_template : has
+  plan_template ||--o{ plan_slot : contains
+  course ||--o{ plan_slot : placed_in
+  course ||--o{ course_component : has
+  course ||--o{ requisite : needs

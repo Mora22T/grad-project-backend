@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ACOPS poster</title>
+<style>
+  @page { size: 297mm 420mm; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 297mm; height: 420mm; font-family: Calibri, Arial, sans-serif; color: #1B2433; background: #fff; }
+  .page { width: 297mm; height: 420mm; padding: 9mm 11mm; display: flex; flex-direction: column; gap: 4mm; }
+  header { background: #0B1F5C; color: #fff; padding: 7mm 9mm; border-radius: 3mm; }
+  header h1 { font-family: Cambria, Georgia, serif; font-size: 26pt; margin: 0 0 2mm; line-height: 1.1; }
+  header p { margin: 0; font-size: 12.5pt; color: #CADCFC; }
+  header .team { margin-top: 3mm; font-size: 10.5pt; color: #fff; }
+  h2 { font-family: Cambria, Georgia, serif; font-size: 15pt; margin: 0 0 2mm; color: #0B1F5C; }
+  p, li { font-size: 10.5pt; line-height: 1.28; margin: 0 0 1.8mm; }
+  ul { margin: 0; padding-left: 6mm; }
+  .row { display: flex; gap: 5mm; }
+  .box { flex: 1; background: #F3F5FA; border: 0.4mm solid #D5DAE6; border-radius: 3mm; padding: 4.5mm 5mm; }
+  .box.plain { background: #fff; }
+  img { max-width: 100%; display: block; margin: 0 auto; }
+  .chart img { max-height: 52mm; width: auto; }
+  .arch img { max-height: 78mm; width: auto; }
+  .shot img { max-height: 80mm; width: auto; }
+  .caption { font-size: 9pt; color: #5B6575; margin: 1.5mm 0 0; }
+  .stats { display: flex; gap: 4mm; }
+  .stat { flex: 1; background: #fff; border: 0.4mm solid #D5DAE6; border-radius: 3mm; padding: 3.5mm; }
+  .stat b { display: block; font-family: Cambria, Georgia, serif; font-size: 23pt; color: #0B1F5C; }
+  .stat span { font-size: 10pt; }
+  .accent { color: #E07A1F; }
+  .formula { font-family: "Courier New", monospace; font-size: 13pt; font-weight: bold; color: #0B1F5C; margin: 0 0 1mm; }
+  .note { font-size: 12.5pt; font-style: italic; color: #5B6575; }
+  footer { margin-top: auto; font-size: 9pt; color: #5B6575; display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>ACOPS: Academic Course Offering Planning System</h1>
+    <p>An explainable forecast of how many students will need each course, and how many sections that means, for the Computer Science program at Nile University.</p>
+    <div class="team">Omar Tarek Amer · Hamza Salah · Kamel Walid · Ayman Essam · Abdelrahman Bassem &nbsp;|&nbsp; Senior Project I, Fall 2026</div>
+  </header>
+
+  <div class="row">
+    <div class="box">
+      <h2>The problem</h2>
+      <p>Each term the coordinator decides which courses to open and how many lecture, tutorial and lab sections each needs. Demand depends on two bylaws, the study-plan sheet, prerequisite chains and each student's credit cap, and today it is counted by hand from spreadsheets.</p>
+      <p>The result is late or wrong decisions that students pay for in delayed graduation, and numbers nobody can reproduce.</p>
+    </div>
+    <div class="box plain">
+      <h2>The gap</h2>
+      <p>Timetabling tools start from sections that are already decided. Demand-forecasting products are commercial, closed and tied to a student information system. Research models need several years of registration history.</p>
+      <p><b class="accent">Missing:</b> a transparent forecast built on this program's own rules and data.</p>
+    </div>
+  </div>
+
+  <div class="box plain">
+    <h2>Our solution</h2>
+    <div class="row">
+      <div style="flex: 1.1" class="arch"><img src="../figures/architecture.png" alt="System architecture"><p class="caption">React app, Node.js API with the forecast engine, PostgreSQL. The AI explanation service is designed, not built (dashed).</p></div>
+      <div style="flex: 1">
+        <p class="formula">headcount = Σ p</p>
+        <p class="formula accent">sections = ceil(headcount ÷ class size)</p>
+        <ul>
+          <li>Each student gets a probability p per course from eight ordered rules and a credit-cap walk.</li>
+          <li>Every probability is stored with the rule that set it, so each number can be questioned.</li>
+          <li>The coordinator's decision is stored apart from the forecast, approved by a person and audited.</li>
+          <li>Students, advisors, coordinators and administrators each see only their own views, in English and Arabic.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="box" style="flex: 1.15">
+      <h2>The system in use</h2>
+      <div class="shot"><img src="../figures/shot-coordinator-run-details.png" alt="Forecast run details"></div>
+      <p class="caption">Coordinator: one forecast run for Fall 2026, with headcount, implied sections and incomplete courses.</p>
+    </div>
+    <div class="box" style="flex: 1">
+      <h2>First measurement</h2>
+      <div class="stats">
+        <div class="stat"><b>1,790</b><span>forecast vs 2,274 registered</span></div>
+        <div class="stat"><b>0.496</b><span>weighted error</span></div>
+      </div>
+      <p style="margin-top: 4mm"><b>15 of 22</b> courses imply the same lecture sections as the registrations; <b>20 of 22</b> are within one section.</p>
+      <div class="chart"><img src="../figures/chart-wape.png" alt="Error by rule variant"></div>
+      <p class="caption">Rule variants V0 to V4 on Fall 2026. The variant was chosen on the same term, so the error is optimistic.</p>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="box plain">
+      <h2>Why it matters</h2>
+      <p>A coordinator can defend each section decision with evidence, students see which courses to expect, and advisors see their students' paths. Built on the program's real data: 726 students, 70,357 registration rows, 2 bylaws.</p>
+    </div>
+    <div class="box plain">
+      <h2>Responsible use</h2>
+      <p>The forecast counts courses; it never ranks or refuses a student. A person approves every decision. Identifiers are anonymized and roles see only what they need. The explanation layer is not built and is stated as a limitation.</p>
+    </div>
+  </div>
+
+  <footer><span>274 automated tests pass · 25-step end-to-end scenario on real data · prototype, not deployed</span><span>Nile University · School of Information Technology and Computer Science</span></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,12 @@
+sequenceDiagram
+  actor U as Student
+  participant A as Node API
+  participant D as PostgreSQL
+  U->>A: POST /auth/student-login<br/>university ID only
+  A->>D: find student, check status
+  A->>A: refuse if graduated<br/>or transferred (403)
+  A->>D: find or create the account
+  A-->>U: session cookie<br/>httpOnly, SameSite=Strict
+  U->>A: GET /student/my-courses
+  A->>D: role and session version<br/>read from the database
+  A-->>U: remaining courses<br/>with eligibility
