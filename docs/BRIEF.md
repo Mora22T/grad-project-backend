@@ -1,6 +1,6 @@
 # ACOPS Graduation Project: Claude Code Brief
 
-Snapshot date: 2026-12-01 (first written 2026-11-26 from the planning chat, the repos and the uploaded data files; sections 4, 6, 8, 10, 11 and 12 updated 2026-11-27; sections 6, 8, 9 and 10 updated 2026-11-28/29; sections 8-12 updated 2026-12-01 after the first real forecast run).
+Snapshot date: 2026-12-05 (first written 2026-11-26 from the planning chat, the repos and the uploaded data files; sections 4, 6, 8, 10, 11 and 12 updated 2026-11-27; sections 6, 8, 9 and 10 updated 2026-11-28/29; sections 8-12 updated 2026-12-01 after the first real forecast run).
 Owner: Omar (OtamaOmar). Read this first. Treat it as the current truth. Where it conflicts with `docs/*.md` in the repo, **this file wins**, except `docs/api-contract.md` and `contracts/errors.md`, which were rewritten on 2026-11-27 to match this file.
 
 Your role: act as the thinker and reviewer. Know where we are, spot conflicts, propose the next smallest step, write or review code. Do not invent facts, dates, approvals or data. Mark every assumption.
@@ -214,12 +214,13 @@ Reads `docs/forecast-io.md` and `docs/evidence-format.md` (stale in places, see 
 | No mock data, student pages real (2026-11-30/12-01, merged: backend #58-#61, #65, #66; frontend #65-#72, landed by #67 and #71) | Advisor and student backend merged (§6). Kamel's seed stack merged (#65): General track, credits, rules, prerequisites, gen-ed pool, 60 gaps resolved. Frontend has **no mock data**: every call goes to the backend; calls with no route (notifications, help, course rules, explanations) fail with `NOT_WIRED` and the page shows "Not connected yet". Test fixtures live in `src/test/mockApi`. Student pages (Hamza #68 + fixes #69) read only real data, with dark-mode-safe colours. No student signup, password reset dropped (#72). Open: the General sheets total 138 instead of 135 (one extra box; Kamel to fix, doctor to confirm the bylaw's 12 credits). Stacked PRs twice landed on their base branches instead of `main` (#59, #60, #66, #69, #70); merge stacks bottom-up and retarget each PR to `main` first |
 | Track inference and first real forecast (2026-12-01, backend #68 merged) | Kamel's `feature/db-loader-track-paths` landed on `main` (doc conflicts resolved; 85 API tests + DB suites pass, CI green). `grad_project` reseeded (the `general` track row was missing) and `load_students.sql` run on the real extract: tracks **268 Big Data, 53 General, 37 Media, 368 none** (= §6 measurements); 692 of 726 CS students have both paths. First real run, target Fall 2026, cutoff Summer 2026 (0.7 s): 50 courses, 14 non-zero, total headcount 499.6. Compared with the Fall 2026 registrations already in the extract it is far too low for Year 3 courses (CSCI 313: 1 vs 229 registered; 311: 1 vs 228; 322: 1 vs 221) and closer for Year 4 (CSCI 415: 164 vs 250; COMM 401: 142 vs 104). Cause (measured): **407 of 726 CS students have no plan template**; cohort 2024 (Year 3 now) has 5 of 290 with a template, because track courses start in Year 3 Spring, so their track is still null. The engine reads only rows up to the cutoff (checked). Also 0 forecast vs ~250 registered for CSCI 463 and SSCI 105: not yet investigated. The run stays in `grad_project` for the coordinator pages |
 | Team accounts, lint, tests, manual (2026-11-29, merged: backend #53, #54, frontend #61, #62; #63 open) | Seed 018 creates the 5 team admin accounts locked (`!locked`, no password stored); each owner sets a password with `user:reset-password`. Backend `eslint.config.js` added, two findings fixed, CI runs lint. Flaky frontend auth test fixed (cleanup before clearing the shared query client). Header toggles save language/theme. Frontend `docs/admin-user-manual.md` (#63). Kamel's 3 unmerged branches checked: only `forecast-io.md`/`evidence-format.md` conflict (Track row); on main + his branches, seeds twice and all suites pass (63 API tests) |
+| Plan work of 2026-12-05 (backend #71-#79, frontend #74-#75, all merged; AI excluded) | **Forecast:** null-track students use the General template (322 -> 661 of 726 with a template); summer terms read the right sheet year; **carry-over** of failed or withdrawn courses of the previous study year (Fall 2026 weighted error 0.561 -> 0.495; Ayman to review). **Student status** (graduated / transferred): admin route with evidence, audited, ends sessions, blocks sign-in, leaves the forecast, advisors see history only (frontend #74). **Coordinator surface:** planning-term flag and route, `is_finalised` and default cutoff, `GET /courses/:id/rules`; the New run dialog defaults to the newest finalised cutoff. **Notifications** table, routes and three events (assignment, forecast ready, decision saved). **Recorded imports:** `db:import` records batches, issues and snapshots, `--again` re-imports; admin Imports and University data pages read them (upload stays 501, faculty empty). **Class sizes** in a `class_size` table (all provisional). `database-design.md` refreshed (§19a). Drafts #49 and #47 closed. **Final check:** `main` lint, 4 DB suites, `test:app` 103 and frontend 90 tests pass on a fresh database; a 25-step end-to-end scenario on a copy of the real data passes (sign-in by all roles, forecast, decision, assignment, notifications, status change, import records, second run identical). **Not applied to the real `grad_project` yet:** migrations student-status, planning-term, notification, import-batches, class-size, and seed 019. |
 
 ## 9. Known mismatches and risks
 
 1. **Contract vs frontend:** the frontend makes 116 API calls: 83 built, 6 planned in the contract, 21 mock only (no contract entry, no backend owner), 6 advisor (Phase 2). Full list in backend `docs/frontend-api-inventory.md` (rechecked 2026-11-29 after frontend #49-#56; same 116 calls).
 2. **Rules in mocks:** eligibility, CGPA and cap checks are in frontend mocks. The mock CGPA counts every attempt (not highest) and hardcodes standing numbers; numbers change when pages switch to the real API.
-3. **Real data vs forecast:** track inference is merged (2026-12-01), but 407 of 726 CS students still match no plan template (368 with no track, the rest missing a path), so real headcounts are far below the Fall 2026 registrations. Proposal in §11.
+3. **Real data vs forecast:** after the null-track rule and carry-over, Fall 2026 forecasts 1,790 against 2,274 registered (weighted error 0.496, CS students, same extract). Large gaps remain for some courses (CSCI 495: 56 vs 256, CSCI 417: 1 vs 55). Registrations also include students off their plan, so this is not an accuracy claim.
 4. **Skipped course codes (enrollment import):** `HUMA001` (570), `ARTS201` (478), `ARTS205` (388), `PSCI201` (119), `ENGL001A` (60), `CSCI482` (34), `PSYC201` (34), plus remedial and 2025 codes.
 5. **Letter data is suspiciously even** (each grade ~1,600-1,800 rows). The doctor says it is unchanged.
 6. **Admin page mocks invent fields** with no DB column (bylaw `status`/`effective_from_cohort`, term `status`/dates, course `is_active`, gap `severity`, `verified_against_pdf`, ...). Audit, imports and university-data pages need new tables. Only Users is wired.
@@ -259,6 +260,11 @@ Answered: highest grade counts for CGPA (doctor, 2026-11-27).
 
 **Team**
 12. **Students with no track (decided 2026-12-05, Omar; merged, backend #71):** until the track electives (Year 3 Spring or Year 4 Fall) all students share one sheet, so a student with a null track matches the General template of their bylaw (picked by English and math path). Students who chose a track keep theirs. Non-normal students are Phase 2. On `grad_project`, students with a template went 322 -> 661 of 726; 65 still have none (missing English or math path, or no General track).
+13. **Summer form (owner Hamza):** no scenario is defined (the 2025 bylaw summer case); nothing is built. Needs the rule.
+14. **Ayman:** review carry-over (a locked Table 8 rule changed), the merged coordinator routes, and the new planning-term route.
+15. **Apply to the real database (Omar):** `npm run migrate:up`, `npm run db:seed`, and `npm run db:import -- --again` on `grad_project` (the file has 18 more matched enrollment rows than loaded). Then run Fall 2026 again.
+16. **Notifications not produced yet:** offering-decision notices for students and advisors, account, import and data-gap events.
+17. **Graduation paperwork (everyone):** charter, risk sheet, Gantt, Phase 1 report, literature survey, analysis pack, methodology, change log, thesis, manuals (only the admin manual exists), deck, poster, defense.
 6. New-bylaw summer form scenario and exact soft-delete cases for graduates (owner Hamza); owners of AI A and B and the FastAPI skeleton.
 7. 2025 "graduating" definition in code (old and 2025 "first year" = first 2 regular semesters, decided 2026-11-28).
 8. Admin pages: decided "real data only" (2026-11-27). Open: should Kamel add real columns later for values the team can source (gap severity, bylaw status, term dates)?
@@ -270,13 +276,13 @@ Parked: doctor items 1 and 4 do not block Phase 1 work.
 
 ## 12. Next steps (in order)
 
-1. Everyone pulls `main` in both repos, runs `npm install`, `npm run migrate:up`, `npm run db:seed`, and signs in again (old login cookies stopped working when session_version was added).
-2. Forecast engine and track inference merged (2026-11-29, 2026-12-01). Null-track rule (#71) and summer position plus carry-over (#73) merged 2026-12-05. Next: look at the largest remaining Fall 2026 gaps (CSCI 495: 56 vs 256, CSCI 417: 1 vs 55), then Ayman's review.
-3. Kamel's next seed PR (section 10), then the student-loader update. Decide whether seeds should stop overwriting admin edits (`ON CONFLICT DO UPDATE` resets seeded columns).
-4. Real import/snapshot pipeline (today 501): owner Omar (decided 2026-12-01), with Kamel's loaders.
-5. FastAPI skeleton (AI owners to be named), then Omar's `POST /api/explanations`.
-6. Switch the coordinator forecast pages off mocks once Ayman's API is merged.
-7. Thesis, risk log and weekly logs in parallel.
+1. Everyone pulls `main` in both repos, runs `npm install`, `npm run migrate:up`, `npm run db:seed`, and signs in again.
+2. Omar applies the new migrations and seeds to the real `grad_project` and re-imports with `--again` (§11 q15), then reruns Fall 2026.
+3. Look at the largest remaining Fall 2026 gaps (CSCI 495, CSCI 417), then Ayman's review (§11 q14).
+4. Doctor and registrar answers (§11, doctor list), then confirm the class sizes and clear `is_provisional`.
+5. Summer form rule (§11 q13), then Hamza builds it.
+6. AI (excluded so far): FastAPI skeleton (owners to be named), then `POST /api/explanations`; it slots in once forecast rows are credible.
+7. Thesis, risk log, manuals and the other graduation deliverables in parallel (§11 q17).
 
 ## 13. Working agreement for Claude Code
 
