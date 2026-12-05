@@ -11,7 +11,7 @@ There are **22 core tables in Phase 1** (Senior Project I), plus three Phase 1 e
 | Layer | Status |
 |---|---|
 | **Phase 1 core** | These 22 tables are the **designed** core for the deterministic offering forecast: baseline demand from official `plan_template` / `plan_slot` rows (not dynamic blocks), implied section counts on `offering_forecast`, and coordinator **opening** flags on `offering_decision`. **Not created in PostgreSQL yet.** |
-| **Phase 1 extensions** | `app_user` (student signup and staff roles), `forecast_line` (the rule that set each student's p), and `source_passage` (bylaw text for the read-only retrieval explanation). Outside the 22-table core count; `app_user` is added first when implementation starts. See §19. **Not created.** |
+| **Phase 1 extensions** | `app_user` (student signup and staff roles), `forecast_line` (the rule that set each student's p), and `source_passage` (bylaw text for the read-only retrieval explanation). Outside the 22-table core count; `app_user` is added first when implementation starts. See §19. **Update 2026-12-05:** `app_user` and `forecast_line` are built; `source_passage` is not (§19a). |
 | **Phase 2** | The advising module, which starts after the offering module is finished: `student_plan`, `offering_block`, `block_membership`, `block_forecast_link`, `advising_case`, `advising_message`. **Designed continuation only** — see §20. Not part of the 22-table core count and not implemented. |
 
 ---
@@ -25,9 +25,9 @@ The database holds two academic rule sets at the same time and does not mix them
 
 A course belongs to one bylaw. `CSCI 305` and `CSC 221` are different rows. A plan template is an official path (track, English placement, math placement). It is not a student. A requisite is a course, a `standing_band` row, or a `placement` row. Same group number means AND. A different group number means OR.
 
-Students, enrollments, forecasts, offering decisions, and course equivalences are tables with no rows. The registration file can be loaded later into `student` and `enrollment` without a new schema.
+**Update 2026-12-05:** the registration file is loaded (`npm run db:import`): `student` and `enrollment` hold the real extract (1,005 students; 31,000+ enrollments), `academic_term` has the terms in it, and forecasts and offering decisions are written by the app. `course_equivalence` is still empty (no pair confirmed). See §19a for the tables and columns added since this design.
 
-Passing is `percentage >= bylaw.pass_percentage` for that student’s bylaw, and, when the bylaw sets `final_exam_min_percentage`, also `final_exam_percentage >= final_exam_min_percentage`. It is not a global flag. Fifty-five percent passes the old bylaw and fails the 2025 bylaw. Under the 2025 bylaw, 70 percent overall with 25 percent of the final examination also fails.
+**Update 2026-12-05:** the real extract has **letters only**, no percentages, so the pass test below cannot run on it. `attempt_state` comes from the letter mapping in the `enrollment` table (A+ to D, P, TR passed; F failed; W, WP, WF withdrawn; I unresolved; blank in the latest term active, blank earlier unresolved). The highest grade counts for CGPA (doctor, 2026-11-27). The percentage rule applies only once percentages exist. Passing is `percentage >= bylaw.pass_percentage` for that student’s bylaw, and, when the bylaw sets `final_exam_min_percentage`, also `final_exam_percentage >= final_exam_min_percentage`. It is not a global flag. Fifty-five percent passes the old bylaw and fails the 2025 bylaw. Under the 2025 bylaw, 70 percent overall with 25 percent of the final examination also fails.
 
 ---
 
@@ -202,7 +202,7 @@ Exactly 3.0 does **not** get 21. The article says above 3.0. A first-year studen
 
 Summer: a graduating student may take 9 (priority 4, team decision, 2026-11-27); every other old-bylaw student 7 (priority 5). The graduating row comes first because the first matching row wins. Seed 001 moves the summer default row from priority 4 to 5 before it inserts the graduating row, so on a database seeded earlier the default row keeps its id.
 
-The old bylaw does not define “first year”. It is not “under 27 credits” and not “the first two semesters”; those thresholds belong to the 2025 bylaw. Until an old-bylaw article defines it, no student is classified as `past_first_year`, so priority 2 never matches. An old-bylaw student above 3.0 falls to priority 3 (19), and the forecast counts that student in `offering_forecast.first_year_undefined_student_count`, so the headcount is marked incomplete. Old Article 16 also requires the advisor’s approval for the 21-credit load. That approval belongs to the Phase 2 advising workflow and is not a column here.
+The old bylaw does not define “first year”. **Team decision (Omar, 2026-11-28):** for both bylaws the first year is the student's first 2 regular (fall and spring) semesters; a student past them and above 3.0 matches priority 2 (21). The forecast counts a student with no semester history yet in `offering_forecast.first_year_undefined_student_count`, so the headcount is marked incomplete. (Before 2026-11-28 this text said the first year was undefined and priority 2 never matched.) Old Article 16 also requires the advisor’s approval for the 21-credit load. That approval belongs to the Phase 2 advising workflow and is not a column here.
 
 #### 2025 bylaw rows
 
@@ -583,7 +583,7 @@ Designed row count: **0**. Terms are created when a registration row needs them.
 | course_id | bigint | NO | NO | course.id | NO | — | |
 | academic_term_id | bigint | NO | NO | academic_term.id | NO | — | |
 | status | varchar(16) | NO | NO | — | NO | — | **File label only** — raw status from the registration export: `registered`, `passed`, `failed`, `withdrawn`, `incomplete`. Never used alone as the pass/fail rule |
-| attempt_state | varchar(16) | NO | NO | — | NO | — | **Rule-engine input** for the forecast: `passed`, `failed`, `active`, `withdrawn`, `unresolved`, `not_started`. Derived at import from `status`, term context, and the pass test of §7 |
+| attempt_state | varchar(16) | NO | NO | — | NO | — | **Rule-engine input** for the forecast: `passed`, `failed`, `active`, `withdrawn`, `unresolved` (`not_started` is not produced). Derived at import from the letter (see the update in §1); the percentage pass test of §7 is not run on the letters-only extract |
 | percentage | numeric(5,2) | YES | NO | — | NO | — | Numeric course result. Null when the file has no mark. Check `between 0 and 100`. Feeds the pass test; it is not a substitute for `status` |
 | final_exam_percentage | numeric(5,2) | YES | NO | — | NO | — | Share of the final examination earned. Needed for the 2025 pass rule. Null when the file does not carry it. Check `between 0 and 100` |
 | letter | varchar(4) | YES | NO | — | NO | — | Null when the file has no letter. Display only, never the pass test |
@@ -623,15 +623,15 @@ Designed row count: **0**.
 | is_evaluation_replay | boolean | NO | NO | — | NO | false | True when the run replays a hidden past semester (UC4) |
 | method | varchar(16) | NO | NO | — | NO | — | `rates` (old bylaw, at least 30 prior attempts) or `simple_count` (thin history, or any 2025 course) |
 | predicted_headcount | numeric(10,2) | NO | NO | — | NO | — | Check `>= 0`. Sum of the remaining p values, not rounded. Unresolved pairs are not in it |
-| lecture_class_size | integer | YES | NO | — | NO | — | Team class size used: 60. Null when the course has no lecture row |
-| tutorial_class_size | integer | YES | NO | — | NO | — | Team class size used: 30. Null when the course has no tutorial row |
-| lab_class_size | integer | YES | NO | — | NO | — | Team class size used: 15 for `physics_circuits`, 30 for `computing`. Null when the course has no lab row |
+| lecture_class_size | integer | YES | NO | — | NO | — | Class size used, from the `class_size` table (§19a; default 60). Null when the course has no lecture row |
+| tutorial_class_size | integer | YES | NO | — | NO | — | Class size used, from the `class_size` table (default 30). Null when the course has no tutorial row |
+| lab_class_size | integer | YES | NO | — | NO | — | Class size used, from the `class_size` table (default 15 for `physics_circuits`, 30 for `computing`). Null when the course has no lab row |
 | implied_lecture_sections | integer | YES | NO | — | NO | — | `ceil(predicted_headcount ÷ lecture_class_size)`. Null when the class size is null |
 | implied_tutorial_sections | integer | YES | NO | — | NO | — | `ceil(predicted_headcount ÷ tutorial_class_size)` |
 | implied_lab_sections | integer | YES | NO | — | NO | — | `ceil(predicted_headcount ÷ lab_class_size)` |
 | unresolved_pair_count | integer | NO | NO | — | NO | 0 | Students whose p for this course is unresolved (unknown repeat intention, unscored standing) |
 | null_cap_student_count | integer | NO | NO | — | NO | 0 | Students on this course whose matched maximum is null (until 2026-11-27 the 2025 CGPA 3.0 to below 3.3 band; that band is 21 now) |
-| first_year_undefined_student_count | integer | NO | NO | — | NO | 0 | Old-bylaw students above 3.0 held at 19 because “first year” is undefined |
+| first_year_undefined_student_count | integer | NO | NO | — | NO | 0 | Old-bylaw students with no semester history yet, so their first year cannot be placed (the old “first year undefined” meaning ended 2026-11-28) |
 | cap_flag_unknown_student_count | integer | NO | NO | — | NO | 0 | Students whose cap trim met a course with a null `counts_toward_registration_cap` |
 | is_incomplete | boolean | NO | NO | — | NO | generated | Generated, stored: true when any of the four counts above is greater than 0 |
 | source_reference | text | NO | NO | — | NO | — | Method label and rule version, for example `phase1-baseline v1`. Not a bylaw article |
@@ -1203,6 +1203,8 @@ No old code has been confirmed as the same course as a 2025 code. Similar titles
 
 ## 13. Tables that are intentionally empty
 
+**Update 2026-12-05:** only `course_equivalence` is still empty. `student`, `academic_term` and `enrollment` hold the real extract, and `offering_forecast` and `offering_decision` fill as coordinators run forecasts and decide. The table below is the original design.
+
 | Table | Designed rows | Why empty |
 |---|---|---|
 | student | 0 | The registration file is not here. No sample students |
@@ -1505,10 +1507,10 @@ The `is_incomplete` column follows from those counts. The same inputs and the sa
 | Core tables designed to stay empty | 6 (`student`, `academic_term`, `enrollment`, `offering_forecast`, `offering_decision`, `course_equivalence`) |
 | Phase 1 extension tables (§19) | 3 (`app_user`, `forecast_line`, `source_passage`) |
 | Open data gaps | 12 |
-| Tables created in PostgreSQL | 0 |
-| Rows loaded | 0 |
+| Tables created in PostgreSQL | 0 (original design; see the update below) |
+| Rows loaded | 0 (original design; see the update below) |
 
-The last two lines are the actual implementation state. The repository was not built. Phase 1 is these 22 core tables plus the three extensions in §19. The Phase 2 tables in §20 are not added to PostgreSQL until the advising module is scoped and built.
+**Update 2026-12-05:** the schema is built (migrations in `migrations/`, 29 files, 24 tables on 2026-11-27 and more since, §19a), the reference data is seeded (`seeds/001`-`019`) and the real registration extract is loaded. The last two lines above are the original design state. The repository was not built when this was written. Phase 1 is these 22 core tables plus the three extensions in §19. The Phase 2 tables in §20 are not added to PostgreSQL until the advising module is scoped and built.
 
 ---
 
@@ -1592,6 +1594,32 @@ erDiagram
   credit_limit ||--o{ forecast_line : "matched cap"
   bylaw ||--o{ source_passage : "text of"
 ```
+
+---
+
+## 19a. Added during implementation (updated 2026-12-05)
+
+Tables and columns that exist in `migrations/` but were not in the original design. `source_passage` (§19) is still **not built**; it waits for the AI service. `placement` and `forecast_line` are built.
+
+| Table or column | Added for | Notes |
+|---|---|---|
+| `audit_event` | The admin Audit page and every audited change | Append-only log: actor, action, entity, details (before and after), IP (first two parts only). Written in the same transaction as the change |
+| `advisor_assignment` | Read-only advisor views (Omar, 2026-11-29) | One advisor per student (`student_id` is the key), many students per advisor. Phase 2 advising tables are still not built |
+| `notification` | In-app notifications (2026-12-05) | One row per user; `type`, `severity`, `params`, `read_at`, `dismissed_at`. Written in the transaction of the event it announces |
+| `import_batch`, `import_issue`, `data_snapshot` | Recorded imports (2026-12-05) | One batch per loader run, one issue per skipped or flagged row, one snapshot per distinct registration file (hash = sha256 of the file) |
+| `class_size` | Forecast class sizes (2026-12-05) | Default per component (`course_id` null) and per-course overrides; `is_provisional` until the doctor confirms. Seed 019 |
+| `student.status`, `student.status_changed_at` | Soft delete (2026-12-05) | `active`, `graduated`, `transferred`. Non-active students are left out of the forecast, cannot sign in, and are history-only for advisors. The evidence reference is kept in `audit_event` |
+| `academic_term.is_planning_term` | The coordinator's planning term (2026-12-05) | At most one term; with none, the newest run's target term is used |
+| `academic_term.status`, `starts_on`, `ends_on`, `registration_locked` and the view `academic_term_calendar` | The admin Terms page | A status an admin set wins; otherwise it is read from the data |
+| `app_user.session_version`, `app_user.staff_code` | Revoking sessions at sign-out or password change; staff identification | |
+| `bylaw.status`, `bylaw.effective_from_cohort` | The admin Bylaws page | |
+| `course.is_active` | The admin Courses page | |
+| `data_gap.severity`, `data_gap.bylaw_scope` | The admin Data gaps page | |
+| `grade_scale.verified_against_pdf` | Marks a scale checked against the bylaw PDF | |
+| `track.status`, `track.description` | The admin Programs page | |
+| `requisite.min_credits_passed` | Credit-minimum requisites (87, 99, 67 passed credits) | `requisite_type = 'credits'` |
+
+Two course facts the original text does not state: same-course pairs with two names are stored as **one course under the sheet code** (`CSCI 102`, `208`, `305`, `PHYS 101C`, `ECEN 101C`, `SSCI 105`; the loader maps `201`, `304`, `404`, `PHYS 101`, `ECEN 101`, `SSCI 301` to them), so `course_equivalence` stays old to 2025 only; and `CSCI 221` is **one 4-credit course** (lab included, no separate lab row; team decision 2026-11-29).
 
 ---
 
