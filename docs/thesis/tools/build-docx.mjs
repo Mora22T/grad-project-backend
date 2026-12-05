@@ -39,6 +39,7 @@ const cfg = JSON.parse(readFileSync(configPath, "utf8"));
 const base = path.dirname(configPath);
 const FONT = cfg.font ?? "Times New Roman";
 const errors = [];
+const subset = Boolean(cfg.subset); // a document made of some chapters of the thesis
 
 // ---------- 1. read and split into blocks ----------
 function readBlocks(file) {
@@ -150,17 +151,19 @@ for (const group of ["frontMatter", "chapters", "appendices"]) {
 }
 const refs = cfg.references ? JSON.parse(readFileSync(path.join(base, cfg.references), "utf8")) : {};
 for (const k of cites) if (!refs[k]) errors.push(`cited but not in the reference list: ${k}`);
-for (const k of Object.keys(refs)) if (!partial && !cites.includes(k)) errors.push(`reference never cited in the text: ${k}`);
+for (const k of Object.keys(refs)) if (!partial && !subset && !cites.includes(k)) errors.push(`reference never cited in the text: ${k}`);
 const citeNo = (k) => cites.indexOf(k) + 1;
 
 function resolve(text) {
   return text
     .replace(/\{fig:([\w-]+)\}/g, (_, k) => {
+      if (!figs.has(k) && cfg.knownFigures?.[k]) return `Figure ${cfg.knownFigures[k]}`;
       if (!figs.has(k)) { errors.push(`unknown figure reference ${k}`); return "Figure ?"; }
       figs.get(k).used = true;
       return `Figure ${figs.get(k).num}`;
     })
     .replace(/\{tbl:([\w-]+)\}/g, (_, k) => {
+      if (!tbls.has(k) && cfg.knownTables?.[k]) return `Table ${cfg.knownTables[k]}`;
       if (!tbls.has(k)) { errors.push(`unknown table reference ${k}`); return "Table ?"; }
       tbls.get(k).used = true;
       return `Table ${tbls.get(k).num}`;
@@ -176,14 +179,17 @@ for (const group of ["frontMatter", "chapters", "appendices"])
       if (b.text !== undefined) b.text = resolve(b.text);
       if (b.type === "table") b.rows = b.rows.map((r) => r.map(resolve));
     }
-for (const [k, v] of figs) if (!partial && !v.used) errors.push(`figure never referenced in the text: ${k} (${v.file})`);
-for (const [k, v] of tbls) if (!partial && !v.used) errors.push(`table never referenced in the text: ${k} (${v.file})`);
+for (const [k, v] of figs) if (!partial && !subset && !v.used) errors.push(`figure never referenced in the text: ${k} (${v.file})`);
+for (const [k, v] of tbls) if (!partial && !subset && !v.used) errors.push(`table never referenced in the text: ${k} (${v.file})`);
 
 const words = allText.join(" ").split(/\s+/).filter(Boolean).length;
 console.log(`${figs.size} figures, ${tbls.size} tables, ${cites.length} citations, about ${words} words`);
 if (errors.length) {
   console.error("\nBUILD CHECK FAILED:\n- " + [...new Set(errors)].join("\n- "));
   process.exit(1);
+}
+if (process.argv.includes("--list")) {
+  console.log(JSON.stringify({ figures: Object.fromEntries([...figs].map(([k, v]) => [k, v.num])), tables: Object.fromEntries([...tbls].map(([k, v]) => [k, v.num])) }));
 }
 if (checkOnly) {
   console.log("check ok");

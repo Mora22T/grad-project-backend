@@ -1,0 +1,74 @@
+{
+  "title": "ACOPS Updated Risk and Change Log, Weekly Progress Logs and Updated Gantt",
+  "output": "../../../deliverables/ACOPS-ChangeLog-WeeklyLogs-Gantt.docx",
+  "subset": true,
+  "creator": "ACOPS project team",
+  "knownFigures": {
+    "solution-overview": "1.1",
+    "context": "3.1",
+    "usecases-users": "3.2",
+    "usecases-staff": "3.3",
+    "architecture": "3.4",
+    "seq-forecast": "3.5",
+    "seq-decision": "3.6",
+    "activity-forecast": "3.7",
+    "dfd": "3.8",
+    "erd-reference": "3.9",
+    "erd-record": "3.10",
+    "erd-operations": "3.11",
+    "navigation-users": "3.12",
+    "navigation-staff": "3.13",
+    "chart-wape": "4.1",
+    "ai-design": "4.2"
+  },
+  "knownTables": {
+    "comparison": "2.1",
+    "roles": "3.1",
+    "fr": "3.2",
+    "nfr": "3.3",
+    "dataset": "4.1",
+    "preprocessing": "4.2",
+    "rules": "4.3",
+    "variants": "4.4",
+    "percourse": "4.5",
+    "tech": "5.1",
+    "suites": "5.2",
+    "perf": "5.3",
+    "e2e": "F.1",
+    "gantt": "A.1",
+    "risks": "C.1"
+  },
+  "titlePage": {
+    "header": [
+      "Nile University",
+      "School of Information Technology and Computer Science",
+      "Program of Computer Science"
+    ],
+    "statement": [
+      "Senior Project I"
+    ],
+    "authors": [
+      "Omar Tarek Amer",
+      "Hamza Salah",
+      "Kamel Walid",
+      "Ayman Essam",
+      "Abdelrahman Bassem"
+    ],
+    "supervisors": [
+      "Dr. Amira [family name]"
+    ],
+    "footer": [
+      "Giza \u2013 Egypt",
+      "Fall 2026"
+    ]
+  },
+  "frontMatter": [],
+  "chapters": [
+    "standalone/scope-changes.md"
+  ],
+  "appendices": [
+    "appendices/B-weekly-logs.md",
+    "appendices/A-plan.md",
+    "appendices/C-risk-ethics.md"
+  ]
+}
