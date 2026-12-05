@@ -286,14 +286,14 @@ Only `offering_decision` in Phase 1, only for coordinators:
   "kind": "offering_decision",
   "route_id": "coordinator.decisions",
   "values": {
-    "offering_forecast_id": 120,
+    "course_id": 31, "academic_term_id": 9,
     "lecture_open": true, "tutorial_open": false, "lab_open": null,
     "decision_notes": "Draft from the assistant: headcount 2.05, one lecture section"
   }
 }
 ```
 
-- `values` uses the field names of `PUT /api/offering-decisions`, with no other key.
+- `values` uses the field names of `PUT /api/offering-decisions`: `course_id` and `academic_term_id` (both required), `lecture_open`, `tutorial_open`, `lab_open` (true, false or null) and `decision_notes`. No other key; the frontend drops a draft with any other key (`src/pages/coordinator/assistantDraft.js`).
 - The panel opens `coordinator.decisions` and passes the draft in router state (not in the URL; a reload drops it).
 - The decision page shows the draft as unsaved and marked "From the assistant". Nothing is sent until the coordinator presses Save. The save is the existing audited route.
 
