@@ -161,6 +161,7 @@ Bylaw sources: old CS bylaw (credit system, 135 credits, 3 tracks incl. general)
 - **Class sizes:** stay in the `FORECAST_CLASS_SIZES` constant for now. Later (after the doctor confirms the sizes): a table with defaults per component type and per-course overrides (Kamel).
 - **Summer position:** a summer term belongs to the study year whose spring it follows (the summer after Year 1 Spring is Year 1 Summer). `studentPlan.service.js` (`planningPosition`) already does this; the engine's `slotForStudent` does not (it computes summer as the next year), so summer runs read the wrong sheet year. Fix (Ayman): move `planningPosition` into the engine utils and use it in both services.
 - **Known Phase 1 limitation (question to Ayman):** rule 7 gives p = 0 to an eligible course that is not on the target term's sheet, so students behind their plan add no demand for earlier courses (part of why `CSCI 463` and `SSCI 105` show 0 against ~250 Fall 2026 registrations).
+- **Carry-over (2026-12-05, Omar accepted, backend #73 merged; Ayman to review):** a failed or withdrawn course of the previous study year, same term type, joins a student's candidates (p = 1 when eligible; cap walk and rule 1 still apply). Measured on Fall 2026 against the extract's registrations: weighted error 0.561 -> 0.495 (forecast 1,535 -> 1,796 vs 2,274 registered). Not an accuracy claim: registrations also include students off their plan. See `docs/forecast-io.md`.
 - Parked: which term holds 2025 "Track Compulsory 1/2" and the other 2025 entry paths (no 2025 student reaches semester 6 before 2027).
 
 ## 7. Forecast engine (Phase 1, Ayman)
@@ -240,7 +241,7 @@ Still stale: `database-design.md` (Kamel's doc). His unmerged branches `feature/
 Code and seed changes still to make (Kamel unless noted):
 - Seed: 2025 3.0-3.3 band at 21; old standing bands (0, 36, 71, 106); old summer 9 graduating row; `CSCI 490`/`COMM 401` credits 67; `CSCI 495`/`496` credits 99 (was 100); prerequisites from the 2026-11-28 data-gap decisions (313, 305, 415, 467, 221, 471, 475, 479; pairs 304/208, 201/102, 404/305, 101/101C as one course); `CSCI 221` stays 4 credits; `CSCI 459`/`469` into their track pools; `counts_toward_registration_cap = true` for `CSCI 490`, `COMM 401`, `CSC 291`, `CSC 391`; graduating allowance over the low-CGPA cap; one `NSCI 102` slot on the Media ENGL1 sheets; close the answered gaps in seed 017; `CSC 211` lab kind; `general` track row and template; gen-ed course seeds; `counts_in_gpa` for the 7 NULL old courses.
 - `load_students.sql`: done (backend #68, run on `grad_project` 2026-12-01). The 9 Spring-2025 starters stay `old_cs` until the doctor answers. 34 CS students still have no English or math path (Kamel to check).
-- Ayman: forecast engine merged (see §8). Still open: the summer-position fix in `slotForStudent` (§6, 2026-12-01), the Table 10 fixture rows (`1.00 + 0.80 + 0.25 = 2.05`), the section-calculation reads (`/coordinator/forecast-runs/:runId/sections`), and deleting the superseded `feature/forecast-sections` branch (it holds the student extract).
+- Ayman: forecast engine merged (see §8). Summer-position fix done (#73, 2026-12-05); the Table 10 unit test exists. Still open: review of carry-over, the Table 10 DB fixture rows if wanted (`1.00 + 0.80 + 0.25 = 2.05`), the section-calculation reads (`/coordinator/forecast-runs/:runId/sections`), and deleting the superseded `feature/forecast-sections` branch (it holds the student extract).
 - Hamza: drop `phone` from the profile save (or Kamel adds a column).
 
 ## 11. Open questions
@@ -257,7 +258,7 @@ Code and seed changes still to make (Kamel unless noted):
 Answered: highest grade counts for CGPA (doctor, 2026-11-27).
 
 **Team**
-12. **Students with no track (2026-12-01, needs Omar):** proposal: students with a null track use the General templates (copies of the Big Data sheets, identical to Media until Year 3 Fall except the Math_Intensive pair) when the template is matched in `db/queries/forecast_students.sql`. Without it, cohort 2024 adds almost no demand. Owner after the decision: Kamel (query) with Ayman (engine).
+12. **Students with no track (decided 2026-12-05, Omar; merged, backend #71):** until the track electives (Year 3 Spring or Year 4 Fall) all students share one sheet, so a student with a null track matches the General template of their bylaw (picked by English and math path). Students who chose a track keep theirs. Non-normal students are Phase 2. On `grad_project`, students with a template went 322 -> 661 of 726; 65 still have none (missing English or math path, or no General track).
 6. New-bylaw summer form scenario and exact soft-delete cases for graduates (owner Hamza); owners of AI A and B and the FastAPI skeleton.
 7. 2025 "graduating" definition in code (old and 2025 "first year" = first 2 regular semesters, decided 2026-11-28).
 8. Admin pages: decided "real data only" (2026-11-27). Open: should Kamel add real columns later for values the team can source (gap severity, bylaw status, term dates)?
@@ -270,7 +271,7 @@ Parked: doctor items 1 and 4 do not block Phase 1 work.
 ## 12. Next steps (in order)
 
 1. Everyone pulls `main` in both repos, runs `npm install`, `npm run migrate:up`, `npm run db:seed`, and signs in again (old login cookies stopped working when session_version was added).
-2. Forecast engine and track inference merged (2026-11-29, 2026-12-01). Next: decide the null-track template (§11 question 12), rerun Fall 2026 and compare with the registrations in the extract (CSCI 463 and SSCI 105 first).
+2. Forecast engine and track inference merged (2026-11-29, 2026-12-01). Null-track rule (#71) and summer position plus carry-over (#73) merged 2026-12-05. Next: look at the largest remaining Fall 2026 gaps (CSCI 495: 56 vs 256, CSCI 417: 1 vs 55), then Ayman's review.
 3. Kamel's next seed PR (section 10), then the student-loader update. Decide whether seeds should stop overwriting admin edits (`ON CONFLICT DO UPDATE` resets seeded columns).
 4. Real import/snapshot pipeline (today 501): owner Omar (decided 2026-12-01), with Kamel's loaders.
 5. FastAPI skeleton (AI owners to be named), then Omar's `POST /api/explanations`.
