@@ -210,6 +210,14 @@ import {
   getAdvisorStudents,
 } from "../controllers/advisor.controller.js";
 import {
+  defaultBodySchema,
+  deleteOverride,
+  getClassSizes,
+  overrideBodySchema,
+  putDefault,
+  putOverride,
+} from "../controllers/adminClassSizes.controller.js";
+import {
   getNotifications,
   notificationsQuerySchema,
   postNotificationDismiss,
@@ -618,6 +626,24 @@ apiRouter.put(
   ...admin,
   validate({ body: replaceEntriesSchema }),
   putGradeEntries,
+);
+apiRouter.get("/admin/class-sizes", ...admin, getClassSizes);
+apiRouter.put(
+  "/admin/class-sizes/defaults/:component",
+  ...admin,
+  validate({ body: defaultBodySchema }),
+  putDefault,
+);
+apiRouter.put(
+  "/admin/class-sizes/courses/:courseId/:component",
+  ...admin,
+  validate({ body: overrideBodySchema }),
+  putOverride,
+);
+apiRouter.delete(
+  "/admin/class-sizes/courses/:courseId/:component",
+  ...admin,
+  deleteOverride,
 );
 apiRouter.get("/admin/programs/summary", ...admin, getProgramsSummary);
 apiRouter.get(
