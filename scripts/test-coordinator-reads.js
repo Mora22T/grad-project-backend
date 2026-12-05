@@ -189,6 +189,16 @@ test("course rules: stored requisite groups of one course", async () => {
 test("bylaw reference: both bylaws with their stored rules", async () => {
   const res = await get("/api/coordinator/bylaw-reference");
   assert.equal(res.status, 200);
+  assert.deepEqual(
+    res.json.class_sizes.defaults.map((d) => [d.component, d.size, d.is_provisional]),
+    [
+      ["lecture", 60, true],
+      ["tutorial", 30, true],
+      ["computing_lab", 30, true],
+      ["physics_circuits_lab", 15, true],
+    ],
+  );
+  assert.equal(res.json.class_sizes.override_count, 0);
   const codes = res.json.bylaws.map((b) => b.code).sort();
   assert.deepEqual(codes, ["bylaw_2025", "old_cs"]);
   for (const bylaw of res.json.bylaws) {
@@ -199,7 +209,6 @@ test("bylaw reference: both bylaws with their stored rules", async () => {
     assert.equal(typeof bylaw.course_count, "number");
     assert.equal(typeof bylaw.requisite_count, "number");
   }
-  assert.equal(res.json.class_sizes, null);
   assert.deepEqual(
     res.json.comparison.map((row) => row.parameter),
     [

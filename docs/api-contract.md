@@ -268,7 +268,7 @@ Proposed 2026-11-27 for Backend B (Ayman); built and merged 2026-11-29 (backend 
 |---|---|
 | `bylaws[]` | Each bylaw as in `GET /api/admin/bylaws/:id`, plus its `credit_limits`, `standing_bands`, `grade_scale` (with letters), `course_count`, `requisite_count` and `rule_count` (credit-limit rows) |
 | `comparison[]` | One row per stored bylaw field (`graduation_credits`, `pass_percentage`, `final_exam_min_percentage`, `training_credits_excluded_from_gpa`), with each bylaw's value and its `source_reference` |
-| `class_sizes` | Question 4. null until then |
+| `class_sizes` | `{ defaults, override_count }` from the `class_size` table: each default has `component`, `size`, `is_provisional`, `source_reference` |
 
 **`GET /api/coordinator/study-plan-baseline`**: `{ items, total, templates_2025, students_without_template, students_2025_without_sheet, data_gaps }`.
 

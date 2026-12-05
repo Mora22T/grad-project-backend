@@ -25,7 +25,7 @@ These team and doctor decisions replace older text in this document. Where a see
 | Internships `CSCI 490` / `COMM 401` | 67 passed credits (no senior standing) |
 | Track and paths | Inferred from course history: only Media track courses (compulsory and electives) `media`, only Big Data track courses `big_data`, both `general`, none null (course lists in `features/db-student-roster.md`). `general` uses the 4 General templates, copies of the Big Data sheets (team decision 2026-11-28, data gap `old_general_track_big_data_copy`); only null still means no sheet demand |
 | Same course, two codes | Table and sheet codes 201/102, 304/208, 404/305, PHYS 101/101C, ECEN 101/101C are one course, stored under the sheet code. Requisites point at the sheet code |
-| Class sizes | Lecture 60 (75 on request), tutorial 30, computing lab 30, physics and circuits labs 15. No minimum to open. Kept in `FORECAST_CLASS_SIZES` until the doctor confirms; later a table with per-component defaults and per-course overrides (2026-12-01) |
+| Class sizes | Lecture 60 (75 on request), tutorial 30, computing lab 30, physics and circuits labs 15. No minimum to open. Stored in the `class_size` table (2026-12-05; seed 019, provisional until the doctor confirms; a per-course row overrides the default; `FORECAST_CLASS_SIZES` is the built-in fallback). Was: a table with per-component defaults and per-course overrides (2026-12-01) |
 | Run completed | Every target course processed, all rows stored, the one transaction committed. Incomplete data is recorded in the four counts, not a failure. No run table (2026-12-01) |
 | Planning term | Chosen by the coordinator; fallback: the newest run's target term (2026-12-01; storage not built) |
 | Default cutoff | The latest term before the target with no `active` enrollments; the coordinator can override it (2026-12-01) |
@@ -152,7 +152,7 @@ The explanation service writes none of these tables.
 | `first_year_undefined_student_count` | Old-bylaw students whose first-year status cannot be read from the file (the 21-credit rule applies after the first year = the first 2 regular semesters) |
 | `cap_flag_unknown_student_count` | Students whose cap trim met a course with a null `counts_toward_registration_cap` |
 
-Class sizes stored on the row, from config, not from the bylaw: lecture 60, tutorial 30, `physics_circuits` lab 15, `computing` lab 30. A missing component stores null for that class size. Implied sections are `ceil(predicted_headcount ÷ class size)`, and null when the class size is null.
+Class sizes stored on the row, from the `class_size` table (config, not the bylaw): lecture 60, tutorial 30, `physics_circuits` lab 15, `computing` lab 30. A missing component stores null for that class size. Implied sections are `ceil(predicted_headcount ÷ class size)`, and null when the class size is null.
 
 Fixture check (report Table 10 shape): `1.00 + 0.80 + 0.25 = 2.05` headcount, which implies 1 lecture section. Tests compare a second run with the first. Ids and timestamps may differ. The other columns may not.
 

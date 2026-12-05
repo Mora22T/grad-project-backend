@@ -10,6 +10,8 @@
 
 import { bestAttemptPerCourse } from "../utils/academic-calculations.js";
 
+// The built-in sizes: the default argument of calculateClassSizes, and the fallback for a component
+// with no class_size row. The forecast reads the class_size table; seed 019 holds the same numbers.
 export const FORECAST_CLASS_SIZES = Object.freeze({
   lecture: 60,
   tutorial: 30,
@@ -193,19 +195,19 @@ export function evaluateRequisites(requisites, context) {
   return hasUnresolvedGroup ? "unresolved" : "not_satisfied";
 }
 
-/** Returns the configured size for each component present on a course. */
-export function calculateClassSizes(components) {
+/** Returns the configured size for each component present on a course. `config` has the keys of FORECAST_CLASS_SIZES. */
+export function calculateClassSizes(components, config = FORECAST_CLASS_SIZES) {
   const sizes = { lecture: null, tutorial: null, lab: null };
   for (const component of components ?? []) {
     if (component.component_type === "lecture") {
-      sizes.lecture = FORECAST_CLASS_SIZES.lecture;
+      sizes.lecture = config.lecture;
     } else if (component.component_type === "tutorial") {
-      sizes.tutorial = FORECAST_CLASS_SIZES.tutorial;
+      sizes.tutorial = config.tutorial;
     } else if (component.component_type === "lab") {
       if (component.lab_kind === "computing") {
-        sizes.lab = FORECAST_CLASS_SIZES.computingLab;
+        sizes.lab = config.computingLab;
       } else if (["physics", "circuits", "physics_circuits"].includes(component.lab_kind)) {
-        sizes.lab = FORECAST_CLASS_SIZES.physicsOrCircuitsLab;
+        sizes.lab = config.physicsOrCircuitsLab;
       }
     }
   }
@@ -455,7 +457,7 @@ export function aggregateCourseForecast(lines, components = [], options = {}) {
   const unresolved = (lines ?? []).filter((line) => line.isUnresolved || line.p == null);
   const counted = (lines ?? []).filter((line) => !line.isUnresolved && line.p != null && Number(line.p) > 0);
   const headcount = counted.reduce((sum, line) => sum + Number(line.p), 0);
-  const sizes = calculateClassSizes(components);
+  const sizes = calculateClassSizes(components, options.classSizes);
   const countFlag = (key) => counted.filter((line) => line[key] === true).length;
   return {
     predicted_headcount: Number(headcount.toFixed(2)),
