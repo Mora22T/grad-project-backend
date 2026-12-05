@@ -21,9 +21,33 @@ export const OFFERING_SORTS = [
   "code",
   "title",
   "credits",
-  "predicted_headcount",
   "decision_status",
 ];
+
+// Students see the coordinator's decisions, never forecast numbers (AI assistant design,
+// decided 2026-12-05). Implied sections are left out too: they reveal the headcount.
+const FORECAST_ONLY = [
+  "predicted_headcount",
+  "implied_lecture_sections",
+  "implied_tutorial_sections",
+  "implied_lab_sections",
+  "implied_sections_total",
+  "method",
+  "is_incomplete",
+  "unresolved_pair_count",
+];
+
+function studentOffering(offering) {
+  if (!offering) return offering;
+  const copy = { ...offering };
+  for (const key of FORECAST_ONLY) delete copy[key];
+  return copy;
+}
+
+const studentItem = (item) => ({
+  ...item,
+  offering: studentOffering(item.offering),
+});
 
 const termRow = (term) =>
   term && {
@@ -64,7 +88,7 @@ export async function myCourses(studentId, filters) {
   const plan = await planFor(studentId, filters.academic_term_id);
   if (!plan) return null;
   const items = plan.items.map((item) => ({
-    ...item,
+    ...studentItem(item),
     ...componentHours(plan.bylaw.components.get(item.course_id)),
   }));
   const page = sortAndPage(
@@ -96,11 +120,7 @@ function offeringRow(plan, courseId) {
     title: course.title,
     credits: course.credits,
     ...componentHours(plan.bylaw.components.get(course.id)),
-    ...offering,
-    predicted_headcount:
-      offering.predicted_headcount == null
-        ? null
-        : Number(offering.predicted_headcount),
+    ...studentOffering(offering),
     on_my_plan: Boolean(planItem),
     plan_study_year: planItem?.plan_study_year ?? null,
     plan_term_type: planItem?.plan_term_type ?? null,
@@ -250,7 +270,9 @@ export async function studentDashboard(studentId, termId) {
     run: plan.run,
     decision_counts: decisions,
     credit_limit: plan.credit_limit,
-    expected_this_term: plan.items.filter((i) => i.expected_for_me),
+    expected_this_term: plan.items
+      .filter((i) => i.expected_for_me)
+      .map(studentItem),
     remaining_counts: plan.counts,
   };
 }
