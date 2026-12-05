@@ -1,3 +1,4 @@
+import { notify, termLabel, userIdsWithRole } from "./notification.service.js";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
@@ -480,6 +481,15 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
         line.matchedCreditLimitId,
       ]);
     }
+    const when = target;
+    await notify(client, await userIdsWithRole(client, "coordinator"), {
+      type: "forecast_ready",
+      severity: "success",
+      title: "Forecast run completed",
+      body: `The forecast for ${termLabel(when.term_type, when.academic_year)} is ready.`,
+      link: `/coordinator/forecast-runs/${forecastRunId}`,
+      params: { run_id: forecastRunId, term_type: when.term_type, academic_year: when.academic_year },
+    });
     return {
       forecast_run_id: forecastRunId,
       noSheetDemandStudentCount,

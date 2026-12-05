@@ -3,6 +3,7 @@ import { transaction } from "../utils/transaction.js";
 import { AppError } from "../utils/AppError.js";
 import { orderBy } from "../utils/list.js";
 import { recordAudit } from "./audit.service.js";
+import { notify, studentUserId } from "./notification.service.js";
 
 // Advisor assignment (Omar, 2026-11-29): one advisor per student, many students per
 // advisor. Coordinators and admins add, move and remove students; every change is audited.
@@ -103,6 +104,42 @@ async function csStudents(client, studentIds) {
   return rows;
 }
 
+// Tells the student, the new advisor and (when the student moved) the previous advisor.
+// The student hears only if they have signed in once, because their account exists then.
+async function notifyAssignment(client, advisor, student, previousAdvisorId) {
+  const { rows } = await client.query(
+    `SELECT s.university_id, u.full_name AS student_name FROM student s
+       LEFT JOIN app_user u ON u.student_id = s.id WHERE s.id = $1`,
+    [student],
+  );
+  const { university_id, student_name } = rows[0];
+  const name = student_name ?? university_id;
+  const action = previousAdvisorId == null ? "assigned" : "transferred";
+  const advisor_name = advisor.full_name ?? advisor.username;
+  const shared = { student_id: student, student_name: name, university_id, advisor_name };
+  await notify(client, [await studentUserId(client, student)], {
+    type: "advisor_assignment",
+    title: action === "assigned" ? "Academic advisor assigned" : "Academic advisor changed",
+    body: `${advisor_name} is now your academic advisor.`,
+    params: { ...shared, audience: "student", action },
+  });
+  await notify(client, [advisor.id], {
+    type: "advisor_assignment",
+    title: action === "assigned" ? "Student assigned to your caseload" : "Student transferred to your caseload",
+    body: `${name} (${university_id}) was ${action === "assigned" ? "assigned" : "transferred"} to your caseload.`,
+    link: `/advisor/students/${student}`,
+    params: { ...shared, audience: "advisor", action },
+  });
+  if (previousAdvisorId != null) {
+    await notify(client, [previousAdvisorId], {
+      type: "advisor_assignment",
+      title: "Student transferred from your caseload",
+      body: `${name} (${university_id}) is no longer assigned to your caseload.`,
+      params: { ...shared, audience: "previous_advisor", action },
+    });
+  }
+}
+
 // PUT /api/advisor-assignments: gives these students to this advisor. Students who had
 // another advisor move; students already with this advisor stay as they are.
 export async function assignStudents(req, { advisor_id, student_ids }) {
@@ -155,6 +192,9 @@ export async function assignStudents(req, { advisor_id, student_ids }) {
         },
       );
     }
+    for (const id of changed) {
+      await notifyAssignment(client, advisor, id, previous.get(id) ?? null);
+    }
     return {
       advisor_id: advisor.id,
       added: added.length,
@@ -172,6 +212,28 @@ export async function unassignStudents(req, { student_ids }) {
        RETURNING student_id::int AS student_id, advisor_user_id::int AS advisor_id`,
       [student_ids],
     );
+    for (const row of rows) {
+      const {
+        rows: [student],
+      } = await client.query(
+        `SELECT s.university_id, u.full_name AS student_name FROM student s
+           LEFT JOIN app_user u ON u.student_id = s.id WHERE s.id = $1`,
+        [row.student_id],
+      );
+      const name = student.student_name ?? student.university_id;
+      await notify(client, [row.advisor_id], {
+        type: "advisor_assignment",
+        title: "Student removed from your caseload",
+        body: `${name} (${student.university_id}) is no longer assigned to your caseload.`,
+        params: {
+          audience: "previous_advisor",
+          action: "unassigned",
+          student_id: row.student_id,
+          student_name: name,
+          university_id: student.university_id,
+        },
+      });
+    }
     if (rows.length) {
       await recordAudit(
         client,
