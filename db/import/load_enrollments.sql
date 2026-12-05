@@ -13,8 +13,14 @@
 --   same way (SSCI301 -> SSCI105, one course), in the STUDENT's bylaw only (no cross-bylaw link; e.g. CSC101 for an old_cs student is skipped);
 --   several grades for one course in one term: best one kept (rank below), reported;
 --   letter -> status / attempt_state:
---     A+ .. D, P, TR -> passed / passed      F -> failed / failed
---     W, WP, WF      -> withdrawn / withdrawn   I -> incomplete / unresolved
+--     A+ .. D, P, TR, WP -> passed / passed      F -> failed / failed
+--     W, WF          -> withdrawn / withdrawn   I -> incomplete / unresolved
+--     WP (withdrawn passing) counts as passed: only 0.8% of WP rows are retaken later, like passes (1-2.5%), against
+--     87-92% for W, WF and F, and students register for the next course with a WP prerequisite (Fall 2026: 42 of the
+--     CSCI 415 registrants the engine missed). Replays 2024-fall to 2026-fall: mean WAPE 0.369 -> 0.337, bias -0.048 -> -0.033.
+--     Open: whether WP also earns credits is not shown by the data (counting them lifts Fall 2026 from 0.399 to 0.365 but
+--     may only offset the strict CSCI 495 rule). This changes the locked mapping of 2026-11-28: Omar and the registrar decide.
+--     Changes the 2026-11-28 mapping (W, WP, WF withdrawn); proposal for Omar and the registrar (2026-12-05).
 --     no grade, latest term in the file -> registered / active
 --     no grade, earlier term            -> registered / unresolved
 --   percentage and final_exam_percentage stay NULL (the file has letters only, so the pass test is not run).
@@ -95,14 +101,14 @@ SELECT
   c.id AS course_id,
   CASE
     WHEN rc.grade IN ('F') THEN 'failed'
-    WHEN rc.grade IN ('W','WP','WF') THEN 'withdrawn'
+    WHEN rc.grade IN ('W','WF') THEN 'withdrawn'
     WHEN rc.grade = 'I' THEN 'incomplete'
     WHEN rc.grade IS NOT NULL THEN 'passed'
     ELSE 'registered'
   END AS status,
   CASE
     WHEN rc.grade IN ('F') THEN 'failed'
-    WHEN rc.grade IN ('W','WP','WF') THEN 'withdrawn'
+    WHEN rc.grade IN ('W','WF') THEN 'withdrawn'
     WHEN rc.grade = 'I' THEN 'unresolved'
     WHEN rc.grade IS NOT NULL THEN 'passed'
     WHEN (rc.year, rc.term_rank) = (SELECT year, term_rank FROM reg_course ORDER BY year DESC, term_rank DESC LIMIT 1)
