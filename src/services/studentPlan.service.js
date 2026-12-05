@@ -2,6 +2,7 @@ import { query } from "../config/db.js";
 import { AppError } from "../utils/AppError.js";
 import { getAcademicRecord } from "./student.service.js";
 import {
+  applyStudentCreditCap,
   planningPosition,
   evaluateRequisites,
   matchCreditLimit,
@@ -517,6 +518,87 @@ export async function buildStudentPlan(
     offerings,
     passed,
     attemptsOf,
+  };
+}
+
+// What-if for a credit load above or below the student's normal cap (AI assistant
+// contract, tool `whatIf`). It adds no rule: it reads the bylaw's credit_limit rows for
+// the term's season and reuses the engine's cap walk. `above_normal` takes the highest
+// stated maximum, `below_normal` the lowest. The row's own conditions (population, CGPA
+// band, source) say who may use it; `within_current_cap` says whether the student's
+// matched cap already allows that load. Courses walked: this term's expected courses, in
+// plan order, as the forecast walks them.
+export const WHAT_IF_LOADS = ["above_normal", "below_normal"];
+
+export function whatIfLoad(plan, load) {
+  if (!WHAT_IF_LOADS.includes(load)) throw new TypeError(`Unknown load: ${load}`);
+  const season = plan.term.term_type === "summer" ? "summer" : "fall_spring";
+  const rows = plan.bylaw.limits.filter(
+    (row) =>
+      row.term_type === season &&
+      row.max_credits != null &&
+      row.population !== "graduating",
+  );
+  const higher = (a, b) => Number(a.max_credits) > Number(b.max_credits);
+  const pick = rows.reduce(
+    (best, row) =>
+      !best || (load === "above_normal" ? higher(row, best) : higher(best, row))
+        ? row
+        : best,
+    null,
+  );
+  const scenarioMax = pick ? Number(pick.max_credits) : null;
+  const normalMax =
+    plan.credit_limit.max_credits == null
+      ? null
+      : Number(plan.credit_limit.max_credits);
+  const minCredits =
+    plan.credit_limit.min_credits == null
+      ? null
+      : Number(plan.credit_limit.min_credits);
+
+  const expected = plan.items.filter((item) => item.expected_for_me);
+  const walked = applyStudentCreditCap(
+    expected.map((item) => ({
+      courseId: item.course_id,
+      position: item.plan_order,
+      credits: item.credits,
+      p: 1,
+      countsTowardRegistrationCap:
+        plan.bylaw.courses.get(item.course_id)?.counts_toward_registration_cap ??
+        null,
+    })),
+    { maximum: scenarioMax, termType: plan.term.term_type },
+  );
+  const course = (id) => {
+    const item = expected.find((i) => i.course_id === id);
+    return { course_id: id, code: item.code, credits: item.credits };
+  };
+  const pickIds = (keep) => walked.filter(keep).map((row) => course(row.courseId));
+
+  return {
+    load,
+    term_type: plan.term.term_type,
+    graduating: plan.credit_limit.graduating,
+    normal_max_credits: normalMax,
+    scenario: pick && {
+      credit_limit_id: pick.id,
+      population: pick.population,
+      min_cgpa: pick.min_cgpa,
+      max_cgpa: pick.max_cgpa,
+      max_credits: scenarioMax,
+      source_reference: pick.source_reference,
+    },
+    // Null when either cap is unknown; a null is never read as allowed.
+    within_current_cap:
+      scenarioMax == null || normalMax == null
+        ? null
+        : load === "below_normal" || scenarioMax <= normalMax,
+    meets_minimum:
+      scenarioMax == null || minCredits == null ? null : scenarioMax >= minCredits,
+    fits: pickIds((row) => !row.trimmedByCap && !row.capFlagUnknown),
+    moved_later: pickIds((row) => row.trimmedByCap),
+    cap_flag_unknown: pickIds((row) => row.capFlagUnknown),
   };
 }
 

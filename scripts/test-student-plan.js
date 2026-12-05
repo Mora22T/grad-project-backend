@@ -9,6 +9,8 @@ import {
 } from "./test-api-helpers.js";
 
 const { hashPassword } = await import("../src/services/user.service.js");
+const { buildStudentPlan, whatIfLoad } =
+  await import("../src/services/studentPlan.service.js");
 
 // The student's plan views on the SYN fixtures: my courses, expected offerings, one
 // offering and the dashboard, against a fresh baseline run for fall 2026.
@@ -272,5 +274,94 @@ test("the student's record names the assigned advisor, or null", async () => {
     assert.equal(after.json.profile.advisor_name, "Dr. Plan Advisor");
   } finally {
     await pool.query("DELETE FROM app_user WHERE id = $1", [rows[0].id]);
+  }
+});
+
+test("what-if load: highest and lowest stated caps, walked in plan order", () => {
+  const limit = (id, max, population = "default") => ({
+    id,
+    term_type: "fall_spring",
+    population,
+    max_credits: String(max),
+    min_cgpa: null,
+    max_cgpa: null,
+    source_reference: `row ${id}`,
+  });
+  const item = (id, order, credits) => ({
+    course_id: id,
+    code: `C${id}`,
+    credits,
+    plan_order: order,
+    expected_for_me: true,
+  });
+  const plan = {
+    term: { term_type: "fall" },
+    credit_limit: { max_credits: "19", min_credits: null, graduating: false },
+    bylaw: {
+      limits: [
+        limit(1, 19),
+        limit(2, 21, "past_first_year"),
+        limit(3, 13),
+        limit(4, 9, "graduating"),
+      ],
+      courses: new Map(
+        [10, 11, 12, 13].map((id) => [
+          id,
+          { counts_toward_registration_cap: id !== 13 },
+        ]),
+      ),
+    },
+    items: [item(10, 1, 9), item(11, 2, 6), item(12, 3, 6), item(13, 4, 3)],
+  };
+  const above = whatIfLoad(plan, "above_normal");
+  assert.equal(above.scenario.max_credits, 21);
+  assert.equal(above.scenario.population, "past_first_year");
+  assert.equal(above.within_current_cap, false);
+  assert.deepEqual(
+    above.fits.map((c) => c.course_id),
+    [10, 11, 12, 13],
+  );
+  const below = whatIfLoad(plan, "below_normal");
+  assert.equal(below.scenario.max_credits, 13);
+  assert.equal(below.within_current_cap, true);
+  assert.equal(below.meets_minimum, null);
+  assert.deepEqual(
+    below.fits.map((c) => c.course_id),
+    [10, 13],
+  );
+  assert.deepEqual(
+    below.moved_later.map((c) => c.course_id),
+    [11, 12],
+  );
+  assert.throws(() => whatIfLoad(plan, "double"), TypeError);
+});
+
+test("what-if load runs on a real plan and keeps the student's own cap", async () => {
+  const { rows } = await pool.query(
+    "SELECT id::int AS id FROM student WHERE university_id = $1",
+    [WITH_SHEET],
+  );
+  const term = (
+    await pool.query(
+      "SELECT id::int AS id, academic_year, term_type FROM academic_term WHERE id = $1",
+      [target],
+    )
+  ).rows[0];
+  const plan = await buildStudentPlan(rows[0].id, term);
+  for (const load of ["above_normal", "below_normal"]) {
+    const result = whatIfLoad(plan, load);
+    assert.equal(
+      result.normal_max_credits,
+      plan.credit_limit.max_credits == null
+        ? null
+        : Number(plan.credit_limit.max_credits),
+    );
+    const expected = plan.items.filter((i) => i.expected_for_me).length;
+    assert.equal(
+      result.fits.length +
+        result.moved_later.length +
+        result.cap_flag_unknown.length,
+      expected,
+    );
   }
 });
