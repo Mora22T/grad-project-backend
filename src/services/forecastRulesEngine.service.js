@@ -6,6 +6,7 @@ import { transaction } from "../utils/transaction.js";
 import { AppError } from "../utils/AppError.js";
 import { sortAndPage } from "../utils/list.js";
 import {
+  FORECAST_CLASS_SIZES,
   aggregateCourseForecast,
   applyStudentCreditCap,
   assertCutoffPrecedesTarget,
@@ -399,7 +400,33 @@ function buildStudentLines(student, context) {
     capFlagUnknownFromElective: poolReservations.some((reservation) => reservation.hasUnknownCapFlag) };
 }
 
-function aggregateByCourse(allLines, courseIds, courseById, bylawData) {
+const SIZE_KEYS = {
+  lecture: "lecture",
+  tutorial: "tutorial",
+  computing_lab: "computingLab",
+  physics_circuits_lab: "physicsOrCircuitsLab",
+};
+
+// The class sizes of the class_size table: the defaults, and the overrides of single courses.
+// A component with no row keeps the built-in size.
+export async function loadClassSizes(client) {
+  const { rows } = await client.query(
+    "SELECT component, course_id, size FROM class_size",
+  );
+  const defaults = { ...FORECAST_CLASS_SIZES };
+  const overrides = new Map();
+  for (const row of rows) {
+    const key = SIZE_KEYS[row.component];
+    if (row.course_id == null) defaults[key] = row.size;
+    else {
+      const id = asId(row.course_id);
+      overrides.set(id, { ...(overrides.get(id) ?? {}), [key]: row.size });
+    }
+  }
+  return { defaults, overrides };
+}
+
+function aggregateByCourse(allLines, courseIds, courseById, bylawData, classSizes) {
   const result = new Map();
   for (const courseId of courseIds) {
     const course = courseById.get(asId(courseId));
@@ -407,7 +434,10 @@ function aggregateByCourse(allLines, courseIds, courseById, bylawData) {
     const lines = allLines.filter((line) => asId(line.courseId) === asId(courseId));
     const components = bylawData.get(asId(course.bylaw_id))?.components.get(asId(courseId)) ?? [];
     const method = lines.some((line) => line.method === "rates") ? "rates" : "simple_count";
-    result.set(asId(courseId), aggregateCourseForecast(lines, components, { method }));
+    result.set(asId(courseId), aggregateCourseForecast(lines, components, {
+      method,
+      classSizes: { ...classSizes.defaults, ...classSizes.overrides.get(asId(courseId)) },
+    }));
   }
   return result;
 }
@@ -437,7 +467,8 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
       allLines.push(...built.lines);
     }
 
-    const aggregates = aggregateByCourse(allLines, targetCourseIds, courseById, perBylaw);
+    const classSizes = await loadClassSizes(client);
+    const aggregates = aggregateByCourse(allLines, targetCourseIds, courseById, perBylaw, classSizes);
     const forecastRunId = randomUUID();
     const forecastIds = new Map();
     const insertForecastSql = await sql("insert_offering_forecast.sql");

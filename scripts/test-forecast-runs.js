@@ -320,3 +320,24 @@ test("carry-over: only a failed or withdrawn course of the previous year joins t
   const ids = slotForStudent(student, data, target, attempts).map((s) => s.course_id);
   assert.deepEqual(ids, [20, 30]);
 });
+
+test("class sizes: the table holds the built-in defaults, and a course override wins", async () => {
+  const { loadClassSizes } = await import("../src/services/forecastRulesEngine.service.js");
+  const { FORECAST_CLASS_SIZES } = await import("../src/services/forecastRulesEngine.utils.js");
+  const loaded = await loadClassSizes(pool);
+  assert.deepEqual(loaded.defaults, FORECAST_CLASS_SIZES, "seed 019 and the built-in sizes agree");
+  assert.equal(loaded.overrides.size, 0);
+
+  const { rows } = await pool.query("SELECT id::int AS id FROM course ORDER BY id LIMIT 1");
+  await pool.query(
+    "INSERT INTO class_size (component, course_id, size) VALUES ('lecture', $1, 99)",
+    [rows[0].id],
+  );
+  try {
+    const withOverride = await loadClassSizes(pool);
+    assert.deepEqual(withOverride.overrides.get(String(rows[0].id)), { lecture: 99 });
+    assert.equal(withOverride.defaults.lecture, 60);
+  } finally {
+    await pool.query("DELETE FROM class_size WHERE course_id = $1", [rows[0].id]);
+  }
+});

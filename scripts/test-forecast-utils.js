@@ -102,6 +102,21 @@ test("first year is the first two regular semesters, excluding summer", () => {
   assert.equal(isWithinFirstYear(attempts, { academic_year: 2026, term_type: "summer" }), false);
 });
 
+test("class sizes come from the configuration passed in", () => {
+  const config = { lecture: 80, tutorial: 25, computingLab: 20, physicsOrCircuitsLab: 10 };
+  const sizes = calculateClassSizes(
+    [{ component_type: "lecture" }, { component_type: "lab", lab_kind: "computing" }],
+    config,
+  );
+  assert.deepEqual(sizes, { lecture: 80, tutorial: null, lab: 20 });
+  const row = aggregateCourseForecast(
+    [{ p: 1 }, { p: 1 }],
+    [{ component_type: "lecture" }],
+    { classSizes: config },
+  );
+  assert.equal(row.lecture_class_size, 80);
+});
+
 test("a summer term belongs to the study year whose spring it follows", () => {
   const attempts = [
     { academic_year: 2025, term_type: "fall" },

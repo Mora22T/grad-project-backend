@@ -145,6 +145,18 @@ const COMPARED_FIELDS = [
   "training_credits_excluded_from_gpa",
 ];
 
+// The class_size table as the reference page shows it: defaults, and how many courses override.
+async function classSizes() {
+  const { rows } = await query(
+    `SELECT component, size, is_provisional, source_reference FROM class_size
+      WHERE course_id IS NULL ORDER BY id`,
+  );
+  const {
+    rows: [o],
+  } = await query("SELECT count(*)::int AS n FROM class_size WHERE course_id IS NOT NULL");
+  return { defaults: rows, override_count: o.n };
+}
+
 // GET /api/coordinator/bylaw-reference: both bylaws' stored rules side by side.
 export async function bylawReference() {
   const rows = await allBylawRows();
@@ -187,8 +199,7 @@ export async function bylawReference() {
   const current = withCounts.find((b) => b.code === "bylaw_2025");
   return {
     bylaws: withCounts,
-    // Class sizes live in the forecast code (Backend B question 4).
-    class_sizes: null,
+    class_sizes: await classSizes(),
     comparison: COMPARED_FIELDS.map((parameter) => ({
       parameter,
       old_cs: old?.[parameter] ?? null,
