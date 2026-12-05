@@ -1,0 +1,9 @@
+flowchart LR
+  ST["Student"] --- SYS
+  AD["Advisor"] --- SYS
+  CO["Coordinator"] --- SYS
+  AM["Administrator"] --- SYS
+  RG["Registrar extract (CSV)"] -->|"db:import"| SYS
+  SYS(("ACOPS"))
+  SYS -.->|"POST /explain<br/>designed"| EX["Explanation service<br/>not built"]
+  style EX stroke-dasharray: 5 5

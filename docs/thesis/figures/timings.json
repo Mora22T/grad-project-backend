@@ -1,0 +1,39 @@
+{
+  "forecast_run_ms": [
+    1313,
+    1256,
+    1141
+  ],
+  "reads_ms": {
+    "GET /forecast-runs/:id/courses (100 rows)": {
+      "n": 25,
+      "p50": 7,
+      "p95": 8
+    },
+    "GET /coordinator/terms": {
+      "n": 25,
+      "p50": 75,
+      "p95": 79
+    },
+    "GET /student/my-courses": {
+      "n": 25,
+      "p50": 11,
+      "p95": 15
+    },
+    "GET /student/expected-offerings": {
+      "n": 25,
+      "p50": 10,
+      "p95": 12
+    },
+    "GET /advisor/students": {
+      "n": 25,
+      "p50": 38,
+      "p95": 47
+    },
+    "GET /admin/imports": {
+      "n": 25,
+      "p50": 6,
+      "p95": 8
+    }
+  }
+}

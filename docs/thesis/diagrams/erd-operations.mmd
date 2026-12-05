@@ -1,0 +1,12 @@
+erDiagram
+  student ||--o| app_user : signs_in_as
+  student ||--o| advisor_assignment : assigned
+  app_user ||--o{ advisor_assignment : advises
+  app_user ||--o{ notification : receives
+  app_user ||--o{ audit_event : acts
+  app_user ||--o{ offering_decision : approves
+  app_user {
+    bigint id PK
+    varchar role
+    varchar username
+  }

@@ -1,0 +1,14 @@
+flowchart TB
+  FE["Browser<br/>React + Vite app<br/>EN and AR, light and dark"]
+  API["Node.js Express 5 API<br/>auth, roles, validation, audit"]
+  ENG["Forecast engine<br/>rules, caps, headcount, sections"]
+  DB[("PostgreSQL<br/>31 tables")]
+  CLI["CLI scripts<br/>migrate, seed, import,<br/>user create and reset"]
+  AI["Explanation service<br/>FastAPI + pgvector<br/>designed, not built"]
+  FE -->|"JSON over HTTPS<br/>session cookie"| API
+  API --> ENG
+  ENG --> DB
+  API --> DB
+  CLI --> DB
+  API -.->|"X-Service-Key"| AI
+  style AI stroke-dasharray: 5 5

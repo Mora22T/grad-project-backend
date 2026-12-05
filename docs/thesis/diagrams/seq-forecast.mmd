@@ -1,0 +1,14 @@
+sequenceDiagram
+  actor C as Coordinator
+  participant A as Node API
+  participant E as Engine
+  participant D as PostgreSQL
+  C->>A: POST /forecast-runs<br/>target and cutoff term
+  A->>A: session, role from DB,<br/>strict body
+  A->>E: createForecastRun
+  E->>D: read students, plans,<br/>rules, class sizes
+  E->>E: rules 0 to 7, cap walk,<br/>sum p, ceil sections
+  E->>D: store rows in one<br/>transaction, notify
+  A-->>C: 201 run summary
+  C->>A: GET /forecast-runs/id/courses
+  A-->>C: headcount and sections<br/>per course

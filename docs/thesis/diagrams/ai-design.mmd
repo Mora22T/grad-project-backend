@@ -1,0 +1,12 @@
+flowchart TB
+  CO["Coordinator browser"] -->|"POST /api/explanations"| API["Node API<br/>session, role, forecast row"]
+  API -->|"POST /explain<br/>X-Service-Key, 8 s timeout"| AI["Explanation service FastAPI<br/>binds 127.0.0.1"]
+  AI --> RET["Retrieve bylaw passages<br/>(pgvector similarity)"]
+  RET --> GEN["Generate a short explanation<br/>from evidence only"]
+  GEN --> AI
+  AI -->|"text and cited passages"| API
+  API --> CO
+  FR["Forecast row and lines<br/>(read by the Node API)"] --> API
+  style AI stroke-dasharray: 5 5
+  style RET stroke-dasharray: 5 5
+  style GEN stroke-dasharray: 5 5
