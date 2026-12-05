@@ -362,6 +362,6 @@ Written in the transaction of the change they announce. Types and audiences (the
 |---|---|---|
 | `advisor_assignment` | The student (only if they have signed in once), the new advisor, and the previous advisor when the student moved or was removed | `audience` (`student` / `advisor` / `previous_advisor`), `action` (`assigned` / `transferred` / `unassigned`), `student_id`, `student_name`, `university_id`, `advisor_name` |
 | `forecast_ready` | Every active coordinator, when a run is stored | `run_id`, `term_type`, `academic_year`; link to the run |
-| `offering_decision` | Every active coordinator, when a decision is saved | `audience: "coordinator"`, `course_code`, `term` |
+| `offering_decision` | Every active coordinator, when a decision is saved. When the decision changed and a forecast row backs it: the signed-in students with a positive p in that row (`audience: "student"`), and each advisor with assigned students among them (`audience: "advisor"`, `student_count`) | `audience`, `course_code`, `term` (`student_count` for advisors) |
 
-Not produced yet: the student and advisor audiences of `offering_decision` (the frontend has the text; they need each student's plan to find who is affected), account, import and data-gap events, and `conflict` (no timetable in Phase 1).
+Not produced yet: account, import and data-gap events, and `conflict` (no timetable in Phase 1).

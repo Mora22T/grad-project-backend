@@ -2,7 +2,7 @@ import { query } from "../config/db.js";
 import { orderBy } from "../utils/list.js";
 import { transaction } from "../utils/transaction.js";
 import { changes, recordAudit } from "./audit.service.js";
-import { notify, termLabel, userIdsWithRole } from "./notification.service.js";
+import { decisionAudiences, notify, termLabel, userIdsWithRole } from "./notification.service.js";
 
 // The coordinator's opening decision per course and term: three yes/no flags
 // (lecture, tutorial, lab). It never stores section counts. Implied sections are read
@@ -150,6 +150,28 @@ export async function saveDecision(
       link: "/coordinator/decisions",
       params: { audience: "coordinator", course_code: code, term: termLabel(...term.split(" ")) },
     });
+    // The students and advisors the forecast counted for this course hear only when the
+    // decision actually changed, and only when a forecast row backs it.
+    if (changed.length && forecastRowId !== null) {
+      const niceTerm = termLabel(...term.split(" "));
+      const { studentUserIds, advisors } = await decisionAudiences(client, forecastRowId);
+      await notify(client, studentUserIds, {
+        type: "offering_decision",
+        title: "Course opening decision updated",
+        body: `The opening decision for ${code}, ${niceTerm}, was updated.`,
+        link: "/student/expected-offerings",
+        params: { audience: "student", course_code: code, term: niceTerm },
+      });
+      for (const advisor of advisors) {
+        await notify(client, [advisor.user_id], {
+          type: "offering_decision",
+          title: "Advisee course decision updated",
+          body: `An opening decision for ${code}, ${niceTerm}, affects ${advisor.student_count} of your advisees.`,
+          link: "/advisor/offerings",
+          params: { audience: "advisor", course_code: code, term: niceTerm, student_count: advisor.student_count },
+        });
+      }
+    }
     return decisionId;
   });
 }

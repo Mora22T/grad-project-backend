@@ -15,6 +15,7 @@ const { hashPassword } = await import("../src/services/user.service.js");
 // lab, and one stored forecast row for it: 2.05 headcount -> 1 lecture, 0 tutorials.
 const COORDINATOR = "zz_test_decisions_coord";
 const STUDENT = "zz_test_decisions_student";
+const ADVISOR = "zz_test_decisions_advisor";
 const PASSWORD = "decision-pass-123";
 const RUN_ID = randomUUID();
 let course;
@@ -36,14 +37,22 @@ async function cleanUp() {
       [course.id, term.id],
     );
   }
+  await pool.query(
+    "DELETE FROM forecast_line WHERE offering_forecast_id IN (SELECT id FROM offering_forecast WHERE forecast_run_id = $1)",
+    [RUN_ID],
+  );
   await pool.query("DELETE FROM offering_forecast WHERE forecast_run_id = $1", [
     RUN_ID,
   ]);
+  await pool.query(
+    "DELETE FROM advisor_assignment WHERE advisor_user_id IN (SELECT id FROM app_user WHERE username = $1)",
+    [ADVISOR],
+  );
   await pool.query("DELETE FROM audit_event WHERE actor_username = ANY($1)", [
     [COORDINATOR, STUDENT],
   ]);
   await pool.query("DELETE FROM app_user WHERE username = ANY($1)", [
-    [COORDINATOR, STUDENT],
+    [COORDINATOR, STUDENT, ADVISOR],
   ]);
 }
 
@@ -104,6 +113,24 @@ before(async () => {
     `INSERT INTO app_user (role, student_id, username, password_hash)
      VALUES ('student', $1, $2, $3)`,
     [studentRow.id, STUDENT, hash],
+  );
+  // The student is counted in the course's forecast row and has an advisor, so a decision
+  // on that course reaches both.
+  await pool.query(
+    `INSERT INTO forecast_line (offering_forecast_id, student_id, rule_number, p)
+     VALUES ($1, $2, 5, 1)`,
+    [forecastId, studentRow.id],
+  );
+  const advisorRow = (
+    await pool.query(
+      `INSERT INTO app_user (role, username, password_hash, full_name)
+       VALUES ('advisor', $1, $2, 'Dr. Test Advisor') RETURNING id`,
+      [ADVISOR, hash],
+    )
+  ).rows[0];
+  await pool.query(
+    "INSERT INTO advisor_assignment (student_id, advisor_user_id) VALUES ($1, $2)",
+    [studentRow.id, advisorRow.id],
   );
 
   const login = await call("POST", "/api/auth/login", {
@@ -186,6 +213,32 @@ test("matching the implied sections needs no notes; approver comes from the sess
   assert.equal(rows.length, 1);
   assert.equal(rows[0].params.audience, "coordinator");
   assert.equal(rows[0].params.course_code, course.code);
+
+  const heard = await pool.query(
+    `SELECT u.username, n.params FROM notification n JOIN app_user u ON u.id = n.user_id
+      WHERE u.username = ANY($1) AND n.type = 'offering_decision'`,
+    [[STUDENT, ADVISOR]],
+  );
+  const byUser = Object.fromEntries(heard.rows.map((r) => [r.username, r.params]));
+  assert.equal(byUser[STUDENT].audience, "student");
+  assert.equal(byUser[ADVISOR].audience, "advisor");
+  assert.equal(byUser[ADVISOR].student_count, 1);
+});
+
+test("a save that changes nothing notifies no one again", async () => {
+  const count = () =>
+    pool
+      .query("SELECT count(*)::int AS n FROM notification WHERE type = 'offering_decision'")
+      .then((r) => r.rows[0].n);
+  const before = await count();
+  const same = await decide({
+    course_id: course.id,
+    academic_term_id: term.id,
+    lecture_open: true,
+    tutorial_open: false,
+  });
+  assert.equal(same.status, 200);
+  assert.equal(await count(), before + 1, "only the coordinator's own save notice");
 });
 
 test("differing from the implied sections needs notes, then updates the same row", async () => {
