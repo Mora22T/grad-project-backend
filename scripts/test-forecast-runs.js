@@ -121,8 +121,9 @@ test("a run follows the baseline rules and stores only rules 1-6 and unresolved 
   assert.equal(res.json.information_cutoff_term_id, cutoff);
   assert.equal(res.json.method_label, "phase1-baseline v1");
   assert.ok(res.json.course_count > 0);
-  // SYN-0001, -0002, -0003 have no track, English path or math path: no sheet demand.
-  assert.ok(res.json.students_without_template >= 3);
+  // SYN-0002 and -0003 have no English or math path: no sheet demand. SYN-0001 has no track
+  // and matches the General sheet (null-track rule, 2026-12-05).
+  assert.ok(res.json.students_without_template >= 2);
 
   const lines = await pool.query(
     `SELECT l.rule_number, l.is_unresolved, l.p FROM forecast_line l
@@ -270,4 +271,43 @@ test("run list, course rows and course detail have the coordinator shapes", asyn
     ).status,
     400,
   );
+});
+
+test("carry-over: only a failed or withdrawn course of the previous year joins the slots", async () => {
+  const { slotForStudent } = await import(
+    "../src/services/forecastRulesEngine.service.js"
+  );
+  const slot = (id, year, course) => ({
+    plan_template_id: 1,
+    study_year: year,
+    term_type: "fall",
+    course_id: course,
+    position: id,
+  });
+  const data = {
+    slots: [slot(1, 1, 10), slot(2, 2, 20), slot(3, 2, 21), slot(4, 3, 30)],
+  };
+  const student = { plan_template_id: 1 };
+  const target = { academic_year: 2026, term_type: "fall" };
+  // Four regular semesters before the target: study year 3.
+  const terms = [
+    [2024, "fall"],
+    [2025, "spring"],
+    [2025, "fall"],
+    [2026, "spring"],
+  ];
+  const attempt = (course, state, i) => ({
+    course_id: course,
+    attempt_state: state,
+    academic_year: terms[i][0],
+    term_type: terms[i][1],
+  });
+  const attempts = [
+    attempt(10, "failed", 0), // year 1: too old
+    attempt(20, "failed", 1), // year 2: carried over
+    attempt(21, "passed", 2), // year 2: passed
+    attempt(0, "passed", 3),
+  ];
+  const ids = slotForStudent(student, data, target, attempts).map((s) => s.course_id);
+  assert.deepEqual(ids, [20, 30]);
 });

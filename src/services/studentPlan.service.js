@@ -2,7 +2,7 @@ import { query } from "../config/db.js";
 import { AppError } from "../utils/AppError.js";
 import { getAcademicRecord } from "./student.service.js";
 import {
-  countRegularSemestersBeforeTarget,
+  planningPosition,
   evaluateRequisites,
   matchCreditLimit,
 } from "./forecastRulesEngine.utils.js";
@@ -255,22 +255,6 @@ async function loadStudent(studentId) {
 // Calendar order inside a year is spring, summer, fall (plan sheets use fall, spring, summer).
 const CALENDAR = { spring: 1, summer: 2, fall: 3 };
 const termRank = (year, type) => Number(year) * 10 + (CALENDAR[type] ?? 9);
-
-// Study year of the planning term from the regular (fall/spring) semesters before it.
-// Summer belongs to the year whose spring it follows.
-function planningPosition(attempts, term) {
-  const regular = countRegularSemestersBeforeTarget(attempts, term);
-  const studyYear =
-    term.term_type === "summer"
-      ? Math.max(1, Math.ceil(regular / 2))
-      : Math.floor(regular / 2) + 1;
-  return {
-    study_year: studyYear,
-    term_type: term.term_type,
-    ordinal: regular + 1,
-    regular,
-  };
-}
 
 const ELIGIBILITY = {
   satisfied: "eligible",
