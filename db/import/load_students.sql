@@ -25,7 +25,8 @@
 --   track         = old_cs CS students only: CS-BigData&DataScience -> big_data; otherwise inferred from the
 --                   student's courses (step 4b): only Media courses -> media, only Big Data -> big_data, both ->
 --                   general, none -> NULL. bylaw_2025 students and program NULL get NULL;
---   english_path  = CS students only: ENGL001/001A/002/003 -> intensive, else ENGL101 -> english_1, else NULL;
+--   english_path  = CS students only: ENGL001/001A/002/003 -> intensive, else ENGL101 -> english_1, else ENGL102
+--                   (placed straight into English 2, no English 1 or intensive row in the file) -> english_1, else NULL;
 --   math_path     = CS students only: MATH100/MATH001 -> precalculus, else MATH111 -> calculus_1, else NULL;
 --                   MATH111I and MATH112I are not evidence (meaning unknown) and are only counted.
 --   Any row of the student counts as evidence, whatever the grade (also F, W, I, blank).
@@ -209,6 +210,10 @@ INSERT INTO path_evidence (code_norm, path_kind, path_value, rank) VALUES
   ('ENGL002', 'english', 'intensive', 1),
   ('ENGL003', 'english', 'intensive', 1),
   ('ENGL101', 'english', 'english_1', 2),
+  -- 52 CS students took ENGL102 in their first regular semester with no ENGL001/101 row (placement). The english_1
+  -- sheet is the nearest: it holds ENGL102 one term after the start. Replays 2024-fall to 2026-fall, mean WAPE 0.384
+  -- -> 0.369, bias -0.115 -> -0.048. Proposal, not confirmed by the doctor (Omar, 2026-12-05).
+  ('ENGL102', 'english', 'english_1', 3),
   ('MATH100', 'math', 'precalculus', 1),
   ('MATH001', 'math', 'precalculus', 1),
   ('MATH111', 'math', 'calculus_1', 2);
