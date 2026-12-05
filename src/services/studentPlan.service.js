@@ -19,7 +19,8 @@ const ELECTIVE_BOX_CREDITS = 3;
 const termOrderSql = (alias) =>
   `(${alias}.academic_year * 10 + CASE ${alias}.term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 ELSE 3 END)`;
 
-// The planning term: the requested one, else the target term of the newest forecast run,
+// The planning term: the requested one, else the one the coordinator set, else the target
+// term of the newest forecast run,
 // else the newest term (assumption until Backend B names the planning term, BRIEF §11).
 export async function resolvePlanningTerm(termId) {
   if (termId) {
@@ -43,7 +44,7 @@ export async function resolvePlanningTerm(termId) {
        FROM academic_term t
        LEFT JOIN LATERAL (SELECT max(created_at) AS at FROM offering_forecast f
                            WHERE f.academic_term_id = t.id) run ON true
-      ORDER BY run.at DESC NULLS LAST, ${termOrderSql("t")} DESC
+      ORDER BY t.is_planning_term DESC, run.at DESC NULLS LAST, ${termOrderSql("t")} DESC
       LIMIT 1`,
   );
   return rows[0] ?? null;

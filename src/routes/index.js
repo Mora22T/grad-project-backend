@@ -172,7 +172,10 @@ import {
   decisionHistoryQuerySchema,
   getBylawReference,
   getCoordinatorTerms,
+  getCourseRules,
   getDecisionHistory,
+  planningTermSchema,
+  putPlanningTerm,
   getStudyPlanBaseline,
   getStudyPlanBaselineTemplate,
 } from "../controllers/coordinatorReads.controller.js";
@@ -364,6 +367,13 @@ apiRouter.post(
   postUnassign,
 );
 apiRouter.get("/coordinator/terms", ...coordinator, getCoordinatorTerms);
+apiRouter.put(
+  "/coordinator/planning-term",
+  ...coordinator,
+  validate({ body: planningTermSchema }),
+  putPlanningTerm,
+);
+apiRouter.get("/courses/:courseId/rules", ...coordinator, getCourseRules);
 apiRouter.get(
   "/coordinator/bylaw-reference",
   ...coordinator,

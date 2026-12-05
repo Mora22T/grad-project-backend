@@ -16,7 +16,7 @@ Paths are relative to `/api`. `:id`-style parts are path parameters. Query strin
 ## What this means for each screen owner
 
 - **Admin (Omar):** every call is built. Imports, snapshots and faculty answer empty lists (no tables yet), and creating an import or snapshot answers `501 NOT_AVAILABLE`. The real import pipeline is Omar's (decided 2026-12-01).
-- **Coordinator (Abdelrahman):** every call is built except course rules (`GET /courses/:courseId/rules`, Ayman) and explanations (`POST /explanations`, waits for FastAPI). Those two pages show "Not connected yet".
+- **Coordinator (Abdelrahman):** every call is built except explanations (`POST /explanations`, waits for FastAPI), which shows "Not connected yet".
 - **Advisor:** all six advisor calls are built and wired (read-only views over assigned students). Advisor assignment (coordinators and admins) is built and wired.
 - **Student (Hamza):** sign-in by university ID, the academic record, dashboard, my courses and expected offerings are built and wired. There is no student password signup and no password reset (both dropped).
 - **Shared pages (Hamza):** profile uses `GET /me` and `PATCH /me/onboarding`. Notifications and help have no backend yet; Hamza owns them (decided 2026-12-01).
@@ -70,7 +70,7 @@ Screen owner: Abdelrahman.
 | `GET /coordinator/study-plan-baseline` | `coordinator/studyPlans.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
 | `GET /coordinator/study-plan-baseline/:templateId` | `coordinator/studyPlans.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
 | `GET /coordinator/terms` | `coordinator/terms.js` | Built | See [api-contract.md](api-contract.md#proposed-coordinator-reads). Merged before Backend B's review |
-| `GET /courses/:courseId/rules` | `coordinator/rules.js` | Planned, Ayman |  |
+| `GET /courses/:courseId/rules` | `coordinator/rules.js` | Built | Omar, 2026-12-05 |
 | `GET /data-gaps` | `coordinator/dataGaps.js` | Built |  |
 | `GET /forecast-runs` | `coordinator/forecastRuns.js` | Built |  |
 | `POST /forecast-runs` | `coordinator/forecastRuns.js` | Built |  |

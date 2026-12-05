@@ -3,7 +3,12 @@ import { allBylawRows, getBylaw } from "./adminBylaws.service.js";
 import { listCreditLimits } from "./adminCreditLimits.service.js";
 import { getGradeScale } from "./adminGradeScales.service.js";
 import { loadAll, toTemplateRow } from "./adminStudyPlans.service.js";
+import { getCourse } from "./adminCourses.service.js";
 import { allTerms } from "./adminTerms.service.js";
+import { recordAudit } from "./audit.service.js";
+import { resolvePlanningTerm } from "./studentPlan.service.js";
+import { AppError } from "../utils/AppError.js";
+import { transaction } from "../utils/transaction.js";
 import { sortAndPage } from "../utils/list.js";
 
 // Read-only coordinator views over data the admin pages already read (terms, bylaws,
@@ -11,17 +16,41 @@ import { sortAndPage } from "../utils/list.js";
 // Shapes follow docs/api-contract.md "Proposed coordinator reads". A value with no source
 // in the database is null, never filled in.
 
-// GET /api/coordinator/terms: the term picker, newest first. The planning term, the
-// default cutoff and the latest completed run wait on Backend B's answers, so they are null.
+// GET /api/coordinator/terms: the term picker, newest first. is_finalised: the term has
+// results and no blank-grade (active) attempts, so it is a safe information cutoff.
+// default_cutoff_term_id: the newest finalised term before the planning term.
 export async function coordinatorTerms() {
-  const [terms, runs] = await Promise.all([
+  const [terms, runs, finalised, planning] = await Promise.all([
     allTerms(),
     query(
-      `SELECT academic_term_id::int AS term_id, count(DISTINCT forecast_run_id)::int AS n
-         FROM offering_forecast GROUP BY academic_term_id`,
+      `SELECT DISTINCT ON (academic_term_id) academic_term_id::int AS term_id,
+              forecast_run_id::text AS run_id
+         FROM offering_forecast ORDER BY academic_term_id, created_at DESC`,
     ),
+    query(
+      `SELECT academic_term_id::int AS term_id FROM enrollment
+        GROUP BY academic_term_id
+       HAVING count(*) FILTER (WHERE attempt_state = 'active') = 0`,
+    ),
+    resolvePlanningTerm(),
   ]);
-  const runCount = new Map(runs.rows.map((r) => [r.term_id, r.n]));
+  const runCounts = await query(
+    `SELECT academic_term_id::int AS term_id, count(DISTINCT forecast_run_id)::int AS n
+       FROM offering_forecast GROUP BY academic_term_id`,
+  );
+  const runCount = new Map(runCounts.rows.map((r) => [r.term_id, r.n]));
+  const latestRun = new Map(runs.rows.map((r) => [r.term_id, r.run_id]));
+  const done = new Set(finalised.rows.map((r) => r.term_id));
+  const { rows: flagged } = await query(
+    "SELECT id::int AS id FROM academic_term WHERE is_planning_term",
+  );
+  const planningId = planning?.id ?? null;
+  const planningTerm = terms.find((t) => t.id === planningId);
+  const cutoff = planningTerm
+    ? terms
+        .filter((t) => t.chronological < planningTerm.chronological && done.has(t.id))
+        .sort((a, b) => b.chronological - a.chronological)[0]
+    : null;
   const items = terms
     .sort((a, b) => b.chronological - a.chronological)
     .map((t) => ({
@@ -32,16 +61,80 @@ export async function coordinatorTerms() {
       starts_on: t.starts_on,
       ends_on: t.ends_on,
       registration_locked: t.registration_locked,
-      is_planning_term: false,
+      is_planning_term: t.id === planningId,
+      is_finalised: done.has(t.id),
       run_count: runCount.get(t.id) ?? 0,
-      latest_completed_run_id: null,
+      latest_completed_run_id: latestRun.get(t.id) ?? null,
       decision_count: t.decision_count,
     }));
   return {
     items,
     total: items.length,
-    planning_term_id: null,
-    default_cutoff_term_id: null,
+    planning_term_id: planningId,
+    planning_term_is_set: flagged.length > 0,
+    default_cutoff_term_id: cutoff?.id ?? null,
+  };
+}
+
+// PUT /api/coordinator/planning-term: the coordinator picks the planning term. One term
+// holds the flag at a time. Audited with the term it replaced.
+export async function setPlanningTerm(req, termId) {
+  return transaction(async (client) => {
+    const {
+      rows: [term],
+    } = await client.query(
+      "SELECT id::int AS id, academic_year, term_type FROM academic_term WHERE id = $1",
+      [termId],
+    );
+    if (!term) throw new AppError(404, "NOT_FOUND", "Term not found.");
+    const {
+      rows: [before],
+    } = await client.query(
+      "SELECT id::int AS id, academic_year, term_type FROM academic_term WHERE is_planning_term",
+    );
+    if (before?.id === term.id) return { planning_term_id: term.id, unchanged: true };
+    await client.query("UPDATE academic_term SET is_planning_term = false WHERE is_planning_term");
+    await client.query("UPDATE academic_term SET is_planning_term = true WHERE id = $1", [term.id]);
+    const name = (t) => (t ? `${t.term_type} ${t.academic_year}` : null);
+    await recordAudit(
+      client,
+      req,
+      "planning_term.set",
+      { type: "academic_term", id: term.id, label: name(term) },
+      `Planning term set to ${name(term)}.`,
+      { details: { planning_term: { from: name(before), to: name(term) } } },
+    );
+    return { planning_term_id: term.id, unchanged: false };
+  });
+}
+
+// GET /api/courses/:courseId/rules: the stored requisite groups of one course (same
+// group number = AND, different groups = OR), as the rule reference page reads them.
+export async function courseRules(courseId) {
+  const course = await getCourse(courseId);
+  if (!course) throw new AppError(404, "NOT_FOUND", "Course not found.");
+  return {
+    course_id: course.id,
+    course: {
+      id: course.id,
+      code: course.code,
+      title: course.title,
+      credits: course.credits,
+      bylaw_id: course.bylaw_id,
+      bylaw_code: course.bylaw_code,
+    },
+    groups: course.requisite_groups.map((g) => ({
+      group_number: g.group_number,
+      requisites: g.items.map((r) => ({
+        id: r.id,
+        requisite_type: r.requisite_type,
+        min_credits_passed: r.min_credits_passed,
+        required_course: r.required_course,
+        standing_band: r.standing_band,
+        placement: r.placement,
+        source_reference: r.source_reference,
+      })),
+    })),
   };
 }
 
