@@ -242,12 +242,21 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
   return { target, cutoff, students, attemptsByStudent, perBylaw, historicalByBylaw, courseById, targetPreviousOrder };
 }
 
-function slotForStudent(student, bylawData, targetTerm, attempts) {
+// The sheet slots a student can register from: this term's slot, plus course slots of the same
+// term type from the previous study year that the student attempted and did not pass (carry-over:
+// failed or withdrawn). A course never attempted is not carried over: it is mostly a data gap
+// (placement, skipped codes), not demand. Only the previous year: on Fall 2026 it gave the
+// lowest error (older years over-count). shortcut: only same-term-type slots, so an earlier
+// spring course owed in a fall run waits for the next spring; upgrade if the coordinator wants it.
+export function slotForStudent(student, bylawData, targetTerm, attempts) {
   if (!student.plan_template_id) return [];
   const { study_year: studyYear } = planningPosition(attempts, targetTerm);
+  const passed = new Set(attempts.filter((a) => a.attempt_state === "passed").map((a) => asId(a.course_id)));
+  const owed = new Set(attempts.filter((a) => ["failed", "withdrawn"].includes(a.attempt_state)).map((a) => asId(a.course_id)));
   return bylawData.slots.filter((slot) => asId(slot.plan_template_id) === asId(student.plan_template_id)
-    && Number(slot.study_year) === studyYear
-    && normalized(slot.term_type) === normalized(targetTerm.term_type));
+    && normalized(slot.term_type) === normalized(targetTerm.term_type)
+    && (Number(slot.study_year) === studyYear
+      || (Number(slot.study_year) === studyYear - 1 && slot.course_id != null && owed.has(asId(slot.course_id)) && !passed.has(asId(slot.course_id)))));
 }
 
 function buildElectiveState(slot, bylawData, attempts) {
