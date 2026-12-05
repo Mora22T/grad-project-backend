@@ -1,0 +1,14 @@
+flowchart TB
+  L["Landing"] --> LG["Sign in"]
+  LG -->|"university ID"| S0
+  LG -->|"username, password"| X0
+  subgraph STU["Student"]
+    S0["Dashboard"] --> S1["Academic data"]
+    S1 --> S2["My courses"]
+    S2 --> S3["Expected offerings"]
+  end
+  subgraph ADV["Advisor"]
+    X0["Dashboard"] --> A1["Students"]
+    A1 --> A2["Overview and courses"]
+    A2 --> A3["Offerings"]
+  end

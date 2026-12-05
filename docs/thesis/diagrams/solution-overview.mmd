@@ -1,0 +1,10 @@
+flowchart TB
+  A["Registration extract<br/>students, courses, grades"] --> B["Import and validation<br/>batches, issues, snapshot"]
+  B --> C["Rules engine<br/>eligibility, credit caps,<br/>attempt state"]
+  R["Reference data<br/>bylaws, study plans,<br/>prerequisites, caps"] --> C
+  C --> D["Demand forecast<br/>probability p per<br/>student and course"]
+  D --> E["Headcount and<br/>implied sections"]
+  E --> F["Coordinator decision<br/>open or close lecture,<br/>tutorial, lab"]
+  F --> G["Student and advisor views,<br/>notifications, audit log"]
+  H["Explanation layer<br/>designed, not built"] -.-> E
+  style H stroke-dasharray: 5 5

@@ -1,0 +1,10 @@
+sequenceDiagram
+  actor C as Coordinator
+  participant A as Node API
+  participant D as PostgreSQL
+  C->>A: PUT /offering-decisions<br/>open or close flags
+  A->>A: approver from session,<br/>section counts refused
+  A->>D: upsert decision
+  A->>D: audit event, before and after
+  A->>D: notify coordinators,<br/>students, advisors
+  A-->>C: saved decision with<br/>implied sections

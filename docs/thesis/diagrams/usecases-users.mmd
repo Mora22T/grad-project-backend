@@ -1,0 +1,19 @@
+flowchart LR
+  ST(["Student"])
+  AD(["Advisor"])
+  subgraph SYS["ACOPS: student and advisor use cases"]
+    U1["UC-01 Sign in"]
+    U2["UC-02 View my plan and<br/>remaining courses"]
+    U3["UC-03 View expected<br/>offerings"]
+    U4["UC-04 View assigned students<br/>and their records"]
+    U5["UC-05 View offering information<br/>for advisees"]
+    U13["UC-13 Read notifications"]
+  end
+  ST --> U1
+  ST --> U2
+  ST --> U3
+  ST --> U13
+  AD --> U1
+  AD --> U4
+  AD --> U5
+  AD --> U13

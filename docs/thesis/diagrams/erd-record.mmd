@@ -1,0 +1,28 @@
+erDiagram
+  student }o--|| bylaw : follows
+  student ||--o{ enrollment : has
+  course ||--o{ enrollment : taken_as
+  academic_term ||--o{ enrollment : in
+  academic_term ||--o{ offering_forecast : target
+  course ||--o{ offering_forecast : forecast_for
+  offering_forecast ||--o{ forecast_line : evidence
+  student ||--o{ forecast_line : counted_in
+  offering_forecast ||--o| offering_decision : informs
+  student {
+    bigint id PK
+    varchar university_id
+    int cohort_year
+    varchar status
+  }
+  enrollment {
+    varchar letter
+    varchar attempt_state
+  }
+  offering_forecast {
+    numeric predicted_headcount
+    int implied_lecture_sections
+  }
+  forecast_line {
+    smallint rule_number
+    numeric p
+  }

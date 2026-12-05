@@ -1,0 +1,7 @@
+flowchart TB
+  S(["One student, one course"]) --> A["Exclusions<br/>rule 0: elective not chosen, p = 0<br/>rule 1: not offered this term type, p = 0"]
+  A --> B["History checks<br/>rule 2: already passed, repeat rate<br/>rule 3: prerequisite failed, p = 0"]
+  B --> C["Probability<br/>rule 4: taking it now, fail rate<br/>rule 5: eligible and on sheet, p = 1<br/>rule 6: prerequisites in progress, pass rates"]
+  C --> D["Rule 7: anything else, p = 0"]
+  C --> E["Credit cap walk in sheet order<br/>trim what exceeds the cap"]
+  E --> F["Sum p per course = headcount<br/>ceil of headcount / class size<br/>= implied sections"]
