@@ -9,8 +9,13 @@
 -- Then the 4 general templates (team decision, Omar, 2026-11-28; data gap old_general_track_big_data_copy):
 -- each is the Big Data sheet of its english/math pair, slot by slot, with CSCI 461 (Year 3 Spring), CSCI 467
 -- (Year 4 Spring #1) and the Big Data technical elective (Year 4 Spring #4) replaced by the "General track
--- elective" pool, plus a 4th general box in Year 4 Spring after the sheet's last printed "#" (8 on the
--- Intensive sheets, 7 on the ENGL1 sheets). Their "XXXX XXX" box is copied from the Big Data sheet like any box.
+-- elective" pool: 3 general boxes, 9 credits, one per Big Data track box (team decision (Omar, 2026-12-01); the
+-- bylaw's 12 credit hours is the open data gap old_general_track_elective_credits). Their "XXXX XXX" box is
+-- copied from the Big Data sheet like any box. The 4th general box seeded before 2026-12-01 in Year 4 Spring after
+-- the sheet's last printed "#" (position 8 on the Intensive templates, 7 on the ENGL1 templates) gets no slot
+-- and the second DELETE removes it from databases seeded before. It matches the exact row (template, year,
+-- term, position and the "General track elective" pool): a 4th box an admin changed or moved is not matched,
+-- stays, and the count check at the end stops the seed, so this file rolls back.
 DELETE FROM plan_slot ps
 USING plan_template pt, bylaw b, course c
 WHERE pt.id = ps.plan_template_id
@@ -23,6 +28,24 @@ WHERE pt.id = ps.plan_template_id
   AND c.id = ps.course_id
   AND c.bylaw_id = b.id
   AND c.code = 'NSCI 102';
+
+DELETE FROM plan_slot ps
+USING plan_template pt, bylaw b, elective_pool ep, (VALUES
+    ('Science_Intensive_General', 4, 'spring', 8),
+    ('Math_Intensive_General', 4, 'spring', 8),
+    ('Science_ENGL1_General', 4, 'spring', 7),
+    ('Math_ENGL1_General', 4, 'spring', 7)
+  ) AS d (source_sheet, study_year, term_type, position)
+WHERE pt.id = ps.plan_template_id
+  AND b.id = pt.bylaw_id
+  AND b.code = 'old_cs'
+  AND pt.source_sheet = d.source_sheet
+  AND ps.study_year = d.study_year
+  AND ps.term_type = d.term_type
+  AND ps.position = d.position
+  AND ep.id = ps.elective_pool_id
+  AND ep.bylaw_id = b.id
+  AND ep.name = 'General track elective';
 
 INSERT INTO plan_slot (
   plan_template_id,
@@ -449,15 +472,14 @@ FROM (VALUES
   ('Science_Intensive_General', 3, 'spring', 3, 'CSCI 419', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H29 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_Intensive_General', 3, 'spring', 4, 'CSCI 217', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H30 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_Intensive_General', 3, 'spring', 5, 'CSCI 463', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H31 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Science_Intensive_General', 3, 'spring', 6, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H32 (CSCI 461); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
-  ('Science_Intensive_General', 4, 'spring', 1, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H38 (CSCI 467); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
+  ('Science_Intensive_General', 3, 'spring', 6, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H32 (CSCI 461); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
+  ('Science_Intensive_General', 4, 'spring', 1, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H38 (CSCI 467); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
   ('Science_Intensive_General', 4, 'spring', 2, 'CSCI 490', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H39 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_Intensive_General', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H40 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Science_Intensive_General', 4, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H41 (Big Data track technical elective); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
+  ('Science_Intensive_General', 4, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H41 (Big Data track technical elective); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
   ('Science_Intensive_General', 4, 'spring', 5, 'SSCI 105', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H42 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_Intensive_General', 4, 'spring', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI") (copied to the general plan: team decision (Omar, 2026-11-28)); pool General education elective: team decision (Omar, 2026-11-28)'),
   ('Science_Intensive_General', 4, 'spring', 7, 'NSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H44 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Science_Intensive_General', 4, 'spring', 8, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box added after the last printed box of CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_bigdata, H44 (Year 4 Spring); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
   ('Science_ENGL1_General', 1, 'fall', 1, 'CSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B5 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_ENGL1_General', 1, 'fall', 2, 'CSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B6 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_ENGL1_General', 1, 'fall', 3, 'ENGL 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, B7 (copied to the general plan: team decision (Omar, 2026-11-28))'),
@@ -496,15 +518,14 @@ FROM (VALUES
   ('Science_ENGL1_General', 3, 'spring', 1, 'CSCI 315', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H27 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_ENGL1_General', 3, 'spring', 2, 'CSCI 305', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H28 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_ENGL1_General', 3, 'spring', 3, 'CSCI 419', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H29 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Science_ENGL1_General', 3, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H30 (CSCI 461); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
+  ('Science_ENGL1_General', 3, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H30 (CSCI 461); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
   ('Science_ENGL1_General', 3, 'spring', 5, 'CSCI 463', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H31 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_ENGL1_General', 3, 'spring', 6, 'SSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H32 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Science_ENGL1_General', 4, 'spring', 1, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H38 (CSCI 467); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
+  ('Science_ENGL1_General', 4, 'spring', 1, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H38 (CSCI 467); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
   ('Science_ENGL1_General', 4, 'spring', 2, 'CSCI 490', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H39 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Science_ENGL1_General', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H40 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Science_ENGL1_General', 4, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H41 (Big Data track technical elective); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
+  ('Science_ENGL1_General', 4, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H41 (Big Data track technical elective); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
   ('Science_ENGL1_General', 4, 'spring', 5, 'SSCI 105', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, H42 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Science_ENGL1_General', 4, 'spring', 7, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box added after the last printed box of CS-StudyPlan_Sep 24.xlsx, sheet Science_ENGL1_Bigdata, G43 (Year 4 Spring); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
   ('Math_ENGL1_General', 1, 'fall', 1, 'CSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, B5 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_ENGL1_General', 1, 'fall', 2, 'CSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, B6 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_ENGL1_General', 1, 'fall', 3, 'ENGL 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, B7 (copied to the general plan: team decision (Omar, 2026-11-28))'),
@@ -542,15 +563,14 @@ FROM (VALUES
   ('Math_ENGL1_General', 3, 'spring', 1, 'CSCI 315', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H27 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_ENGL1_General', 3, 'spring', 2, 'CSCI 305', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H28 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_ENGL1_General', 3, 'spring', 3, 'CSCI 419', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H29 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Math_ENGL1_General', 3, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H30 (CSCI 461); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
+  ('Math_ENGL1_General', 3, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H30 (CSCI 461); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
   ('Math_ENGL1_General', 3, 'spring', 5, 'CSCI 463', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H31 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_ENGL1_General', 3, 'spring', 6, 'SSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H32 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Math_ENGL1_General', 4, 'spring', 1, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H38 (CSCI 467); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
+  ('Math_ENGL1_General', 4, 'spring', 1, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H38 (CSCI 467); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
   ('Math_ENGL1_General', 4, 'spring', 2, 'CSCI 490', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H39 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_ENGL1_General', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H40 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Math_ENGL1_General', 4, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H41 (Big Data track technical elective); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
+  ('Math_ENGL1_General', 4, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H41 (Big Data track technical elective); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
   ('Math_ENGL1_General', 4, 'spring', 5, 'SSCI 105', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, H42 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Math_ENGL1_General', 4, 'spring', 7, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box added after the last printed box of CS-StudyPlan_Sep 24.xlsx, sheet Math_ENGL1_Bigdata, G43 (Year 4 Spring); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
   ('Math_Intensive_General', 1, 'fall', 1, 'CSCI 101', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, B5 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_Intensive_General', 1, 'fall', 2, 'CSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, B6 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_Intensive_General', 1, 'fall', 3, 'ENGL 001', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, B7 (copied to the general plan: team decision (Omar, 2026-11-28))'),
@@ -589,15 +609,14 @@ FROM (VALUES
   ('Math_Intensive_General', 3, 'spring', 3, 'CSCI 419', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H29 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_Intensive_General', 3, 'spring', 4, 'CSCI 217', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H30 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_Intensive_General', 3, 'spring', 5, 'CSCI 463', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H31 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Math_Intensive_General', 3, 'spring', 6, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H32 (CSCI 461); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
-  ('Math_Intensive_General', 4, 'spring', 1, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H38 (CSCI 467); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
+  ('Math_Intensive_General', 3, 'spring', 6, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H32 (CSCI 461); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
+  ('Math_Intensive_General', 4, 'spring', 1, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H38 (CSCI 467); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
   ('Math_Intensive_General', 4, 'spring', 2, 'CSCI 490', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H39 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_Intensive_General', 4, 'spring', 3, 'CSCI 496', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H40 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Math_Intensive_General', 4, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H41 (Big Data track technical elective); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)'),
+  ('Math_Intensive_General', 4, 'spring', 4, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box in place of CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H41 (Big Data track technical elective); 1 general box in Year 3 Spring and 2 in Year 4 Spring, in the places of the Big Data track boxes, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28); 3 general boxes (9 credits), one per Big Data track box: team decision (Omar, 2026-12-01)'),
   ('Math_Intensive_General', 4, 'spring', 5, 'SSCI 105', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H42 (copied to the general plan: team decision (Omar, 2026-11-28))'),
   ('Math_Intensive_General', 4, 'spring', 6, NULL, 'General education elective', 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H43 ("XXXX XXX", "Elective HUMA, SSCI or NSCI") (copied to the general plan: team decision (Omar, 2026-11-28)); pool General education elective: team decision (Omar, 2026-11-28)'),
-  ('Math_Intensive_General', 4, 'spring', 7, 'NSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H44 (copied to the general plan: team decision (Omar, 2026-11-28))'),
-  ('Math_Intensive_General', 4, 'spring', 8, NULL, 'General track elective', 'CS Old Bylaws.pdf, course tables, pp.21-22; elective list, p.30; general elective box added after the last printed box of CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H44 (Year 4 Spring); 1 general box in Year 3 Spring and 3 in Year 4 Spring, not 2 in Semester 7 and 2 in Semester 8 as on the sample study plan p.28, to keep Year 4 Fall within the credit cap: team decision (Omar, 2026-11-28)')
+  ('Math_Intensive_General', 4, 'spring', 7, 'NSCI 102', NULL, 'CS-StudyPlan_Sep 24.xlsx, sheet Math_Intensive_Bigdata, H44 (copied to the general plan: team decision (Omar, 2026-11-28))')
 ) AS v (source_sheet, study_year, term_type, position, course_code, pool_name, source_reference)
 JOIN plan_template pt ON pt.source_sheet = v.source_sheet
 LEFT JOIN course c ON c.bylaw_id = pt.bylaw_id AND c.code = v.course_code
@@ -610,14 +629,15 @@ ON CONFLICT (plan_template_id, study_year, term_type, position) DO UPDATE SET
   source_reference = EXCLUDED.source_reference,
   updated_at = now();
 
--- check: 556 slots (520 course, 36 pool) in the 12 old templates (8 sheets: 368 = 352 course + 16 pool; 4 general:
--- 188 = 168 course + 20 pool), the count of each template, CSCI 207 -> CSCI 112, Science_Intensive_bigdata year 2
+-- check: 552 slots (520 course, 32 pool) in the 12 old templates (8 sheets: 368 = 352 course + 16 pool; 4 general:
+-- 184 = 168 course + 16 pool), the count of each template, CSCI 207 -> CSCI 112, Science_Intensive_bigdata year 2
 -- fall = 19 credits including ECEN 101C, every term's stored credits (course credits + 3 per pool box) = its
 -- expected total, which is the printed term total (general templates: the Big Data total with the general boxes)
 -- except Year 4 Fall of Science_ENGL1_Media and Math_ENGL1_Media (printed 17 with NSCI 102 twice, stored 14),
 -- one "General education elective" box per old template at its "XXXX XXX" place, the 2 deleted B43 NSCI 102 rows
 -- gone and one NSCI 102 slot (Year 3 Fall #4) on those 2 sheets, and each general template = its Big Data template
--- minus CSCI 461, CSCI 467 and the technical elective, plus 4 "General track elective" boxes
+-- minus CSCI 461, CSCI 467 and the technical elective, plus 3 "General track elective" boxes (team decision
+-- (Omar, 2026-12-01); so the 4th box of 2026-11-28 is gone)
 DO $$
 DECLARE
   total_count integer;
@@ -649,10 +669,10 @@ BEGIN
     ('Math_ENGL1_Bigdata', 45),
     ('Math_Intensive_Media', 46),
     ('Math_Intensive_Bigdata', 46),
-    ('Science_Intensive_General', 48),
-    ('Science_ENGL1_General', 47),
-    ('Math_ENGL1_General', 46),
-    ('Math_Intensive_General', 47)
+    ('Science_Intensive_General', 47),
+    ('Science_ENGL1_General', 46),
+    ('Math_ENGL1_General', 45),
+    ('Math_Intensive_General', 46)
   ) AS e (source_sheet, slot_count)
   WHERE e.slot_count <> (
     SELECT count(*) FROM plan_slot ps
@@ -747,7 +767,7 @@ BEGIN
     ('Science_Intensive_General', 3, 'fall', 19, 19),
     ('Science_Intensive_General', 3, 'spring', 18, 18),
     ('Science_Intensive_General', 4, 'fall', 17, 17),
-    ('Science_Intensive_General', 4, 'spring', 22, 22),
+    ('Science_Intensive_General', 4, 'spring', 19, 19),
     ('Science_ENGL1_General', 1, 'fall', 13, 13),
     ('Science_ENGL1_General', 1, 'spring', 19, 19),
     ('Science_ENGL1_General', 2, 'fall', 19, 19),
@@ -755,7 +775,7 @@ BEGIN
     ('Science_ENGL1_General', 3, 'fall', 19, 19),
     ('Science_ENGL1_General', 3, 'spring', 18, 18),
     ('Science_ENGL1_General', 4, 'fall', 17, 17),
-    ('Science_ENGL1_General', 4, 'spring', 16, 16),
+    ('Science_ENGL1_General', 4, 'spring', 13, 13),
     ('Math_ENGL1_General', 1, 'fall', 18, 18),
     ('Math_ENGL1_General', 1, 'spring', 18, 18),
     ('Math_ENGL1_General', 2, 'fall', 18, 18),
@@ -763,7 +783,7 @@ BEGIN
     ('Math_ENGL1_General', 3, 'fall', 16, 16),
     ('Math_ENGL1_General', 3, 'spring', 18, 18),
     ('Math_ENGL1_General', 4, 'fall', 17, 17),
-    ('Math_ENGL1_General', 4, 'spring', 16, 16),
+    ('Math_ENGL1_General', 4, 'spring', 13, 13),
     ('Math_Intensive_General', 1, 'fall', 10, 10),
     ('Math_Intensive_General', 1, 'spring', 17, 17),
     ('Math_Intensive_General', 2, 'fall', 18, 18),
@@ -771,7 +791,7 @@ BEGIN
     ('Math_Intensive_General', 3, 'fall', 19, 19),
     ('Math_Intensive_General', 3, 'spring', 18, 18),
     ('Math_Intensive_General', 4, 'fall', 17, 17),
-    ('Math_Intensive_General', 4, 'spring', 22, 22)
+    ('Math_Intensive_General', 4, 'spring', 19, 19)
   ) AS e (source_sheet, study_year, term_type, printed_total, stored_total)
   WHERE e.stored_total <> (
     SELECT coalesce(sum(c.credits), 0) + 3 * count(ps.elective_pool_id)
@@ -863,11 +883,11 @@ BEGIN
   FROM pair
   WHERE (SELECT string_agg(o.content, ',' ORDER BY o.content) FROM only_big_data o WHERE o.general_sheet = pair.general_sheet)
       IS DISTINCT FROM 'Big Data track technical elective,CSCI 461,CSCI 467'
-    OR (SELECT count(*) FROM only_general o WHERE o.general_sheet = pair.general_sheet AND o.content = 'General track elective') <> 4
-    OR (SELECT count(*) FROM only_general o WHERE o.general_sheet = pair.general_sheet) <> 4;
+    OR (SELECT count(*) FROM only_general o WHERE o.general_sheet = pair.general_sheet AND o.content = 'General track elective') <> 3
+    OR (SELECT count(*) FROM only_general o WHERE o.general_sheet = pair.general_sheet) <> 3;
 
-  IF total_count <> 556 OR course_count <> 520 OR pool_count <> 36 THEN
-    RAISE EXCEPTION 'Expected 556 old plan slots (520 course, 36 pool), found % (% course, % pool)',
+  IF total_count <> 552 OR course_count <> 520 OR pool_count <> 32 THEN
+    RAISE EXCEPTION 'Expected 552 old plan slots (520 course, 32 pool), found % (% course, % pool)',
       total_count, course_count, pool_count;
   END IF;
 
@@ -896,6 +916,6 @@ BEGIN
   END IF;
 
   IF bad_copy_count > 0 THEN
-    RAISE EXCEPTION '% general plan templates are not their Big Data sheet with the 3 track boxes replaced by 4 general boxes', bad_copy_count;
+    RAISE EXCEPTION '% general plan templates are not their Big Data sheet with the 3 track boxes replaced by 3 general boxes', bad_copy_count;
   END IF;
 END $$;

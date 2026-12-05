@@ -214,7 +214,8 @@ test("reports students without a matching plan without exposing their identities
 });
 
 // The old_cs general track (team decision, Omar, 2026-11-28): pool "General track elective",
-// 4 boxes in each of the 4 general templates copied from the Big Data sheets.
+// 3 boxes (9 credits; team decision, Omar, 2026-12-01) in each of the 4 general templates copied
+// from the Big Data sheets.
 const GENERAL = [
   ["Science_Intensive_General", "intensive", "precalculus"],
   ["Science_ENGL1_General", "english_1", "precalculus"],
@@ -263,9 +264,9 @@ test("detects a missing general template", async () => {
   );
 });
 
-test("detects the 12 general credits misread as one box choosing 4", async () => {
+test("detects the 9 general credits misread as one box choosing 3", async () => {
   await withDamage(
-    `UPDATE elective_pool SET choose_count=4 WHERE name='General track elective'`,
+    `UPDATE elective_pool SET choose_count=3 WHERE name='General track elective'`,
     ({ errors }) => {
       assert.ok(
         errors.some(
