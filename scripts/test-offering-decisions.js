@@ -226,9 +226,14 @@ test("matching the implied sections needs no notes; approver comes from the sess
 });
 
 test("a save that changes nothing notifies no one again", async () => {
+  // Only the signed-in coordinator: shared dev accounts (seed 020) add other coordinators.
   const count = () =>
     pool
-      .query("SELECT count(*)::int AS n FROM notification WHERE type = 'offering_decision'")
+      .query(
+        `SELECT count(*)::int AS n FROM notification n JOIN app_user u ON u.id = n.user_id
+          WHERE n.type = 'offering_decision' AND u.username = $1`,
+        [COORDINATOR],
+      )
       .then((r) => r.rows[0].n);
   const before = await count();
   const same = await decide({
