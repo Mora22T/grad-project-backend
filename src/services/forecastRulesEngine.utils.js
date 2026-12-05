@@ -71,14 +71,15 @@ export function planningPosition(attempts, term) {
  * has the target term type, and the student never attempted it. For each past term of the target's
  * type, count the owed (student, course) pairs among students enrolled in the previous regular term,
  * and how many registered. rate = registered / owed per course; null under `minOwed` pairs (thin
- * history gives no demand, as in rules 4 and 6). Eligibility is not tested here, so the rate is a
- * little low for the eligible students it is later applied to.
+ * history gives no demand, as in rules 4 and 6). When `eligibilityFor(student, attemptsBefore)` is given it
+ * returns a test per course id, and only pairs the student could register for (requisites met then) are
+ * owed: the rate is then the take-up of eligible students, the group it is later applied to.
  */
-export function computeBehindPlanRates({ students, attemptsByStudent, slots, targetTermType, cutoffOrder, minOwed = 30 }) {
+export function computeBehindPlanRates({ students, attemptsByStudent, slots, targetTermType, cutoffOrder, minOwed = 30, eligibilityFor = null }) {
   const type = String(targetTermType).toLowerCase();
   const slotsByTemplate = new Map();
   for (const slot of slots) {
-    if (slot.course_id == null || String(slot.term_type).toLowerCase() !== type) continue;
+    if (slot.course_id == null) continue;
     const key = String(slot.plan_template_id);
     if (!slotsByTemplate.has(key)) slotsByTemplate.set(key, []);
     slotsByTemplate.get(key).push(slot);
@@ -106,11 +107,13 @@ export function computeBehindPlanRates({ students, attemptsByStudent, slots, tar
       if (!before.some((a) => Number(a.term_order) === previousRegular)) continue;
       const { study_year: studyYear } = planningPosition(before, term);
       const attempted = new Set(before.map((a) => String(a.course_id)));
+      const eligible = eligibilityFor ? eligibilityFor(student, before) : null;
       const inTerm = new Set(attempts.filter((a) => Number(a.term_order) === order).map((a) => String(a.course_id)));
       const seen = new Set();
       for (const slot of templateSlots) {
         const id = String(slot.course_id);
         if (Number(slot.study_year) >= studyYear || attempted.has(id) || seen.has(id)) continue;
+        if (eligible && !eligible(id)) continue;
         seen.add(id);
         const row = tally.get(id) ?? { owed: 0, registered: 0 };
         row.owed += 1;
@@ -356,7 +359,7 @@ export function evaluateForecastPair(input) {
   }
 
   // Rule 5: eligible now and included on this term's official sheet.
-  if (eligibleNow && slot && String(slot.termType ?? slot.term_type).toLowerCase() === target) {
+  if (eligibleNow && slot && (slot.behindRate != null || String(slot.termType ?? slot.term_type).toLowerCase() === target)) {
     // A behind-plan slot (an earlier-year course the student never attempted) carries the past rate
     // at which such students registered; every other sheet slot is p = 1.
     if (slot.behindRate != null) {
