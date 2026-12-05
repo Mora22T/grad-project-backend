@@ -22,6 +22,9 @@ const USER_ROWS = `
               WHEN u.role = 'admin' THEN 'systemwide'
               ELSE 'both' END AS bylaw_scope,
          CASE WHEN u.is_active THEN 'active' ELSE 'inactive' END AS status,
+         s.id::int AS student_id,
+         s.status AS student_status,
+         s.status_changed_at AS student_status_changed_at,
          NULL::timestamptz AS last_login_at,
          u.created_at
     FROM app_user u
@@ -243,4 +246,54 @@ export async function updateUser(req, id, values) {
     );
   });
   return getUserRow(id);
+}
+
+// PATCH /api/admin/students/:id/status (id = student.id): graduated or transferred students
+// leave every calculation and cannot sign in; active brings them back. The official
+// evidence reference is required for every change and is kept in the audit event. A change
+// to a non-active status ends the student's sessions. Same status again: nothing changes
+// (unchanged: true).
+export async function changeStudentStatus(req, studentId, { status, evidence_reference }) {
+  return transaction(async (client) => {
+    const {
+      rows: [before],
+    } = await client.query(
+      "SELECT id, university_id, status FROM student WHERE id = $1 FOR UPDATE",
+      [studentId],
+    );
+    if (!before) throw new AppError(404, "NOT_FOUND", "Student not found.");
+    if (before.status === status)
+      return { student_id: studentId, status, unchanged: true };
+    const {
+      rows: [after],
+    } = await client.query(
+      `UPDATE student SET status = $2, status_changed_at = now(), updated_at = now()
+        WHERE id = $1 RETURNING status, status_changed_at`,
+      [studentId, status],
+    );
+    if (status !== "active") {
+      await client.query(
+        `UPDATE app_user SET session_version = session_version + 1, updated_at = now()
+          WHERE student_id = $1`,
+        [studentId],
+      );
+    }
+    await recordAudit(
+      client,
+      req,
+      "student.status_changed",
+      { type: "student", id: studentId, label: before.university_id },
+      `Student ${before.university_id}: ${before.status} to ${status}.`,
+      {
+        severity: "warning",
+        details: { status: { from: before.status, to: status }, evidence_reference },
+      },
+    );
+    return {
+      student_id: studentId,
+      status: after.status,
+      status_changed_at: after.status_changed_at,
+      unchanged: false,
+    };
+  });
 }

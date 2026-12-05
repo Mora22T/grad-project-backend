@@ -13,6 +13,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   "user.created": "user_management",
   "user.updated": "user_management",
   "user.deactivated": "user_management",
+  "student.status_changed": "user_management",
   "advisor.assigned": "user_management",
   "advisor.unassigned": "user_management",
   "bylaw.created": "catalog",
