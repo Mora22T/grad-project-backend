@@ -41,6 +41,27 @@ export async function studentUserId(client, studentId) {
   return rows[0]?.id ?? null;
 }
 
+// Who a decision on one forecast row affects: the signed-in students with a positive p in it, and
+// how many assigned students each advisor has among them. Students who never signed in have no
+// account yet, so they are not notified (their advisor still hears).
+export async function decisionAudiences(client, forecastId) {
+  const { rows: students } = await client.query(
+    `SELECT DISTINCT u.id::int AS user_id
+       FROM forecast_line l JOIN app_user u ON u.student_id = l.student_id AND u.is_active
+      WHERE l.offering_forecast_id = $1 AND NOT l.is_unresolved AND l.p > 0`,
+    [forecastId],
+  );
+  const { rows: advisors } = await client.query(
+    `SELECT a.advisor_user_id::int AS user_id, count(*)::int AS student_count
+       FROM forecast_line l JOIN advisor_assignment a ON a.student_id = l.student_id
+       JOIN app_user adv ON adv.id = a.advisor_user_id AND adv.is_active
+      WHERE l.offering_forecast_id = $1 AND NOT l.is_unresolved AND l.p > 0
+      GROUP BY a.advisor_user_id`,
+    [forecastId],
+  );
+  return { studentUserIds: students.map((r) => r.user_id), advisors };
+}
+
 // "fall 2026" -> "Fall 2026", for the text shown to people.
 export const termLabel = (termType, year) =>
   `${termType[0].toUpperCase()}${termType.slice(1)} ${year}`;
