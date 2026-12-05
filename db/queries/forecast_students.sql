@@ -6,6 +6,7 @@
 -- Null track (Omar, 2026-12-05): before the track electives (Year 3 Spring / Year 4 Fall) every student shares one
 --   sheet, so a student with no track matches the General template of their bylaw and program. plan_template_id is
 --   still picked by english_path and math_path. A student who has chosen a track keeps that track's sheet.
+-- Graduated and transferred students (student.status) are left out (Omar, 2026-12-01).
 -- Returns:
 --   student_id (bigint)
 --   university_id (varchar)
@@ -44,4 +45,5 @@ LEFT JOIN plan_template pt ON pt.bylaw_id = s.bylaw_id
   AND pt.track_id = COALESCE(s.track_id, gt.id)
   AND pt.english_path = s.english_path
   AND pt.math_path = s.math_path
+WHERE s.status = 'active'
 ORDER BY s.id;

@@ -18,6 +18,7 @@ import {
   updateDataGap,
 } from "../services/adminDataGaps.service.js";
 import {
+  changeStudentStatus,
   createStaffUser,
   listUsers,
   updateUser,
@@ -137,6 +138,17 @@ export async function postUser(req, res) {
 export async function patchUser(req, res) {
   const id = z.coerce.number().int().positive().parse(req.params.id);
   res.json(await updateUser(req, id, req.body));
+}
+
+// PATCH /api/admin/students/:id/status
+export const studentStatusSchema = z.strictObject({
+  status: z.enum(["active", "graduated", "transferred"]),
+  evidence_reference: z.string().trim().min(1).max(200),
+});
+
+export async function patchStudentStatus(req, res) {
+  const id = z.coerce.number().int().positive().parse(req.params.id);
+  res.json(await changeStudentStatus(req, id, req.body));
 }
 
 const blankToNull = (value) => (value === "" ? null : value);

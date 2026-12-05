@@ -144,8 +144,10 @@ import {
   createUserSchema,
   getUsers,
   getUsersSummary,
+  patchStudentStatus,
   patchUser,
   postUser,
+  studentStatusSchema,
   updateUserSchema,
   usersQuerySchema,
 } from "../controllers/admin.controller.js";
@@ -431,6 +433,12 @@ apiRouter.patch(
   ...admin,
   validate({ body: updateUserSchema }),
   patchUser,
+);
+apiRouter.patch(
+  "/admin/students/:id/status",
+  ...admin,
+  validate({ body: studentStatusSchema }),
+  patchStudentStatus,
 );
 apiRouter.get("/admin/credit-limits/summary", ...admin, getCreditLimitsSummary);
 apiRouter.get(

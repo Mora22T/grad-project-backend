@@ -120,6 +120,22 @@ export async function updatePassword(req, res) {
   res.json({ user: toMe(user) });
 }
 
+// A graduated or transferred student cannot sign in (any route). Checked before the
+// session is issued, and before a first student sign-in creates the account.
+async function assertStudentActive(studentId) {
+  if (studentId == null) return;
+  const {
+    rows: [row],
+  } = await query("SELECT status FROM student WHERE id = $1", [studentId]);
+  if (row && row.status !== "active") {
+    throw new AppError(
+      403,
+      "STUDENT_STATUS_RESTRICTED",
+      "This student status does not allow sign-in.",
+    );
+  }
+}
+
 // POST /api/auth/login: the same login for every role.
 // Right username and password: sets the session cookie and returns the user.
 // Wrong either one: 401. Deactivated account: 403.
@@ -148,6 +164,7 @@ export async function login(req, res) {
   if (!user.is_active) {
     throw new AppError(403, "ACCOUNT_INACTIVE", "This account is deactivated.");
   }
+  await assertStudentActive(user.student_id);
   issueSession(res, user);
   await recordAudit(
     { query },
@@ -193,6 +210,13 @@ export async function logout(req, res) {
 // not say which IDs exist). Deactivated account: 403. Rate limited like /auth/login.
 export async function studentLogin(req, res) {
   const { university_id } = req.body;
+  const {
+    rows: [known],
+  } = await query(
+    "SELECT id FROM student WHERE upper(university_id) = upper($1)",
+    [university_id],
+  );
+  await assertStudentActive(known?.id);
   const user = await studentUserForIdLogin(university_id);
   if (!user || !user.is_active) {
     await recordAudit(

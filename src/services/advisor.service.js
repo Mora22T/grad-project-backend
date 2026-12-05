@@ -39,7 +39,9 @@ const forbidden = () =>
 async function assignedStudents(advisorId) {
   const { rows } = await query(
     `SELECT a.student_id::int AS id, u.full_name
-       FROM advisor_assignment a LEFT JOIN app_user u ON u.student_id = a.student_id
+       FROM advisor_assignment a
+       JOIN student s ON s.id = a.student_id AND s.status = 'active'
+       LEFT JOIN app_user u ON u.student_id = a.student_id
       WHERE a.advisor_user_id = $1 ORDER BY a.student_id`,
     [advisorId],
   );
@@ -48,13 +50,14 @@ async function assignedStudents(advisorId) {
 
 async function assertAssigned(advisorId, studentId) {
   const { rows } = await query(
-    `SELECT u.full_name FROM advisor_assignment a
+    `SELECT u.full_name, s.status FROM advisor_assignment a
+       JOIN student s ON s.id = a.student_id
        LEFT JOIN app_user u ON u.student_id = a.student_id
       WHERE a.advisor_user_id = $1 AND a.student_id = $2`,
     [advisorId, studentId],
   );
   if (!rows.length) throw forbidden();
-  return rows[0].full_name;
+  return rows[0];
 }
 
 async function termOrThrow(termId) {
@@ -163,13 +166,34 @@ function transcriptOf(record) {
 
 // GET /api/advisor/students/:studentId
 export async function advisorStudent(advisorId, studentId) {
-  const fullName = await assertAssigned(advisorId, studentId);
+  const { full_name: fullName, status } = await assertAssigned(
+    advisorId,
+    studentId,
+  );
   const term = await termOrThrow();
   const plan = await buildStudentPlan(studentId, term);
   const { record } = plan;
+  if (status !== "active") {
+    // Left the program: history only, no plan, flags or credit limit.
+    return {
+      student_status: status,
+      profile: {
+        id: plan.student.id,
+        ...record.profile,
+        full_name: fullName ?? null,
+        graduation_credits: record.summary.graduation_credits,
+      },
+      summary: {
+        ...record.summary,
+        standing_status: record.summary.standing ? "scored" : "not_scored",
+      },
+      transcript: transcriptOf(record),
+    };
+  }
   const cutoff =
     record.terms.filter((t) => t.term.id !== term.id).at(-1)?.term ?? null;
   return {
+    student_status: status,
     profile: {
       id: plan.student.id,
       ...record.profile,
@@ -194,7 +218,17 @@ export async function advisorStudent(advisorId, studentId) {
 
 // GET /api/advisor/students/:studentId/courses
 export async function advisorStudentCourses(advisorId, studentId, filters) {
-  const fullName = await assertAssigned(advisorId, studentId);
+  const { full_name: fullName, status } = await assertAssigned(
+    advisorId,
+    studentId,
+  );
+  if (status !== "active") {
+    throw new AppError(
+      403,
+      "HISTORICAL_RECORDS_ONLY",
+      "This student has left the program: only historical records are available.",
+    );
+  }
   const term = await termOrThrow(filters.academic_term_id);
   const plan = await buildStudentPlan(studentId, term);
   const { rows: next } = await query(
