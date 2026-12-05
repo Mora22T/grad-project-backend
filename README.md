@@ -1,191 +1,84 @@
-# Grad Project Backend
+# ACOPS back end
 
-Backend for an AI-powered university course offering and academic planning system.
+The Node.js API and the PostgreSQL database of ACOPS, the Academic Course Offering Planning System for the Computer Science program at Nile University. It forecasts the demand for each course from the official study plans, prerequisites and credit limits, derives implied sections, and stores the coordinator's opening decisions apart from the forecast.
 
-The backend supports:
+The front end is a separate repository (`grad-project-frontend`). The explanation service (FastAPI) is designed but **not implemented**; `ai/requirements.txt` only lists its intended dependencies.
 
-* Course planning and academic progress
-* Course prerequisites and dependency management
-* Course offerings and availability
-* Advisor and coordinator workflows
-* LLM-powered recommendations and academic assistance
+## Requirements
 
-## Tech Stack
+Node.js 24, PostgreSQL 16 (with `psql` on the path), Git.
 
-### Main Backend
+## Quick start
 
-* **Node.js**
-* **Express.js**
-* **JavaScript (ES Modules)**
+```bash
+npm ci
+cp .env.example .env        # then set the values below
+npm run migrate:up          # create the tables
+npm run db:seed             # reference data (bylaws, courses, plans, rules); safe to run again
+npm run user:create -- --role coordinator --username <name> --name "<full name>"
+npm run dev                 # API on http://localhost:3000, health check at /health
+```
 
-### AI / LLM Service
+Create a PostgreSQL role and a database it owns first. `.env` settings (see `.env.example`; never commit `.env`):
 
-* **Python**
-* **FastAPI**
-* **LLM-based services and recommendations**
+| Variable | Meaning |
+|---|---|
+| `PORT` | API port (3000) |
+| `DATABASE_URL` | Connection string of the database |
+| `JWT_SECRET` | Signs the session cookie, at least 32 random characters |
+| `CORS_ORIGIN` | Browser origin allowed to call the API (`http://localhost:5173`) |
+| `IMPORT_CSV` | Path of the registration extract CSV, kept outside the repository |
+| `LOG_LEVEL`, `LOG_FILE`, `SLOW_QUERY_MS` | Logging |
 
-### Development Tools
+Open the front end at `http://localhost:5173` (use `localhost`, not `127.0.0.1`: the session cookie works only for `localhost`).
 
-* **ESLint** — code quality and linting
-* **Prettier** — code formatting
-* **Nodemon** — development server
-* **python venv** — isolated Python environment
+## Loading the registration extract
 
-## Project Structure
+Prepare the CSV as described in the header of `db/import/load_students.sql`, set `IMPORT_CSV`, then:
+
+```bash
+npm run db:import               # once, when the database has no enrollments
+npm run db:import -- --again    # a newer extract over existing rows
+```
+
+Each run is recorded as a batch with its row counts, one issue per skipped or flagged row, and (for a new file) a snapshot. The administrator pages Imports and University data show them. **Never commit the extract, any CSV or any .xlsx file.**
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` / `npm start` | Run the API with or without restart on change |
+| `npm run migrate:up` / `migrate:down` | Apply or undo migrations |
+| `npm run db:seed` | Load the reference data and audit it |
+| `npm run db:import` | Load the registration extract |
+| `npm run user:create` / `user:reset-password` | Create a staff account / reset a staff password (hidden prompt) |
+| `npm run lint` | ESLint |
+| `npm run test:app` | API tests (need `TEST_DATABASE_URL`) |
+| `npm run test:db-audit`, `test:db-credits`, `test:db-hours` | Database and reference-data tests |
+| `npm run test:forecast-utils` | Forecast rule functions (no database) |
+
+## Tests
+
+Tests refuse to run unless the database name ends in `_test`. Create one, point `TEST_DATABASE_URL` at it, run `migrate:up` and `db:seed` on it, load the synthetic students from `db/fixtures/test/` (only into a `_test` or `_dev` database), then run the test commands above. Continuous integration runs the same steps on a fresh PostgreSQL 16 on every pull request.
+
+## Layout
 
 ```text
-grad-project-backend/
-├── ai/                       # Python AI / LLM service
-│   └── requirements.txt
-│
-├── src/                      # Node.js backend
-│   ├── config/               # Application configuration
-│   ├── controllers/          # Request handlers
-│   ├── middleware/           # Express middleware
-│   ├── routes/               # API routes
-│   ├── services/             # Business logic and integrations
-│   └── utils/                # Shared utilities
-│
-├── tests/                    # Backend tests
-│
-├── .gitignore
-├── package.json
-├── package-lock.json
-└── README.md
+migrations/   node-pg-migrate, SQL (27 migrations)
+seeds/        reference data (18 files) and the audit at the end
+db/queries/   parameterised SQL for the forecast engine
+db/import/    loaders for the registration extract
+db/fixtures/  synthetic test students (test and dev databases only)
+src/          routes, middleware, controllers, services (forecast engine in services/), cli
+scripts/      seed, import, audit and the test files
+contracts/    the error envelope
+docs/         API contract, database design, forecast rules, brief, thesis sources
 ```
 
-## Setup
+## Documents
 
-Clone the repository and run the following commands:
-
-```bash
-cd ~/github/grad/grad-project-backend && \
-npm install && \
-npm install express cors dotenv && \
-npm install -D eslint @eslint/js globals nodemon prettier && \
-mkdir -p src/{config,controllers,middleware,routes,services,utils} tests ai && \
-python3 -m venv .venv && \
-source .venv/bin/activate && \
-python -m pip install --upgrade pip && \
-python -m pip install -r ai/requirements.txt && \
-npm pkg set main="src/server.js" && \
-npm pkg set private=true && \
-npm pkg delete scripts.test
-```
-
-This setup:
-
-1. Installs Node.js dependencies.
-2. Installs development tools.
-3. Creates the backend directory structure.
-4. Creates the Python virtual environment.
-5. Installs Python dependencies.
-6. Configures the Node.js project.
-
-## Development
-
-Start the Node.js backend in development mode:
-
-```bash
-npm run dev
-```
-
-Start the backend normally:
-
-```bash
-npm start
-```
-
-Run ESLint:
-
-```bash
-npm run lint
-```
-
-Format the project:
-
-```bash
-npm run format
-```
-
-Check formatting without modifying files:
-
-```bash
-npm run format:check
-```
-
-## Python Environment
-
-Activate the Python virtual environment:
-
-```bash
-source .venv/bin/activate
-```
-
-Install or update Python dependencies:
-
-```bash
-pip install -r ai/requirements.txt
-```
-
-Deactivate the virtual environment when finished:
-
-```bash
-deactivate
-```
-
-## Architecture
-
-The backend is separated into two main parts:
-
-```text
-                    ┌─────────────────────┐
-                    │      Frontend       │
-                    └──────────┬──────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │   Node.js Backend   │
-                    │      Express.js     │
-                    └──────────┬──────────┘
-                               │
-                     HTTP / Internal API
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │   Python AI/LLM     │
-                    │       FastAPI       │
-                    └─────────────────────┘
-```
-
-The **Node.js backend** handles the main application API, business logic, authentication, course management, and communication with other system components.
-
-The **Python service** is responsible for AI/LLM-related functionality.
-
-## Environment Variables
-
-Environment-specific configuration should be stored in `.env` files and should **not** be committed to Git.
-
-Example:
-
-```env
-PORT=3000
-```
-
-Never commit secrets, API keys, passwords, or other sensitive credentials.
-
-## Git Workflow
-
-The repository uses feature and test branches for development.
-
-Recommended workflow:
-
-```text
-main
- │
- ├── feature/*
- │
- └── test/*
-```
-
-Changes sho
+- `docs/api-contract.md`: every route, its role, body and errors.
+- `docs/database-design.md`: the database design and the tables added since.
+- `docs/forecast-io.md`: the forecast rules, inputs and outputs.
+- `docs/BRIEF.md`: the project brief, decisions and current state.
+- `docs/thesis/`: the thesis and the other deliverables as Markdown, with the tools that build the Word files (see `docs/thesis/README.md`).
