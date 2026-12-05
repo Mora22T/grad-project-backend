@@ -3,6 +3,9 @@
 -- Parameters: None.
 -- Filter: only students whose program code is 'CS' (any bylaw); students with program_id NULL and AI, BMD and CSEC
 --   students are left out (Omar, 2026-10-18: "Computer Science only").
+-- Null track (Omar, 2026-12-05): before the track electives (Year 3 Spring / Year 4 Fall) every student shares one
+--   sheet, so a student with no track matches the General template of their bylaw and program. plan_template_id is
+--   still picked by english_path and math_path. A student who has chosen a track keeps that track's sheet.
 -- Returns:
 --   student_id (bigint)
 --   university_id (varchar)
@@ -36,8 +39,9 @@ SELECT
 FROM student s
 JOIN bylaw b ON b.id = s.bylaw_id
 JOIN program p ON p.id = s.program_id AND p.code = 'CS'
+LEFT JOIN track gt ON gt.program_id = s.program_id AND gt.code = 'general'
 LEFT JOIN plan_template pt ON pt.bylaw_id = s.bylaw_id
-  AND pt.track_id = s.track_id
+  AND pt.track_id = COALESCE(s.track_id, gt.id)
   AND pt.english_path = s.english_path
   AND pt.math_path = s.math_path
 ORDER BY s.id;
