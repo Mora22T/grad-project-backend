@@ -1,4 +1,6 @@
 -- course (old bylaw, Computer Science, course tables of the old bylaw PDF;
+-- 5 extract-only codes (ARTS 201, ARTS 205, PSCI 201, CSCI 482, PSYC 201) so their passed credits count toward
+-- standing (Omar, 2026-12-05; BRIEF.md §11 q18);
 -- CSCI 112 and 8 more sheet-only codes only from the study-plan workbook, by owner decision;
 -- MATH 001 with 0 credits, the course description's "(O CH)", team decision (Omar, 2026-11-28))
 INSERT INTO course (
@@ -88,7 +90,12 @@ FROM (VALUES
   ('old_cs', 'CSCI 475', 'Embedded Real-Time Systems', 3, true, true, true, 'Old CS bylaw course tables, p.22'),
   ('old_cs', 'CSCI 479', 'Selected Topics in Computer Science (Intermediate Programming)', 3, true, true, true, 'Old CS bylaw course tables, p.22'),
   ('old_cs', 'CSCI 459', 'Selected Topics in Media Informatics', 3, true, true, true, 'Old CS bylaw course tables, pp.22-23'),
-  ('old_cs', 'CSCI 469', 'Selected Topics in Big Data and Data Science', 3, true, true, true, 'Old CS bylaw course tables, p.23')
+  ('old_cs', 'CSCI 469', 'Selected Topics in Big Data and Data Science', 3, true, true, true, 'Old CS bylaw course tables, p.23'),
+  ('old_cs', 'ARTS 201', 'ARTS 201 (title not in the bylaw tables)', 3, true, false, true, 'Student extract (ActiveStudentsAllProg_Anonymized.xlsx), code not in the bylaw tables; credits from its Credits column; counts_toward_degree, counts_in_gpa and the cap are provisional (Omar, 2026-12-05): the credits count toward standing, the grade stays out of CGPA until the registrar confirms; title not in any source; ARTS201 and ARTS-201 (about 500 rows; 34 rows of the plain form show 2 credits)'),
+  ('old_cs', 'ARTS 205', 'ARTS 205 (title not in the bylaw tables)', 3, true, false, true, 'Student extract (ActiveStudentsAllProg_Anonymized.xlsx), code not in the bylaw tables; credits from its Credits column; counts_toward_degree, counts_in_gpa and the cap are provisional (Omar, 2026-12-05): the credits count toward standing, the grade stays out of CGPA until the registrar confirms; title not in any source; ARTS205 and ARTS-205 (about 400 rows)'),
+  ('old_cs', 'PSCI 201', 'PSCI 201 (title not in the bylaw tables)', 3, true, false, true, 'Student extract (ActiveStudentsAllProg_Anonymized.xlsx), code not in the bylaw tables; credits from its Credits column; counts_toward_degree, counts_in_gpa and the cap are provisional (Omar, 2026-12-05): the credits count toward standing, the grade stays out of CGPA until the registrar confirms; title not in any source; PSCI201 and PSCI-201 (about 120 rows)'),
+  ('old_cs', 'CSCI 482', 'CSCI 482 (title not in the bylaw tables)', 3, true, false, true, 'Student extract (ActiveStudentsAllProg_Anonymized.xlsx), code not in the bylaw tables; credits from its Credits column; counts_toward_degree, counts_in_gpa and the cap are provisional (Omar, 2026-12-05): the credits count toward standing, the grade stays out of CGPA until the registrar confirms; title not in any source; CSCI482, lecture 3 + lab 0 (what it is, doctor open question)'),
+  ('old_cs', 'PSYC 201', 'PSYC 201 (title not in the bylaw tables)', 3, true, false, true, 'Student extract (ActiveStudentsAllProg_Anonymized.xlsx), code not in the bylaw tables; credits from its Credits column; counts_toward_degree, counts_in_gpa and the cap are provisional (Omar, 2026-12-05): the credits count toward standing, the grade stays out of CGPA until the registrar confirms; title not in any source; PSYC201 and PSYC-201 (about 35 rows)')
 ) AS v (bylaw_code, code, title, credits, counts_toward_degree, counts_in_gpa, counts_toward_registration_cap, source_reference)
 JOIN bylaw b ON b.code = v.bylaw_code
 ON CONFLICT (bylaw_id, code) DO UPDATE SET
@@ -102,7 +109,7 @@ ON CONFLICT (bylaw_id, code) DO UPDATE SET
   max_attempts = NULL,
   updated_at = now();
 
--- check: 68 courses for the old bylaw, no code with leading/trailing spaces, no NULL flag,
+-- check: 73 courses for the old bylaw, no code with leading/trailing spaces, no NULL flag,
 -- the 4 zero-credit old courses with the zero-credit flags
 DO $$
 DECLARE
@@ -120,8 +127,8 @@ BEGIN
   WHERE b.code = 'old_cs'
     AND c.code <> btrim(c.code);
 
-  IF course_count <> 68 THEN
-    RAISE EXCEPTION 'Expected 68 old_cs courses, found %', course_count;
+  IF course_count <> 73 THEN
+    RAISE EXCEPTION 'Expected 73 old_cs courses, found %', course_count;
   END IF;
 
   IF bad_code_count > 0 THEN
@@ -149,6 +156,19 @@ BEGIN
       AND c.counts_toward_registration_cap
   ) <> 9 THEN
     RAISE EXCEPTION 'Expected the 7 sheet-only old_cs courses, COMM 401, and CSCI 490 with all three flags true';
+  END IF;
+
+  -- the 5 extract-only codes: 3 credits, count toward degree and the cap, not in CGPA (provisional)
+  IF (
+    SELECT count(*) FROM course c JOIN bylaw b ON b.id = c.bylaw_id
+    WHERE b.code = 'old_cs'
+      AND c.code IN ('ARTS 201', 'ARTS 205', 'PSCI 201', 'CSCI 482', 'PSYC 201')
+      AND c.credits = 3
+      AND c.counts_toward_degree
+      AND NOT c.counts_in_gpa
+      AND c.counts_toward_registration_cap
+  ) <> 5 THEN
+    RAISE EXCEPTION 'Expected ARTS 201, ARTS 205, PSCI 201, CSCI 482 and PSYC 201 with 3 credits and true / false / true';
   END IF;
 
   -- the zero-credit rule (false / false / true): ENGL 100, the workbook's ENGL 001 and MATH 100,
