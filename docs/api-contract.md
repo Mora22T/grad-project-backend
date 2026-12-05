@@ -245,9 +245,14 @@ Proposed 2026-11-27 for Backend B (Ayman); built and merged 2026-11-29 (backend 
 | `id`, `academic_year`, `term_type`, `status`, `starts_on`, `ends_on`, `registration_locked` | `academic_term_calendar` view, the same values as `GET /api/admin/terms` |
 | `decision_count` | Rows in `offering_decision` for the term |
 | `run_count` | Distinct `forecast_run_id` in `offering_forecast` for the term |
-| `latest_completed_run_id` | null until question 1 is answered |
-| `is_planning_term`, `planning_term_id` | Question 2 |
-| `default_cutoff_term_id` | Question 3 |
+| `latest_completed_run_id` | The newest run for the term (a run exists only once its transaction committed). Null when the term has none |
+| `is_planning_term`, `planning_term_id`, `planning_term_is_set` | The term the coordinator set with `PUT /api/coordinator/planning-term`; with none set, the target term of the newest run (`planning_term_is_set` false) |
+| `is_finalised` | The term has enrollments and none with a blank grade (`active`) |
+| `default_cutoff_term_id` | The newest finalised term before the planning term (the coordinator can override it in `POST /api/forecast-runs`) |
+
+**`PUT /api/coordinator/planning-term`** (coordinator, 2026-12-05): body `{ term_id }`, strict. One term holds the flag. Returns `{ planning_term_id, unchanged }`; the same term again writes nothing. Audited as `planning_term.set`. `404 NOT_FOUND` for an unknown term.
+
+**`GET /api/courses/:courseId/rules`** (coordinator, 2026-12-05): `{ course_id, course, groups }`. `groups[]` is `{ group_number, requisites }` (same group number = AND, different groups = OR); each requisite has `id`, `requisite_type`, `min_credits_passed`, `required_course`, `standing_band`, `placement`, `source_reference`. The same stored rows as `GET /api/admin/courses/:id`. `404 NOT_FOUND` for an unknown course.
 
 **`GET /api/coordinator/bylaw-reference`**: `{ bylaws, class_sizes, comparison }`.
 

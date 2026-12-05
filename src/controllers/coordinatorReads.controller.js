@@ -3,7 +3,9 @@ import {
   HISTORY_SORT_FIELDS,
   bylawReference,
   coordinatorTerms,
+  courseRules,
   decisionHistory,
+  setPlanningTerm,
   studyPlanBaseline,
   studyPlanBaselineTemplate,
 } from "../services/coordinatorReads.service.js";
@@ -29,6 +31,14 @@ export const decisionHistoryQuerySchema = z.strictObject({
     "-occurred_at",
   ),
 });
+
+export const planningTermSchema = z.strictObject({ term_id: id });
+
+export const putPlanningTerm = async (req, res) =>
+  res.json(await setPlanningTerm(req, req.body.term_id));
+
+export const getCourseRules = async (req, res) =>
+  res.json(await courseRules(id.parse(req.params.courseId)));
 
 export const getCoordinatorTerms = async (req, res) =>
   res.json(await coordinatorTerms());

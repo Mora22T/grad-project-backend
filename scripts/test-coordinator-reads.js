@@ -33,6 +33,7 @@ async function cleanUp() {
       [course.id, term.id],
     );
   }
+  await pool.query("UPDATE academic_term SET is_planning_term = false");
   await pool.query("DELETE FROM audit_event WHERE actor_username = ANY($1)", [
     [COORDINATOR, STUDENT],
   ]);
@@ -100,7 +101,7 @@ test("coordinator reads: student 403, signed out 401", async () => {
   }
 });
 
-test("terms: every term, newest first; planning fields stay null", async () => {
+test("terms: every term, newest first, with planning term and finalised flags", async () => {
   const res = await get("/api/coordinator/terms");
   assert.equal(res.status, 200);
   const { rows } = await pool.query(
@@ -108,8 +109,7 @@ test("terms: every term, newest first; planning fields stay null", async () => {
   );
   assert.equal(res.json.total, rows[0].n);
   assert.equal(res.json.items.length, rows[0].n);
-  assert.equal(res.json.planning_term_id, null);
-  assert.equal(res.json.default_cutoff_term_id, null);
+  assert.equal(typeof res.json.planning_term_is_set, "boolean");
   const order = { spring: 1, summer: 2, fall: 3 };
   const keys = res.json.items.map(
     (t) => t.academic_year * 10 + order[t.term_type],
@@ -122,7 +122,68 @@ test("terms: every term, newest first; planning fields stay null", async () => {
   for (const key of ["run_count", "decision_count", "registration_locked"]) {
     assert.ok(key in first, key);
   }
-  assert.equal(first.latest_completed_run_id, null);
+  assert.equal(typeof first.is_finalised, "boolean");
+  assert.equal(
+    res.json.items.filter((t) => t.is_planning_term).length,
+    res.json.planning_term_id == null ? 0 : 1,
+  );
+});
+
+test("planning term: coordinator sets one term, audited; the cutoff default is a finalised earlier term", async () => {
+  const put = (body, as = cookie) =>
+    call("PUT", "/api/coordinator/planning-term", { body, cookie: as });
+  assert.equal((await put({ term_id: term.id }, studentCookie)).status, 403);
+  assert.equal((await put({ term_id: term.id, userId: 1 })).status, 400);
+  assert.equal((await put({})).status, 400);
+  assert.equal((await put({ term_id: 999999999 })).status, 404);
+
+  const done = await put({ term_id: term.id });
+  assert.equal(done.status, 200);
+  assert.equal(done.json.planning_term_id, term.id);
+  assert.equal((await put({ term_id: term.id })).json.unchanged, true);
+
+  const res = await get("/api/coordinator/terms");
+  assert.equal(res.json.planning_term_id, term.id);
+  assert.equal(res.json.planning_term_is_set, true);
+  const flagged = res.json.items.filter((t) => t.is_planning_term);
+  assert.deepEqual(
+    flagged.map((t) => t.id),
+    [term.id],
+  );
+  const cutoffId = res.json.default_cutoff_term_id;
+  if (cutoffId != null) {
+    const order = { spring: 1, summer: 2, fall: 3 };
+    const key = (t) => t.academic_year * 10 + order[t.term_type];
+    const cutoff = res.json.items.find((t) => t.id === cutoffId);
+    assert.equal(cutoff.is_finalised, true);
+    assert.ok(key(cutoff) < key(flagged[0]));
+    const later = res.json.items.filter(
+      (t) => t.is_finalised && key(t) < key(flagged[0]) && key(t) > key(cutoff),
+    );
+    assert.equal(later.length, 0, "the newest finalised earlier term");
+  }
+
+  const { rows } = await pool.query(
+    "SELECT details FROM audit_event WHERE action = 'planning_term.set' AND actor_username = $1",
+    [COORDINATOR],
+  );
+  assert.equal(rows.length, 1, "the unchanged call writes no event");
+});
+
+test("course rules: stored requisite groups of one course", async () => {
+  const withRule = (
+    await pool.query(
+      "SELECT course_id::int AS id FROM requisite ORDER BY id LIMIT 1",
+    )
+  ).rows[0];
+  const res = await get(`/api/courses/${withRule.id}/rules`);
+  assert.equal(res.status, 200);
+  assert.equal(res.json.course_id, withRule.id);
+  assert.ok(res.json.course.code);
+  assert.ok(res.json.groups.length > 0);
+  assert.ok(res.json.groups[0].requisites[0].requisite_type);
+  assert.equal((await get("/api/courses/999999999/rules")).status, 404);
+  assert.equal((await get(`/api/courses/${withRule.id}/rules`, studentCookie)).status, 403);
 });
 
 test("bylaw reference: both bylaws with their stored rules", async () => {
