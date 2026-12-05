@@ -1,0 +1,13 @@
+flowchart TB
+  LG["Sign in<br/>username, password"] --> C0
+  LG --> M0
+  subgraph COO["Coordinator"]
+    C0["Dashboard"] --> C1["Forecast runs"]
+    C1 --> C2["Run details, courses,<br/>sections"]
+    C2 --> C3["Decisions and history"]
+    C3 --> C4["Rules, plans, gaps,<br/>assignments"]
+  end
+  subgraph ADM["Administrator"]
+    M0["Users, assignments"] --> M1["Courses, plans,<br/>bylaws, caps"]
+    M1 --> M2["Imports, university data,<br/>audit"]
+  end

@@ -1,0 +1,33 @@
+{
+  "title": "ACOPS: An Academic Course Offering Planning System for the Computer Science Program at Nile University",
+  "subtitle": "Phase 1: Offering Forecast",
+  "output": "../../../deliverables/ACOPS-Thesis.docx",
+  "references": "references.json",
+  "creator": "ACOPS project team",
+  "titlePage": {
+    "header": ["Nile University", "School of Information Technology and Computer Science", "Program of Computer Science"],
+    "statement": ["Senior Project I", "Submitted in Partial Fulfilment of the Requirements", "For the Bachelor's Degree in Information Technology and Computer Science"],
+    "authors": ["Omar Tarek Amer [ID]", "Hamza Salah [ID]", "Kamel Walid [ID]", "Ayman Essam [ID]", "Abdelrahman Bassem [ID]"],
+    "supervisors": ["Dr. Amira [family name]"],
+    "footer": ["Giza – Egypt", "Fall 2026"]
+  },
+  "frontMatter": ["front/front-matter.md"],
+  "chapters": [
+    "chapters/01-introduction.md",
+    "chapters/02-literature.md",
+    "chapters/03-system-analysis.md",
+    "chapters/04-ai-methodology.md",
+    "chapters/05-implementation.md",
+    "chapters/06-conclusion.md"
+  ],
+  "appendices": [
+    "appendices/A-plan.md",
+    "appendices/B-weekly-logs.md",
+    "appendices/C-risk-ethics.md",
+    "appendices/D-extra-diagrams.md",
+    "appendices/E-api.md",
+    "appendices/F-test-cases.md",
+    "appendices/G-manual.md",
+    "appendices/H-install.md"
+  ]
+}
