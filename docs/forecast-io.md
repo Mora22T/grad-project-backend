@@ -7,7 +7,7 @@ Sources: [database-design.md](database-design.md) §3 (`offering_forecast`, `off
 Related: [api-contract.md](api-contract.md), [evidence-format.md](evidence-format.md).
 
 
-## Locked decisions (2026-11-27, updated 2026-11-29)
+## Locked decisions (2026-11-27, updated 2026-11-29 and 2026-12-01)
 
 These team and doctor decisions replace older text in this document. Where a seed does not match them yet, the seed is the gap (Backend A), not the rule.
 
@@ -15,7 +15,7 @@ These team and doctor decisions replace older text in this document. Where a see
 |---|---|
 | Pass/fail | The file has letters only, no percentages, so the pass test cannot run. `attempt_state` comes from the letter: `A+` to `D`, `P`, `TR` passed (TR credits count toward standing); `F` failed; `W`, `WP`, `WF` withdrawn (retake next term); `I` unresolved; blank in the latest term active, blank earlier unresolved |
 | Repeated course | The highest grade counts in the CGPA (confirmed by the doctor). Repeat demand uses each course's past repeat rate from history, not 0 |
-| Cohort and bylaw | Cohort year = the year of the student's earliest term in the file (spring < summer < fall). Cohort 2024 or earlier is `old_cs`; first term in 2025 or later is `bylaw_2025`. The two bylaws are never added together |
+| Cohort and bylaw | Cohort year = the year of the student's earliest term in the file (spring < summer < fall). Cohort 2024 or earlier is `old_cs`; first term in 2025 or later is `bylaw_2025` (the 9 students whose first term is Spring 2025 stay `old_cs` until the doctor answers). The two bylaws are never added together |
 | 2025 credit cap, CGPA 3.0 up to 3.3 | 21 credits after the first semester (no longer null). CGPA exactly 3.00 counts |
 | Old bylaw caps | 19. After the first year (= the student's first 2 regular semesters), CGPA above 3.0 up to 21. CGPA below 2.0, 13 |
 | Graduating student | Takes exactly the credits still needed, even above the cap or below CGPA 2.0, in fall and spring too. The old_cs fall/spring graduating `credit_limit` row has a null maximum; the engine uses the remaining credits. Summer 9 for graduating |
@@ -23,9 +23,13 @@ These team and doctor decisions replace older text in this document. Where a see
 | Old standing bands | Freshman 0-35, sophomore 36-70, junior 71-105, senior 106+ passed credits |
 | Senior projects `CSCI 495` / `CSCI 496` | 99 passed credits (was 100; every Intensive sheet reaches Year 4 Fall with 99). No "or concurrent" |
 | Internships `CSCI 490` / `COMM 401` | 67 passed credits (no senior standing) |
-| Track and paths | Inferred from course history: only Media electives `media`, only Big Data `big_data`, both `general`, none null. `general` uses the 4 General templates, copies of the Big Data sheets (team decision 2026-11-28, data gap `old_general_track_big_data_copy`); only null still means no sheet demand |
+| Track and paths | Inferred from course history: only Media track courses (compulsory and electives) `media`, only Big Data track courses `big_data`, both `general`, none null (course lists in `features/db-student-roster.md`). `general` uses the 4 General templates, copies of the Big Data sheets (team decision 2026-11-28, data gap `old_general_track_big_data_copy`); only null still means no sheet demand |
 | Same course, two codes | Table and sheet codes 201/102, 304/208, 404/305, PHYS 101/101C, ECEN 101/101C are one course, stored under the sheet code. Requisites point at the sheet code |
-| Class sizes | Lecture 60 (75 on request), tutorial 30, computing lab 30, physics and circuits labs 15. No minimum to open |
+| Class sizes | Lecture 60 (75 on request), tutorial 30, computing lab 30, physics and circuits labs 15. No minimum to open. Kept in `FORECAST_CLASS_SIZES` until the doctor confirms; later a table with per-component defaults and per-course overrides (2026-12-01) |
+| Run completed | Every target course processed, all rows stored, the one transaction committed. Incomplete data is recorded in the four counts, not a failure. No run table (2026-12-01) |
+| Planning term | Chosen by the coordinator; fallback: the newest run's target term (2026-12-01; storage not built) |
+| Default cutoff | The latest term before the target with no `active` enrollments; the coordinator can override it (2026-12-01) |
+| Summer position | A summer belongs to the study year whose spring it follows (Year 1 Spring -> Year 1 Summer). One shared `planningPosition` for the engine and the student plan service (2026-12-01; engine fix pending) |
 ## Whole system
 
 A forecast run is a deterministic snapshot for one target term. Demand comes from the official study-plan sheets (`plan_template` / `plan_slot`), not from every course whose prerequisites a student happens to meet. The same inputs and the same ordered rules produce the same `offering_forecast` and `forecast_line` rows, aside from ids and timestamps. The run does not approve anything. A person records opening flags on `offering_decision` afterward.
@@ -93,8 +97,9 @@ From the Phase 1 report, section 3.9.4. For one student, one course and one targ
 | 4 | Student is in the course now (`attempt_state = active`) and the target term is the next term. Old bylaw only | The course's historical fail rate (retake demand). 1 is not also assigned |
 | 5 | Student is eligible now, and the official sheet places the course in the target term | 1 |
 | 6 | Course becomes available only if prerequisites now in progress are passed. Old bylaw only | Product of historical pass rates within an AND group; for OR groups, 1 − ∏(1 − group p) |
-| 7 | Anything else, including an eligible course that is not on that term's sheet | 0, not part of the baseline |
+| 7 | Anything else, including an eligible course that is not on that term's sheet or its carry-over | 0, not part of the baseline |
 
+- Carry-over (proposal by Claude, 2026-12-05, accepted by Omar; **needs Ayman's review**): besides this term's slot, a student's candidates include course slots of the same term type from the **previous** study year that the student failed or withdrew from and has not passed. They run through rules 1-6 like any slot course (rule 5 gives p = 1 when eligible). A course never attempted is not carried over (mostly a data gap), and neither are older years. Measured on Fall 2026 against the registrations in the extract (CS students, cutoff Summer 2026): forecast 1,535 vs 2,274 registered, weighted error 0.561 without it; 1,796 and 0.495 with it. Two wider variants were worse (0.511 with two years, 0.551 with all earlier years that were attempted). The registrations are the ground truth only for students on a plan, so this is not an accuracy claim.
 - Rule 3 fires only on a known failure. A withdrawal (`W`, `WP`, `WF`) is not a failure and an incomplete is unresolved, so neither fires it. There is no maximum number of attempts.
 - Rule 6: a passed, finished prerequisite contributes 1; a failed one contributes 0 (rule 3 has already fired). Treating OR groups as independent is an assumption.
 - Rates (old bylaw only): passes ÷ attempts for the same course code and bylaw, over attempts strictly before the information cutoff. Withdrawn and incomplete attempts count as attempts, not failures. Fewer than 30 attempts: no rate, `simple_count`, history marked thin. The 30 is a project choice, not a Nile rule.

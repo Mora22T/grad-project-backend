@@ -13,6 +13,7 @@ import {
   calculatePassedCredits,
   countRegularSemestersBeforeTarget,
   isWithinFirstYear,
+  planningPosition,
   deriveAttemptState,
   evaluateRequisites,
   termOrder,
@@ -99,6 +100,17 @@ test("first year is the first two regular semesters, excluding summer", () => {
   assert.equal(isWithinFirstYear(attempts, thirdRegularSemester), false);
   assert.equal(isWithinFirstYear(attempts, { academic_year: 2026, term_type: "spring" }), true);
   assert.equal(isWithinFirstYear(attempts, { academic_year: 2026, term_type: "summer" }), false);
+});
+
+test("a summer term belongs to the study year whose spring it follows", () => {
+  const attempts = [
+    { academic_year: 2025, term_type: "fall" },
+    { academic_year: 2026, term_type: "spring" },
+  ];
+  const at = (term_type) => planningPosition(attempts, { academic_year: 2026, term_type });
+  assert.equal(at("summer").study_year, 1);
+  assert.equal(at("fall").study_year, 2);
+  assert.equal(planningPosition([], { academic_year: 2026, term_type: "summer" }).study_year, 1);
 });
 
 test("credit prerequisites use inclusive thresholds of 87 and 99", () => {

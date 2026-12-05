@@ -48,6 +48,22 @@ export function countRegularSemestersBeforeTarget(attempts, targetTerm) {
   return regularTerms.size;
 }
 
+// Study year of the planning term from the regular (fall/spring) semesters before it.
+// Summer belongs to the year whose spring it follows.
+export function planningPosition(attempts, term) {
+  const regular = countRegularSemestersBeforeTarget(attempts, term);
+  const studyYear =
+    term.term_type === "summer"
+      ? Math.max(1, Math.ceil(regular / 2))
+      : Math.floor(regular / 2) + 1;
+  return {
+    study_year: studyYear,
+    term_type: term.term_type,
+    ordinal: regular + 1,
+    regular,
+  };
+}
+
 export function isWithinFirstYear(attempts, targetTerm) {
   return countRegularSemestersBeforeTarget(attempts, targetTerm) < 2;
 }
