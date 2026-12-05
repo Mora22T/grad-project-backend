@@ -15,7 +15,7 @@ The contract below uses the proposed value. Each value is marked **(pending N)**
 | 1 | Student chat in Phase 1 | Yes, read-only |
 | 2 | Advisor per-student Q&A in Phase 1 | Yes, assigned students only |
 | 3 | Where multi-turn history lives | Sent by the browser on each request; nothing stored |
-| 4 | What-if scope | Credit load above or below the normal cap only |
+| 4 | What-if scope | Credit load above or below the normal cap only: highest or lowest stated cap of the season (backend #97) |
 | 5 | Assistant timeout | 30 s, answer streamed over SSE |
 | 6 | Assistant body limit | 64 KB on `POST /api/assistant/messages` only |
 
@@ -208,7 +208,7 @@ In Phase 1 (small-model mode) FastAPI calls the routed agent's fixed tool list o
 | `getStudentPlan` | `student_id`, `term_id?` | `buildStudentPlan()` | student (self), advisor (assigned) |
 | `getRemainingCourses` | `student_id` | `buildStudentPlan()` | student (self), advisor (assigned) |
 | `checkEligibility` | `student_id`, `course_id`, `term_id?` | `buildStudentPlan()` evaluation | student (self), advisor (assigned) |
-| `whatIf` | `student_id`, `term_id?`, `load` (`above_normal` or `below_normal`) | `buildStudentPlan()` with a hypothetical load (new input, Backend B review) (pending 4) | student (self), advisor (assigned) |
+| `whatIf` | `student_id`, `term_id?`, `load` (`above_normal` or `below_normal`) | `whatIfLoad(buildStudentPlan(), load)` (backend #97): highest or lowest stated cap of the season, walked with the engine's cap walk; returns the scenario row, `within_current_cap`, `meets_minimum`, `fits`, `moved_later`. No new rule | student (self), advisor (assigned) |
 | `getExpectedOfferings` | `term_id?` | student and advisor offering reads. Student result never has `predicted_headcount` | student, advisor |
 | `getForecastCourse` | `run_id`, `course_id` | coordinator: forecast-run course read; advisor: `advisorOffering()` (newest run of the planning term, `run_id` ignored). Aggregates only, no student ids | coordinator, advisor (read-only) |
 | `getClassSizes` | none | `classSizes()` | coordinator |
