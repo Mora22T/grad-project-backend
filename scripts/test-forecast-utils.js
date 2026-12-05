@@ -409,3 +409,40 @@ test("behind-plan rate = registered / owed over past terms, null under the minim
   assert.equal(computeBehindPlanRates({ ...common, minOwed: 10 }).get("10"), 0.4);
   assert.equal(computeBehindPlanRates({ ...common, minOwed: 11 }).has("10"), false);
 });
+
+test("a behind-plan course counts in a term type other than its sheet term", () => {
+  const base = { studentId: 1, courseId: 7, bylawCode: "old_cs", targetTermType: "fall", eligibleNow: true };
+  // The sheet puts the course in spring; the student is behind and the target is fall.
+  const offTerm = evaluateForecastPair({ ...base, slot: { termType: "spring", behindRate: 0.5 } });
+  assert.equal(offTerm.ruleNumber, 5);
+  assert.equal(offTerm.p, 0.5);
+  // A plain slot of another term type is still no demand.
+  assert.equal(evaluateForecastPair({ ...base, slot: { termType: "spring" } }), null);
+});
+
+test("behind-plan rate counts only owed pairs the student was eligible for", () => {
+  // Course 10 sits in Year 1 spring. In fall 2023 (Year 2) half the students had passed its prerequisite (course 5).
+  const slots = [{ plan_template_id: 1, course_id: 10, term_type: "spring", study_year: 1 }];
+  const attempt = (course, year, type, state = "passed") => ({
+    course_id: course, academic_year: year, term_type: type, attempt_state: state,
+    term_order: year * 10 + { spring: 1, summer: 2, fall: 3 }[type],
+  });
+  const students = [];
+  const attemptsByStudent = new Map();
+  for (let i = 1; i <= 10; i += 1) {
+    students.push({ student_id: i, plan_template_id: 1 });
+    const rows = [attempt(99, 2022, "fall"), attempt(99, 2023, "spring")];
+    if (i <= 5) rows.push(attempt(5, 2023, "spring"));
+    if (i <= 4) rows.push(attempt(10, 2023, "fall", "active"));
+    attemptsByStudent.set(String(i), rows);
+  }
+  const common = { students, attemptsByStudent, slots, targetTermType: "fall", cutoffOrder: 20233, minOwed: 5 };
+  // Without a test: 4 of 10 owed pairs registered.
+  assert.equal(computeBehindPlanRates(common).get("10"), 0.4);
+  // With the test: only students 1-5 were eligible, so 4 of 5.
+  const eligibilityFor = (student, before) => {
+    const passed = new Set(before.filter((a) => a.attempt_state === "passed").map((a) => String(a.course_id)));
+    return () => passed.has("5");
+  };
+  assert.equal(computeBehindPlanRates({ ...common, eligibilityFor }).get("10"), 0.8);
+});

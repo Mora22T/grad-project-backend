@@ -248,8 +248,22 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
     slots: [...perBylaw.values()].flatMap((data) => data.slots),
     targetTermType: target.term_type,
     cutoffOrder,
+    eligibilityFor: (student, before) => eligibilityOf(perBylaw, student, before),
   });
   return { target, cutoff, students, attemptsByStudent, perBylaw, historicalByBylaw, courseById, targetPreviousOrder, behindRates };
+}
+
+// Requisite test for a student with the given attempts: returns (courseId) => requisites met.
+function eligibilityOf(perBylaw, student, before) {
+  const bylawData = perBylaw.get(asId(student.bylaw_id));
+  const latest = lastAttemptByCourse(before);
+  const context = {
+    passedCourseIds: new Set(before.filter((a) => a.attempt_state === "passed").map((a) => asId(a.course_id))),
+    courseAttemptStates: new Map([...latest].map(([courseId, attempt]) => [courseId, attempt.attempt_state])),
+    passedCredits: calculatePassedCredits(before, (courseId) => asId(courseId)),
+    student,
+  };
+  return (courseId) => evaluateRequisites((bylawData?.requisites.get(courseId) ?? []).flat(), context) === "satisfied";
 }
 
 // The sheet slots a student can register from: this term's slot, plus course slots of the same
@@ -266,13 +280,14 @@ export function slotForStudent(student, bylawData, targetTerm, attempts, behindR
   const attempted = new Set(attempts.map((a) => asId(a.course_id)));
   const sameType = bylawData.slots.filter((slot) => asId(slot.plan_template_id) === asId(student.plan_template_id)
     && normalized(slot.term_type) === normalized(targetTerm.term_type));
+  const anyType = bylawData.slots.filter((slot) => asId(slot.plan_template_id) === asId(student.plan_template_id));
   const regular = sameType.filter((slot) => Number(slot.study_year) === studyYear
     || (Number(slot.study_year) === studyYear - 1 && slot.course_id != null && owed.has(asId(slot.course_id)) && !passed.has(asId(slot.course_id))));
   if (!behindRates) return regular;
   // Behind plan: an earlier-year course never attempted, at the past rate of such students (null rate: none).
   const have = new Set(regular.map((slot) => asId(slot.course_id)));
   const behind = [];
-  for (const slot of sameType) {
+  for (const slot of anyType) {
     if (slot.course_id == null || Number(slot.study_year) >= studyYear) continue;
     const id = asId(slot.course_id);
     const rate = behindRates.get(id);
