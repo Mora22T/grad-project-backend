@@ -12,6 +12,7 @@ import {
   assertCutoffPrecedesTarget,
   calculateCgpa,
   calculatePassedCredits,
+  computeBehindPlanRates,
   countRegularSemestersBeforeTarget,
   planningPosition,
   evaluateForecastPair,
@@ -241,7 +242,14 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
       offerings: historyOfferingMap(data.offeringRows),
     });
   }
-  return { target, cutoff, students, attemptsByStudent, perBylaw, historicalByBylaw, courseById, targetPreviousOrder };
+  const behindRates = computeBehindPlanRates({
+    students,
+    attemptsByStudent,
+    slots: [...perBylaw.values()].flatMap((data) => data.slots),
+    targetTermType: target.term_type,
+    cutoffOrder,
+  });
+  return { target, cutoff, students, attemptsByStudent, perBylaw, historicalByBylaw, courseById, targetPreviousOrder, behindRates };
 }
 
 // The sheet slots a student can register from: this term's slot, plus course slots of the same
@@ -250,15 +258,29 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
 // (placement, skipped codes), not demand. Only the previous year: on Fall 2026 it gave the
 // lowest error (older years over-count). shortcut: only same-term-type slots, so an earlier
 // spring course owed in a fall run waits for the next spring; upgrade if the coordinator wants it.
-export function slotForStudent(student, bylawData, targetTerm, attempts) {
+export function slotForStudent(student, bylawData, targetTerm, attempts, behindRates = null) {
   if (!student.plan_template_id) return [];
   const { study_year: studyYear } = planningPosition(attempts, targetTerm);
   const passed = new Set(attempts.filter((a) => a.attempt_state === "passed").map((a) => asId(a.course_id)));
   const owed = new Set(attempts.filter((a) => ["failed", "withdrawn"].includes(a.attempt_state)).map((a) => asId(a.course_id)));
-  return bylawData.slots.filter((slot) => asId(slot.plan_template_id) === asId(student.plan_template_id)
-    && normalized(slot.term_type) === normalized(targetTerm.term_type)
-    && (Number(slot.study_year) === studyYear
-      || (Number(slot.study_year) === studyYear - 1 && slot.course_id != null && owed.has(asId(slot.course_id)) && !passed.has(asId(slot.course_id)))));
+  const attempted = new Set(attempts.map((a) => asId(a.course_id)));
+  const sameType = bylawData.slots.filter((slot) => asId(slot.plan_template_id) === asId(student.plan_template_id)
+    && normalized(slot.term_type) === normalized(targetTerm.term_type));
+  const regular = sameType.filter((slot) => Number(slot.study_year) === studyYear
+    || (Number(slot.study_year) === studyYear - 1 && slot.course_id != null && owed.has(asId(slot.course_id)) && !passed.has(asId(slot.course_id))));
+  if (!behindRates) return regular;
+  // Behind plan: an earlier-year course never attempted, at the past rate of such students (null rate: none).
+  const have = new Set(regular.map((slot) => asId(slot.course_id)));
+  const behind = [];
+  for (const slot of sameType) {
+    if (slot.course_id == null || Number(slot.study_year) >= studyYear) continue;
+    const id = asId(slot.course_id);
+    const rate = behindRates.get(id);
+    if (rate == null || have.has(id) || attempted.has(id)) continue;
+    have.add(id);
+    behind.push({ ...slot, behindRate: rate });
+  }
+  return [...regular, ...behind];
 }
 
 function buildElectiveState(slot, bylawData, attempts) {
@@ -360,7 +382,8 @@ function buildStudentLines(student, context) {
         studentId: Number(student.student_id),
         courseId: Number(course.id),
         credits: Number(course.credits),
-        position: Number(slot.position),
+        // Behind-plan courses walk the credit cap after the sheet courses: the cap counts full credits, not p.
+        position: Number(slot.position) + (slot.behindRate != null ? 1000 : 0),
         countsTowardRegistrationCap: course.counts_toward_registration_cap,
         firstYearUndefined: oldBylaw && attempts.length === 0,
       });
@@ -445,7 +468,7 @@ function aggregateByCourse(allLines, courseIds, courseById, bylawData, classSize
 export async function createForecastRun({ targetTermId, informationCutoffTermId }) {
   const result = await transaction(async (client) => {
     const data = await loadForecastData(client, targetTermId, informationCutoffTermId);
-    const { target, students, attemptsByStudent, perBylaw, historicalByBylaw, courseById, targetPreviousOrder } = data;
+    const { target, students, attemptsByStudent, perBylaw, historicalByBylaw, courseById, targetPreviousOrder, behindRates } = data;
     const targetCourseIds = new Set();
     for (const bylawData of perBylaw.values()) {
       for (const slot of bylawData.slots) {
@@ -460,7 +483,7 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
       const studentAttempts = (attemptsByStudent.get(asId(student.student_id)) ?? []).filter((attempt) => asId(attempt.course_id) && asId(attempt.course_id) !== "null");
       const bylawData = perBylaw.get(asId(student.bylaw_id));
       const historicalData = historicalByBylaw.get(asId(student.bylaw_id));
-      const slots = slotForStudent(student, bylawData, target, studentAttempts);
+      const slots = slotForStudent(student, bylawData, target, studentAttempts, behindRates);
       const built = buildStudentLines(student, { target, attempts: studentAttempts, bylawData, historicalData, courseById, slots, targetPreviousOrder });
       if (built.noSheetDemand) noSheetDemandStudentCount += 1;
       if (built.capFlagUnknownFromElective) electiveCapFlagUnknownStudentCount += 1;
