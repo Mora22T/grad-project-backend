@@ -11,6 +11,7 @@ import {
   calculateClassSizes,
   calculateImpliedSections,
   calculatePassedCredits,
+  computeBehindPlanRates,
   countRegularSemestersBeforeTarget,
   isWithinFirstYear,
   planningPosition,
@@ -369,4 +370,40 @@ test("empirical model labels sparse course history and uses a smoothed probabili
   });
   assert.equal(result.ruleNumber, 6);
   assert.equal(result.p, 0.24);
+});
+
+test("rule 5 with a behind-plan rate gives p = rate, not 1", () => {
+  const base = { studentId: 1, courseId: 7, bylawCode: "old_cs", targetTermType: "fall", eligibleNow: true };
+  const onSheet = evaluateForecastPair({ ...base, slot: { termType: "fall" } });
+  assert.equal(onSheet.p, 1);
+  const behind = evaluateForecastPair({ ...base, slot: { termType: "fall", behindRate: 0.25 } });
+  assert.equal(behind.ruleNumber, 5);
+  assert.equal(behind.p, 0.25);
+  assert.equal(behind.reason, "behind_plan_rate");
+  assert.equal(behind.method, "rates");
+  assert.equal(evaluateForecastPair({ ...base, eligibleNow: false, slot: { termType: "fall", behindRate: 0.25 } }), null);
+});
+
+test("behind-plan rate = registered / owed over past terms, null under the minimum", () => {
+  // Template 1: course 10 is a Year 1 fall course. Students sit in Year 2 fall (fall 2023 here) having
+  // been enrolled in spring 2023 but never attempted course 10; 4 of 10 register that fall.
+  const slots = [{ plan_template_id: 1, course_id: 10, term_type: "fall", study_year: 1 },
+                 { plan_template_id: 1, course_id: 11, term_type: "fall", study_year: 2 }];
+  const attempt = (course, year, type) => ({
+    course_id: course, academic_year: year, term_type: type,
+    term_order: year * 10 + { spring: 1, summer: 2, fall: 3 }[type],
+  });
+  const students = [];
+  const attemptsByStudent = new Map();
+  for (let i = 1; i <= 10; i += 1) {
+    students.push({ student_id: i, plan_template_id: 1 });
+    // fall 2022 and spring 2022, 2023 enrolled (two regular terms before Fall 2023 make it Year 2 after
+    // spring 2023: three regular terms before -> Year 2), course 10 never attempted before.
+    const rows = [attempt(99, 2022, "fall"), attempt(99, 2023, "spring"), attempt(11, 2023, "fall")];
+    if (i <= 4) rows.push(attempt(10, 2023, "fall"));
+    attemptsByStudent.set(String(i), rows);
+  }
+  const common = { students, attemptsByStudent, slots, targetTermType: "fall", cutoffOrder: 20233 };
+  assert.equal(computeBehindPlanRates({ ...common, minOwed: 10 }).get("10"), 0.4);
+  assert.equal(computeBehindPlanRates({ ...common, minOwed: 11 }).has("10"), false);
 });
