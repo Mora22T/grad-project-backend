@@ -36,6 +36,8 @@ test("letter mapping treats F, W and INC as not passed", () => {
   assert.equal(deriveAttemptState("TR"), "passed");
   assert.equal(deriveAttemptState("F"), "failed");
   assert.equal(deriveAttemptState("W"), "withdrawn");
+  assert.equal(deriveAttemptState("WF"), "withdrawn");
+  assert.equal(deriveAttemptState("WP"), "passed");
   assert.equal(deriveAttemptState("INC"), "unresolved");
   assert.equal(deriveAttemptState("", true), "active");
   assert.equal(deriveAttemptState("", false), "unresolved");
