@@ -23,6 +23,7 @@
     "test:app": "node --test --test-concurrency=1 scripts/test-app-layer.js scripts/test-student-workflow.js scripts/test-offering-decisions.js scripts/test-admin.js scripts/test-coordinator-reads.js scripts/test-forecast-api.js scripts/test-forecast-runs.js scripts/test-advisor-accounts.js scripts/test-student-plan.js scripts/test-advisor-routes.js scripts/test-student-status.js scripts/test-notifications.js scripts/test-imports.js scripts/test-class-sizes.js",
     "user:create": "node src/cli/create-staff-user.js",
     "user:reset-password": "node src/cli/reset-staff-password.js",
+    "forecast:backtest": "node scripts/forecast-backtest.js",
     "test:forecast-utils": "node --test scripts/test-forecast-utils.js",
     "test:forecast-api": "node --test scripts/test-forecast-api.js"
   },
