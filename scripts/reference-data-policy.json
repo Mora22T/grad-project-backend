@@ -70,7 +70,12 @@
         "SSCI 101",
         "SSCI 102",
         "SSCI 103",
-        "SSCI 105"
+        "SSCI 105",
+        "ARTS 201",
+        "ARTS 205",
+        "PSCI 201",
+        "CSCI 482",
+        "PSYC 201"
       ],
       "knownWithoutPlan": [
         "CSCI 201",
@@ -79,7 +84,12 @@
         "ECEN 101",
         "ENGL 100",
         "MATH 001",
-        "PHYS 101"
+        "PHYS 101",
+        "ARTS 201",
+        "ARTS 205",
+        "PSCI 201",
+        "CSCI 482",
+        "PSYC 201"
       ],
       "knownWithoutRequisite": [
         "CSCI 101",
@@ -100,10 +110,15 @@
         "SSCI 101",
         "SSCI 102",
         "SSCI 103",
-        "SSCI 105"
+        "SSCI 105",
+        "ARTS 201",
+        "ARTS 205",
+        "PSCI 201",
+        "CSCI 482",
+        "PSYC 201"
       ],
       "expectedCounts": {
-        "courses": 68,
+        "courses": 73,
         "requisites": 55,
         "components": 100,
         "pools": 4,
