@@ -9,7 +9,7 @@ Each route below is marked **Built** (code and tests exist on the branch named) 
 
 ## Whole system
 
-The browser talks only to the Node API. Node talks to FastAPI for explanations. FastAPI has no headcount, eligibility, or approval authority, and writes no tables. A role or user id sent by the browser is never the identity of the request; the server reads `app_user` for the session.
+The browser talks only to the Node API. Node talks to FastAPI for the AI assistant ([contracts/ai-assistant.md](../contracts/ai-assistant.md), draft). FastAPI has no headcount, eligibility, or approval authority, and writes no tables. A role or user id sent by the browser is never the identity of the request; the server reads `app_user` for the session.
 
 Roles on `app_user.role`:
 
@@ -46,12 +46,13 @@ One envelope, defined in [contracts/errors.md](../contracts/errors.md):
 |---|---|
 | Missing, forged or expired session; deactivated account | 401 |
 | Signed in, wrong role | 403 |
-| Validation failure, unexpected key, bad JSON, or JSON body over 16 KB | 400 |
+| Validation failure, unexpected key, bad JSON, or JSON body over 16 KB (64 KB on `POST /api/assistant/messages`) | 400 |
 | Unknown university ID at signup / unknown route | 404 |
 | University ID already has an account, or username taken | 409 |
 | Too many auth requests | 429 |
-| `POST /explain` with no `X-Service-Key` | 401 |
-| `POST /explain` question over 500 characters, or FastAPI body over 64 KB | 422 or 400 |
+| FastAPI `POST /agent` or Node `/internal/ai/tools/*` without a valid `X-Service-Key` or capability token | 401 or 403 |
+| Assistant `message` over 500 characters, or body over 64 KB | 400 |
+| Assistant unreachable / busy / timed out | 503 / 503 / 504 |
 
 ## Conventions
 
@@ -67,12 +68,13 @@ One envelope, defined in [contracts/errors.md](../contracts/errors.md):
 
 | Boundary | Limit |
 |---|---|
-| Node `express.json` | 16 KB |
+| Node `express.json` | 16 KB; 64 KB on `POST /api/assistant/messages` only (pending decision 6) |
 | FastAPI request body | 64 KB |
-| `question` | 500 characters |
-| Explain timeout | 8 seconds |
+| Assistant `message` | 500 characters |
+| Assistant timeout | 30 seconds, answer streamed over SSE (pending decision 5) |
 | Auth rate limit | 20 requests per IP per 15 minutes, in memory |
-| Forecast-run and explanations rate limit | In memory, per user. Planned with those routes |
+| Forecast-run rate limit | In memory, per user. Planned |
+| Assistant rate limit | 10 requests per user per minute, in memory (proposal) |
 
 ## Route table
 
@@ -153,9 +155,11 @@ One envelope, defined in [contracts/errors.md](../contracts/errors.md):
 | `GET /api/advisor-assignments/students` | Coordinator, admin | Built, Omar (2026-11-29) | One page of CS students with their advisor: `student_id`, `university_id`, `student_name`, `cohort_year`, `bylaw_code`, `track_code`, `advisor_id`, `advisor_username`, `advisor_name`, `assigned_at`. Query `q` (ID or name), `advisor_id`, `unassigned=true`, `bylaw_code`, `sort` (`university_id` default, `cohort_year`, `bylaw_code`, `advisor_name`, `assigned_at`), `page`, `page_size` (default 25) |
 | `PUT /api/advisor-assignments` | Coordinator, admin | Built, Omar (2026-11-29) | Body `{ advisor_id, student_ids: [1-500] }`. Gives the students to that advisor; a student with another advisor moves (one advisor per student). Returns `{ advisor_id, added, moved, unchanged }`. `400` on `advisor_id` (not an active advisor) or `student_ids` (not CS students). Audited as `advisor.assigned` |
 | `POST /api/advisor-assignments/unassign` | Coordinator, admin | Built, Omar (2026-11-29) | Body `{ student_ids }`. Returns `{ removed, not_assigned }`. Audited as `advisor.unassigned` |
-| `POST /api/explanations` | Coordinator | Planned, Omar (blocked on the FastAPI service) | Builds context from stored rows and calls FastAPI. Does not store the answer |
+| `POST /api/assistant/messages` | Student (pending decision 1), advisor, coordinator, admin | Planned, draft contract | Role-scoped answer with reasoning, citations, links and coordinator drafts. Writes nothing, stores no answer. See [contracts/ai-assistant.md](../contracts/ai-assistant.md) |
+| `POST /api/assistant/feedback` | Same as messages | Planned, draft contract | Helpful / not helpful, one log line, no text stored. `204` |
 | `GET /health` (FastAPI) | Public on FastAPI | Planned, AI team | No service key. FastAPI binds `127.0.0.1` |
-| `POST /explain` (FastAPI) | Node only | Planned, AI team | Requires `X-Service-Key` |
+| `POST /agent` (FastAPI) | Node only | Planned, AI team | `X-Service-Key` and capability token |
+| `POST /internal/ai/tools/:name` | FastAPI only (loopback) | Planned, draft contract | Read-only tools; every scope check of the matching user route runs again |
 
 ### `user` object
 
@@ -316,40 +320,17 @@ Every value comes from the database. A field the database has no source for is n
 | Data gap `import_issue_count`, `import_issues`, summary `linked_import_issues` | null / `[]` | There are no import tables |
 | Data gap `bylaw_scope` | Read from the gap itself | `old_cs` when the category starts with `old_` or the source cites the old bylaw PDF or the old study-plan sheets; `bylaw_2025` when the category starts with `new_` or the source cites the 2025 bylaw PDF. Empty when it cites neither |
 
-## `POST /explain`
+## AI assistant
 
-The browser never calls this route. Node calls it with the `X-Service-Key` header from the environment and an 8 second timeout. Pydantic schemas will come from `contracts/ai-explain.md` (not written yet; owners AI A and AI B). The dispatcher accepts only `kind` `rule` and `kind` `forecast`.
-
-Node's context is stored rows only: requisites, `credit_limit`, the `offering_forecast` row and `forecast_line` counts by rule. No student identifiers. See [evidence-format.md](evidence-format.md).
-
-```json
-{ "kind": "forecast", "question": "Why is this predicted headcount incomplete?" }
-```
-
-| Kind | What the answer may use |
-|---|---|
-| `rule` | Node-supplied rule rows plus passages from `retrieve(question, bylaw_code, k)` |
-| `forecast` | The stored `offering_forecast` row and the aggregated `forecast_line` counts Node sent. Cites only those rows |
-
-Refusals:
-
-| Case | Result |
-|---|---|
-| Missing `X-Service-Key` | 401 |
-| Question or body over the size limit | 422 or 400 |
-| General chat, or advice to a student | Refused. Allowlist: rule meaning, why a number is what it is, which article |
-| A request to decide, including "should I open a lab?" | Refused. The panel must not show an AI answer as a decision |
-| A citation id missing from the context, or a number not in the context | Replaced with a "could not ground" refusal |
-
-Python does not compute `p`, headcount, eligibility, sections or approval.
+Replaced by [contracts/ai-assistant.md](../contracts/ai-assistant.md) (draft, 2026-12-05): `POST /api/assistant/messages`, FastAPI `POST /agent`, Node `/internal/ai/tools/*`, agents per role, grounding rules and refusal codes. The old `POST /explain` with `kind` `rule` / `forecast` is dropped. Python still computes no `p`, headcount, eligibility, sections or approval, and the assistant writes nothing.
 
 ## Not in the contract
 
 - Any Phase 2 advising-case, messaging, plan-workspace or dynamic-block route or payload. (The read-only advisor routes above were added on Omar's decision, 2026-11-29.)
-- A generic student chatbot. Students have no chat in Phase 1.
+- A general chatbot. The assistant answers only the topics of its agents (pending decision 1 for students).
 - Hidden-semester MAE, an accuracy field, or an evaluation run.
 - Client `userId` or `approvedBy` on any body; section counts on `PUT /api/offering-decisions`.
-- Stored explanation rows.
+- Stored assistant conversations or answers.
 - Decision history: needs a table that keeps every save.
 - SSO, password-reset email, refresh tokens.
 - API versioning, GraphQL, WebSockets, a message queue, Redis.
