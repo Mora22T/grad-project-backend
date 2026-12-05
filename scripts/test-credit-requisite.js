@@ -183,7 +183,7 @@ test("old prerequisites of the 2026-11-28 decision (track images)", async () => 
   assert.deepEqual(
     rows.map((r) => [r.code, r.group_number, r.requisite_type, r.required]),
     [
-      ["CSCI 221", 1, "course", "PHYS 101"],
+      ["CSCI 221", 1, "course", "PHYS 101C"],
       ["CSCI 305", 1, "course", "CSCI 217"],
       ["CSCI 313", 1, "course", "CSCI 217"],
       ["CSCI 404", 1, "course", "CSCI 217"],
