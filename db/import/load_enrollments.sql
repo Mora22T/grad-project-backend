@@ -159,4 +159,40 @@ GROUP BY rc.code_norm, b.code
 ORDER BY rows DESC, rc.code_norm
 LIMIT 25;
 
+-- 6. keep the report (only when npm run db:import passes -v batch_id=N).
+-- Counts cover every row of the file. Issues: rows whose student is unknown, rows with several grades
+-- (best kept), and unmatched courses of Computer Science students only (other programs' courses are
+-- counted as rejected but not listed, because the system is CS only).
+\if :{?batch_id}
+INSERT INTO import_issue (import_batch_id, severity, outcome, code, check_code, entity, field, record_key, message, raw_value)
+SELECT :batch_id, 'error', 'rejected', 'unknown_student', 'student_exists', 'enrollment', 'Student ID',
+       rm.university_id || '|' || rm.code_norm || '|' || rm.year || ' ' || rm.term_type,
+       'The student is not in the student table.', rm.university_id
+FROM reg_mapped rm WHERE rm.student_id IS NULL;
+
+INSERT INTO import_issue (import_batch_id, severity, outcome, code, check_code, entity, field, record_key, message, raw_value)
+SELECT :batch_id, 'warning', 'rejected', 'unknown_course', 'course_in_bylaw', 'enrollment', 'Course ID',
+       rm.university_id || '|' || rm.code_norm || '|' || rm.year || ' ' || rm.term_type,
+       'No course with this code in the student''s bylaw; the row was skipped.', rm.code_norm
+FROM reg_mapped rm
+JOIN student s ON s.id = rm.student_id
+JOIN program p ON p.id = s.program_id AND p.code = 'CS'
+WHERE rm.course_id IS NULL;
+
+INSERT INTO import_issue (import_batch_id, severity, outcome, code, check_code, entity, field, record_key, message, raw_value)
+SELECT :batch_id, 'info', 'flagged', 'several_grades', 'one_grade_per_term', 'enrollment', 'Grade',
+       rm.university_id || '|' || rm.code_norm || '|' || rm.year || ' ' || rm.term_type,
+       'Several grades in one term; the best one was kept.', rm.grade
+FROM reg_mapped rm WHERE rm.grade_count > 1 AND rm.student_id IS NOT NULL AND rm.course_id IS NOT NULL;
+
+UPDATE import_batch SET
+  rows_total = (SELECT count(*) FROM reg_mapped),
+  rows_accepted = (SELECT count(*) FROM reg_mapped WHERE student_id IS NOT NULL AND course_id IS NOT NULL),
+  rows_rejected = (SELECT count(*) FROM reg_mapped WHERE student_id IS NULL OR course_id IS NULL),
+  rows_flagged = (SELECT count(*) FROM reg_mapped WHERE grade_count > 1 AND student_id IS NOT NULL AND course_id IS NOT NULL),
+  rows_inserted = :load_inserted,
+  notes = 'Counts cover every row; unmatched courses are listed for Computer Science students only.'
+WHERE id = :batch_id;
+\endif
+
 COMMIT;

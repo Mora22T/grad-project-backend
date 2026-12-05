@@ -15,7 +15,7 @@ Paths are relative to `/api`. `:id`-style parts are path parameters. Query strin
 
 ## What this means for each screen owner
 
-- **Admin (Omar):** every call is built. Imports, snapshots and faculty answer empty lists (no tables yet), and creating an import or snapshot answers `501 NOT_AVAILABLE`. The real import pipeline is Omar's (decided 2026-12-01).
+- **Admin (Omar):** every call is built. Imports, issues and snapshots read what `npm run db:import` recorded (2026-12-05); faculty answers an empty list (no source file). Uploading an import or creating a snapshot from the browser answers `501 NOT_AVAILABLE`.
 - **Coordinator (Abdelrahman):** every call is built except explanations (`POST /explanations`, waits for FastAPI), which shows "Not connected yet".
 - **Advisor:** all six advisor calls are built and wired (read-only views over assigned students). Advisor assignment (coordinators and admins) is built and wired.
 - **Student (Hamza):** sign-in by university ID, the academic record, dashboard, my courses and expected offerings are built and wired. There is no student password signup and no password reset (both dropped).

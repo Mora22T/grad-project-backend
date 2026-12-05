@@ -29,13 +29,22 @@ import {
 import {
   anyListQuerySchema,
   getEmptyList,
+  getImportById,
+  getImportIssues,
+  getImports,
   getImportsSummary,
   getNothing,
   getRegistrationById,
   getRegistrations,
+  getSnapshots,
   getUniversityDataSummary,
+  importIssuesQuerySchema,
+  importsQuerySchema,
+  patchImportIssue,
   postNotAvailable,
   registrationsQuerySchema,
+  reviewIssueSchema,
+  snapshotsQuerySchema,
 } from "../controllers/adminUniversityData.controller.js";
 import {
   auditExportSchema,
@@ -695,7 +704,7 @@ apiRouter.get(
 );
 apiRouter.get("/admin/audit/:id", ...admin, getAuditEvent);
 
-// University data: registrations are real; snapshots, faculty and imports have no data.
+// University data and imports: read from what npm run db:import recorded; faculty has no data.
 apiRouter.get(
   "/admin/university-data/summary",
   ...admin,
@@ -712,23 +721,39 @@ apiRouter.get(
   ...admin,
   getRegistrationById,
 );
-for (const path of [
+apiRouter.get(
   "/admin/university-data/snapshots",
+  ...admin,
+  validate({ query: snapshotsQuerySchema }),
+  getSnapshots,
+);
+apiRouter.get(
   "/admin/university-data/faculty",
+  ...admin,
+  validate({ query: anyListQuerySchema }),
+  getEmptyList,
+);
+apiRouter.get(
   "/admin/imports",
-]) {
-  apiRouter.get(
-    path,
-    ...admin,
-    validate({ query: anyListQuerySchema }),
-    getEmptyList,
-  );
-}
+  ...admin,
+  validate({ query: importsQuerySchema }),
+  getImports,
+);
 apiRouter.get("/admin/university-data/faculty/:id", ...admin, getNothing);
 apiRouter.get("/admin/imports/summary", ...admin, getImportsSummary);
-apiRouter.get("/admin/imports/:id", ...admin, getNothing);
-apiRouter.get("/admin/imports/:id/issues", ...admin, getNothing);
-apiRouter.patch("/admin/imports/:id/issues/:issueId", ...admin, getNothing);
+apiRouter.get("/admin/imports/:id", ...admin, getImportById);
+apiRouter.get(
+  "/admin/imports/:id/issues",
+  ...admin,
+  validate({ query: importIssuesQuerySchema }),
+  getImportIssues,
+);
+apiRouter.patch(
+  "/admin/imports/:id/issues/:issueId",
+  ...admin,
+  validate({ body: reviewIssueSchema }),
+  patchImportIssue,
+);
 apiRouter.post("/admin/university-data/snapshots", ...admin, postNotAvailable);
 apiRouter.post("/admin/imports", ...admin, postNotAvailable);
 apiRouter.get("/admin/dashboard", ...admin, getDashboard);
