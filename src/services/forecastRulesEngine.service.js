@@ -11,6 +11,7 @@ import {
   calculateCgpa,
   calculatePassedCredits,
   countRegularSemestersBeforeTarget,
+  planningPosition,
   evaluateForecastPair,
   evaluateRequisites,
   matchCreditLimit,
@@ -243,8 +244,7 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
 
 function slotForStudent(student, bylawData, targetTerm, attempts) {
   if (!student.plan_template_id) return [];
-  const regularSemesters = countRegularSemestersBeforeTarget(attempts, targetTerm);
-  const studyYear = Math.floor(regularSemesters / 2) + 1;
+  const { study_year: studyYear } = planningPosition(attempts, targetTerm);
   return bylawData.slots.filter((slot) => asId(slot.plan_template_id) === asId(student.plan_template_id)
     && Number(slot.study_year) === studyYear
     && normalized(slot.term_type) === normalized(targetTerm.term_type));
