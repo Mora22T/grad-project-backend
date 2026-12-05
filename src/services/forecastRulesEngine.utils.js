@@ -150,9 +150,9 @@ export function assertCutoffPrecedesTarget(cutoff, target) {
 export function deriveAttemptState(letter, isLatestTerm = false) {
   const normalized = typeof letter === "string" ? letter.trim().toUpperCase() : "";
   if (/^(A\+?|A-|B\+?|B-|C\+?|C-|D\+?|D)$/.test(normalized)) return "passed";
-  if (normalized === "P" || normalized === "TR") return "passed";
+  if (normalized === "P" || normalized === "TR" || normalized === "WP") return "passed";
   if (normalized === "F") return "failed";
-  if (["W", "WP", "WF"].includes(normalized)) return "withdrawn";
+  if (["W", "WF"].includes(normalized)) return "withdrawn";
   if (normalized === "I" || normalized === "INC") return "unresolved";
   return isLatestTerm ? "active" : "unresolved";
 }
