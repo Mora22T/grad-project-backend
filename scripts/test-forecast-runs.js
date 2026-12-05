@@ -121,8 +121,9 @@ test("a run follows the baseline rules and stores only rules 1-6 and unresolved 
   assert.equal(res.json.information_cutoff_term_id, cutoff);
   assert.equal(res.json.method_label, "phase1-baseline v1");
   assert.ok(res.json.course_count > 0);
-  // SYN-0001, -0002, -0003 have no track, English path or math path: no sheet demand.
-  assert.ok(res.json.students_without_template >= 3);
+  // SYN-0002 and -0003 have no English or math path: no sheet demand. SYN-0001 has no track
+  // and matches the General sheet (null-track rule, 2026-12-05).
+  assert.ok(res.json.students_without_template >= 2);
 
   const lines = await pool.query(
     `SELECT l.rule_number, l.is_unresolved, l.p FROM forecast_line l
