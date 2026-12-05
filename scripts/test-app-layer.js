@@ -246,15 +246,19 @@ test("change password: checks the current one, ends other sessions, keeps this o
   ]);
 });
 
-test("the seeded team accounts are locked until their owner sets a password", async () => {
-  const { rows } = await pool.query(
-    "SELECT username FROM app_user WHERE password_hash = '!locked' AND role = 'admin' ORDER BY username",
+test("an account with the locked marker cannot sign in", async () => {
+  // Seed 020 now sets real passwords on the team accounts, so use a temporary locked one.
+  const username = "locked-test-admin";
+  await pool.query(
+    "INSERT INTO app_user (role, username, password_hash) VALUES ('admin', $1, '!locked')",
+    [username],
   );
-  assert.ok(rows.length > 0, "seed 018 left no locked admin account");
-  for (const { username } of rows) {
+  try {
     const res = await call("POST", "/api/auth/login", {
       body: { username, password: "!locked" },
     });
-    assert.equal(res.status, 401, username);
+    assert.equal(res.status, 401);
+  } finally {
+    await pool.query("DELETE FROM app_user WHERE username = $1", [username]);
   }
 });
