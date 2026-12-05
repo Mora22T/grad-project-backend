@@ -257,7 +257,10 @@ export async function auditReferenceData(client) {
     JOIN program p ON p.id = s.program_id AND p.code = 'CS'
     WHERE NOT EXISTS (
       SELECT 1 FROM plan_template pt WHERE pt.bylaw_id = s.bylaw_id
-        AND pt.program_id = s.program_id AND pt.track_id = s.track_id
+        AND pt.program_id = s.program_id
+        -- a student with no track uses the General template (2026-12-05, same rule as the forecast)
+        AND pt.track_id = COALESCE(s.track_id,
+          (SELECT g.id FROM track g WHERE g.program_id = s.program_id AND g.code = 'general'))
         AND pt.english_path = s.english_path AND pt.math_path = s.math_path)
   `);
   if (unmatched[0].count) {
