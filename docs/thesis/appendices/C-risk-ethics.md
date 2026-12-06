@@ -17,6 +17,10 @@ Table: {tbl:risks} Risk register
 | The front end and the back end drift apart when built in parallel | Coordination | High | Medium | A written API contract, a strict error envelope, and the removal of all mock data from the application | Occurred and corrected: contract differences surfaced when the pages moved to real data |
 | A forecast is mistaken for a decision or an approval | Ethical | Medium | Medium | The decision is stored separately with the approver taken from the session; the forecast is read-only; the explanation layer is advisory | Not observed; no user testing has been carried out |
 
+{fig:chart-risks} places the six risks on a likelihood and impact grid. R1 to R6 follow the order of {tbl:risks}.
+
+![{fig:chart-risks} Risk matrix](figures/chart-risks.png)
+
 ## C.2 Sensitive Data and Ethics
 
 The system holds the academic records of students: identifiers, course attempts, letter grades and the plan position derived from them. This is sensitive because it describes individuals, although it holds no health, biometric, financial or location data and no data about children.
