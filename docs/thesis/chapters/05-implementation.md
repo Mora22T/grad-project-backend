@@ -102,6 +102,10 @@ Table: {tbl:suites} Automated tests
 | Front end (24 files) | 92 | Sign-in, sign-out and ended sessions, errors, coordinator pages, advisor assignments and shared pages |
 | Total | 274 | |
 
+{fig:chart-tests} shows how the 274 tests are spread over the suites.
+
+![{fig:chart-tests} Automated tests by suite](figures/chart-tests.png)
+
 A worked example is checked by a unit test: three students whose probabilities are 1.00 (rule 5), 0.80 (rule 6) and 0.25 (rule 4) give a headcount of 2.05 and one lecture section.
 
 ### 5.11.2 Integration Testing
@@ -123,6 +127,10 @@ Table: {tbl:perf} Measured request times
 | Student: expected offerings | 10 ms | 12 ms |
 | Advisor: assigned students (12 students) | 38 ms | 47 ms |
 | Administrator: imports | 6 ms | 8 ms |
+
+{fig:chart-perf} shows the same measurements as bars. The forecast run is the only operation above 100 ms.
+
+![{fig:chart-perf} Measured request times](figures/chart-perf.png)
 
 ### 5.11.4 User Testing
 
