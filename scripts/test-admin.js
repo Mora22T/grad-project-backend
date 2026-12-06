@@ -146,7 +146,9 @@ test("users list: rows look like the mock, search and filters work", async () =>
   assert.equal(coord.bylaw_scope, "both");
   assert.equal(student.display_id, studentUniversityId);
   assert.ok(["old_cs", "bylaw_2025"].includes(student.bylaw_scope));
-  assert.equal(student.last_login_at, null);
+  // The student signed in during setup; the staff account created here never did.
+  assert.ok(Date.parse(student.last_login_at) > 0);
+  assert.equal(coord.last_login_at, null);
 
   const admins = await list("role=admin");
   assert.deepEqual(
