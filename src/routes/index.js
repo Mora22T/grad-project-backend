@@ -201,6 +201,7 @@ import {
   advisorCoursesQuerySchema,
   advisorOfferingQuerySchema,
   advisorOfferingsQuerySchema,
+  advisorDashboardQuerySchema,
   advisorStudentsQuerySchema,
   getAdvisorDashboard,
   getAdvisorOffering,
@@ -351,7 +352,12 @@ const coordinator = [authenticate, requireRole("coordinator")];
 
 // Advisor reads: only the advisor's assigned students (Omar, 2026-11-29).
 const advisor = [authenticate, requireRole("advisor")];
-apiRouter.get("/advisor/dashboard", ...advisor, getAdvisorDashboard);
+apiRouter.get(
+  "/advisor/dashboard",
+  ...advisor,
+  validate({ query: advisorDashboardQuerySchema }),
+  getAdvisorDashboard,
+);
 apiRouter.get(
   "/advisor/students",
   ...advisor,
