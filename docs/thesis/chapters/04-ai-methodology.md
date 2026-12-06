@@ -34,6 +34,14 @@ Table: {tbl:dataset} Dataset description
 | After loading | 31,125 enrollments: one per student, course and term, with 21,606 passed, 3,987 active, 3,428 withdrawn, 1,625 failed and 479 unresolved |
 | Bylaw of the 726 students | All 726 are on the old bylaw; the extract contains no student confirmed on the 2025 bylaw |
 
+{fig:chart-students} and {fig:chart-tracks} show who is in the extract and which track each Computer Science student was inferred to follow, and {fig:chart-outcomes} shows what happened to the 31,125 loaded enrollments.
+
+![{fig:chart-students} Students in the registration extract by program](figures/chart-students.png)
+
+![{fig:chart-tracks} Inferred track of the 726 Computer Science students](figures/chart-tracks.png)
+
+![{fig:chart-outcomes} Enrollment outcomes after loading](figures/chart-outcomes.png)
+
 Two properties shape the method. The grades are letters, so the pass tests that the bylaws state in percentages cannot be applied, and a letter mapping is used instead. And there is no record of what students wanted but could not register for, so the data shows demand only as far as it was met.
 
 ## 4.5 Data Preprocessing
@@ -129,6 +137,10 @@ Table: {tbl:percourse} Forecast and registrations for selected courses, Fall 202
 | SSCI 101 | 134 | 37 | Over; general-education choice |
 | CSCI 417 | 1 | 55 | Elective; no per-course demand by design |
 | CSCI 495 | 54 | 256 | Under; credit rule and missing credits (Section 4.12) |
+
+{fig:chart-percourse} puts the same courses side by side. The three Year 3 courses are close, the general-education and elective courses are off for the reasons given in the comments, and CSCI 495 is the largest gap.
+
+![{fig:chart-percourse} Forecast and registrations for selected courses, Fall 2026](figures/chart-percourse.png)
 
 The earlier state is useful as context. On 2026-12-01, before the null-track rule, 407 of the 726 students had no plan sheet and the forecast totalled about 500 for the same term. After the correction 661 of 726 had a sheet, and the 65 that still have none lack an English or mathematics path.
 

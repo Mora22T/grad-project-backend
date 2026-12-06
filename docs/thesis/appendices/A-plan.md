@@ -30,4 +30,10 @@ Table: {tbl:gantt} Project plan: tasks, owners, weeks and status
 | M3-07 | Documentation + screenshots + known gaps | Frontend | 11-12 | Demo/report material | In progress (this thesis and the manual) |
 | M3-08 | Final prototype integration + demo rehearsal | Fullstack | 12-12 | Demo-ready prototype | Prototype integrated; rehearsal pending |
 
+{fig:chart-gantt} draws the same plan as a Gantt chart, and {fig:chart-status} counts the tasks by status.
+
+![{fig:chart-gantt} Project plan as a Gantt chart, colored by status](figures/chart-gantt.png)
+
+![{fig:chart-status} Task status at the end of Phase 1](figures/chart-status.png)
+
 The critical dependency chain of the plan was: schema, migrations and reference seeds; registration import and validation; deterministic rules; headcount; implied sections; forecast API; forecast screen; coordinator decisions; and the end-to-end demonstration. The plan deferred the hidden-semester error measurement, the full retrieval-augmented layer, the Phase 2 advising module and dynamic blocks, and kept the language-model work as a support track off the critical path.
