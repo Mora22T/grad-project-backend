@@ -556,16 +556,19 @@ test("the 6 data gaps answered by the team decisions are resolved", async () => 
   ]);
 });
 
-// MATH 001 has 0 credits (the course description's "(O CH)"; team decision, Omar, 2026-11-28),
-// the zero-credit flags, lecture 2 and tutorial 2 (team decision, Omar, 2026-11-29); it has no
-// requisite and no plan slot. Its same-course pair with the workbook's MATH 100 is not stored yet.
-test("MATH 001 is an old course with 0 credits, the zero-credit flags, no requisite and no slot", async () => {
+// MATH 001 is one course with the workbook's MATH 100, stored as MATH 100 (team decision, Omar,
+// 2026-11-29); the table code is not an old_cs course (team decision, Omar, 2026-12-05). MATH 100
+// has 0 credits (the course description's "(O CH)"; team decision, Omar, 2026-11-28), the
+// zero-credit flags, lecture 2 and tutorial 2 (team decision, Omar, 2026-11-29), no requisite and
+// its 6 plan slots.
+test("MATH 001 is stored as MATH 100: 0 credits, the zero-credit flags, 2 components, no requisite", async () => {
   const oldBylaw = await oldBylawId();
   const { rows } = await client.query(
     `SELECT c.code, c.credits, c.counts_toward_degree, c.counts_in_gpa, c.counts_toward_registration_cap,
             (SELECT count(*)::int FROM requisite r WHERE r.course_id = c.id) AS requisites,
             (SELECT count(*)::int FROM plan_slot ps WHERE ps.course_id = c.id) AS slots,
-            (SELECT count(*)::int FROM elective_pool_course pc WHERE pc.course_id = c.id) AS pools
+            (SELECT count(*)::int FROM elective_pool_course pc WHERE pc.course_id = c.id) AS pools,
+            (SELECT count(*)::int FROM course_component cc WHERE cc.course_id = c.id) AS components
        FROM course c WHERE c.bylaw_id = $1 AND c.code IN ('MATH 001', 'MATH 100') ORDER BY c.code`,
     [oldBylaw],
   );
@@ -578,14 +581,11 @@ test("MATH 001 is an old course with 0 credits, the zero-credit flags, no requis
       r.counts_toward_registration_cap,
       r.requisites,
       r.pools,
+      r.components,
+      r.slots,
     ]),
-    [
-      ["MATH 001", 0, false, false, true, 0, 0],
-      ["MATH 100", 0, false, false, true, 0, 0],
-    ],
+    [["MATH 100", 0, false, false, true, 0, 0, 2, 6]],
   );
-  assert.equal(rows[0].slots, 0);
-  assert.ok(rows[1].slots > 0);
   const { rows: pairs } = await client.query(
     `SELECT count(*)::int AS n FROM course_equivalence ce
        JOIN course a ON a.id = ce.old_course_id JOIN course b ON b.id = ce.new_course_id

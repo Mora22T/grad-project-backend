@@ -89,11 +89,12 @@ test("100 old components include both section and lab where printed", async () =
 
 // The unlabelled Section/Lab 2 of MATH 111 (team decision, Omar, 2026-11-28) and of MATH 001
 // (team decision, Omar, 2026-11-29) is a tutorial; blank cells and sheet-only codes stay empty.
-test("MATH 111 and MATH 001 have lecture and tutorial; blank training cells and sheet-only codes are not invented", async () => {
+// MATH 001 is stored as MATH 100, one course (team decision, Omar, 2026-11-29).
+test("MATH 111 and MATH 100 have lecture and tutorial; blank training cells and sheet-only codes are not invented", async () => {
   const { rows } = await client.query(
     `SELECT c.code,cc.component_type,cc.weekly_contact_hours::text AS hours FROM course c
     LEFT JOIN course_component cc ON cc.course_id=c.id
-    WHERE c.bylaw_id=$1 AND c.code IN ('MATH 111','MATH 001','CSCI 112','COMM 401','CSCI 490','CSCI 495','CSCI 496')`,
+    WHERE c.bylaw_id=$1 AND c.code IN ('MATH 111','MATH 100','CSCI 112','COMM 401','CSCI 490','CSCI 495','CSCI 496')`,
     [oldBylaw],
   );
   const components = (code) =>
@@ -105,12 +106,12 @@ test("MATH 111 and MATH 001 have lecture and tutorial; blank training cells and 
     ["lecture", "3"],
     ["tutorial", "2"],
   ]);
-  assert.deepEqual(components("MATH 001"), [
+  assert.deepEqual(components("MATH 100"), [
     ["lecture", "2"],
     ["tutorial", "2"],
   ]);
   const others = rows.filter(
-    (r) => r.code !== "MATH 111" && r.code !== "MATH 001",
+    (r) => r.code !== "MATH 111" && r.code !== "MATH 100",
   );
   assert.equal(others.length, 5);
   assert.ok(others.every((r) => r.component_type === null));

@@ -51,7 +51,6 @@
         "HUMA 101",
         "HUMA 102",
         "HUMA 103",
-        "MATH 001",
         "MATH 100",
         "MATH 111",
         "MATH 112",
@@ -74,7 +73,6 @@
       ],
       "knownWithoutPlan": [
         "ENGL 100",
-        "MATH 001",
         "ARTS 201",
         "ARTS 205",
         "PSCI 201",
@@ -90,7 +88,6 @@
         "HUMA 101",
         "HUMA 102",
         "HUMA 103",
-        "MATH 001",
         "MATH 100",
         "MATH 111",
         "NSCI 102",
@@ -106,7 +103,7 @@
         "PSYC 201"
       ],
       "expectedCounts": {
-        "courses": 68,
+        "courses": 67,
         "requisites": 51,
         "components": 100,
         "pools": 4,
@@ -183,8 +180,8 @@
         ["PHYS 101C", "lab", 1.5, "physics_circuits"],
         ["ECEN 101C", "lecture", 2.5, null],
         ["ECEN 101C", "tutorial", 1, null],
-        ["MATH 001", "lecture", 2, null],
-        ["MATH 001", "tutorial", 2, null],
+        ["MATH 100", "lecture", 2, null],
+        ["MATH 100", "tutorial", 2, null],
         ["MATH 111", "lecture", 3, null],
         ["MATH 111", "tutorial", 2, null],
         ["MATH 201", "lecture", 3, null],
