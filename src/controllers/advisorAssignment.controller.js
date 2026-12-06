@@ -22,6 +22,10 @@ export const assignmentStudentsQuerySchema = z.strictObject({
     .enum(["true", "false"])
     .optional()
     .transform((value) => value === "true"),
+  assigned: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => value === "true"),
   bylaw_code: optionalFilter(),
   ...listFields(STUDENT_SORT_COLUMNS, "university_id", 25),
 });

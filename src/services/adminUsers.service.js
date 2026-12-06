@@ -8,7 +8,7 @@ import { hashPassword } from "./user.service.js";
 
 // Admin "Users" page: who has an account, read from app_user.
 // Shapes match the frontend mock (src/mocks/handlers/admin/users.js).
-// last_login_at is always null: app_user does not record logins.
+// last_login_at is the newest "auth.login" audit event of the user (null until the first sign-in).
 
 // One user row as the page shows it. Students show their university ID and bylaw;
 // staff show their staff code and see both bylaws (admins: the whole system).
@@ -25,7 +25,8 @@ const USER_ROWS = `
          s.id::int AS student_id,
          s.status AS student_status,
          s.status_changed_at AS student_status_changed_at,
-         NULL::timestamptz AS last_login_at,
+         (SELECT max(a.occurred_at) FROM audit_event a
+           WHERE a.action = 'auth.login' AND a.actor_user_id = u.id) AS last_login_at,
          u.created_at
     FROM app_user u
     LEFT JOIN student s ON s.id = u.student_id
