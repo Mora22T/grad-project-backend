@@ -220,6 +220,13 @@ test("assign, move and remove students; one advisor per student", async () => {
   assert.ok(
     !unassigned.json.items.some((row) => [s1, s2, s3].includes(row.student_id)),
   );
+  const assignedOnly = await call(
+    "GET",
+    "/api/advisor-assignments/students?assigned=true&q=SYN&page_size=100",
+    { cookie: cookies[COORDINATOR] },
+  );
+  assert.ok(assignedOnly.json.items.every((row) => row.advisor_id !== null));
+  assert.ok(assignedOnly.json.items.some((row) => [s2, s3].includes(row.student_id)));
 
   assert.equal(
     (
