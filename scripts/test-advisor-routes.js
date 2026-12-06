@@ -132,6 +132,21 @@ test("dashboard and roster cover only the advisor's own students", async () => {
     [["old_cs", 3]],
   );
   assert.equal(dash.json.forecast_run.id, runId);
+  assert.deepEqual(dash.json.progress_page, {
+    page: 1,
+    page_size: 10,
+    total: 3,
+  });
+  const paged = await get(
+    ADVISOR_A,
+    "/api/advisor/dashboard?page=2&page_size=2",
+  );
+  assert.equal(paged.json.progress.length, 1);
+  assert.equal(paged.json.progress_page.total, 3);
+  assert.equal(
+    (await get(ADVISOR_A, "/api/advisor/dashboard?page=0")).status,
+    400,
+  );
   assert.ok(dash.json.offering_overview.advisee_relevant_course_count > 0);
 
   const list = await get(ADVISOR_A, "/api/advisor/students?page_size=100");
