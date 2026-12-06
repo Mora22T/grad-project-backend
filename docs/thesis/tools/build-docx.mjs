@@ -15,6 +15,7 @@ import {
   BorderStyle,
   Document,
   Footer,
+  Header,
   HeadingLevel,
   ImageRun,
   Packer,
@@ -37,7 +38,10 @@ const checkOnly = process.argv.includes("--check");
 const partial = process.argv.includes("--partial"); // while drafting: unused references, figures and tables are not errors
 const cfg = JSON.parse(readFileSync(configPath, "utf8"));
 const base = path.dirname(configPath);
-const FONT = cfg.font ?? "Times New Roman";
+const modern = cfg.theme === "modern";
+const FONT = cfg.font ?? (modern ? "Calibri" : "Times New Roman");
+const ACCENT = "1F3A6E";
+const HEAD_COLOR = modern ? ACCENT : "000000";
 const errors = [];
 const subset = Boolean(cfg.subset); // a document made of some chapters of the thesis
 
@@ -100,7 +104,11 @@ function readBlocks(file) {
 
 const sections = {};
 for (const group of ["frontMatter", "chapters", "appendices"]) {
-  sections[group] = (cfg[group] ?? []).map((f) => ({ file: f, blocks: readBlocks(f) }));
+  sections[group] = (cfg[group] ?? []).map((f) => {
+    const blocks = readBlocks(f);
+    if (cfg.retitle?.[f]) blocks.find((b) => b.type === "h" && b.level === 1).text = cfg.retitle[f];
+    return { file: f, blocks };
+  });
 }
 
 // ---------- 2. numbering and references ----------
@@ -197,7 +205,7 @@ if (checkOnly) {
 }
 
 // ---------- 3. render to docx ----------
-const SIZE = (cfg.fontSizePt ?? 12) * 2;
+const SIZE = (cfg.fontSizePt ?? (modern ? 11 : 12)) * 2;
 function runs(text, extra = {}) {
   return text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/).filter((s) => s !== "").map((part) => {
     if (/^\*\*[^*]+\*\*$/.test(part)) return new TextRun({ text: part.slice(2, -2), bold: true, font: FONT, size: SIZE, ...extra });
@@ -207,7 +215,7 @@ function runs(text, extra = {}) {
   });
 }
 const body = (text, opts = {}) =>
-  new Paragraph({ children: runs(text), alignment: AlignmentType.JUSTIFIED, spacing: { after: 120, line: 300 }, ...opts });
+  new Paragraph({ children: runs(text), alignment: modern ? AlignmentType.LEFT : AlignmentType.JUSTIFIED, spacing: { after: modern ? 140 : 120, line: modern ? 312 : 300 }, ...opts });
 
 function pngSize(buf) {
   if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error("not a PNG");
@@ -238,6 +246,7 @@ function render(blocks) {
           pageBreakBefore: b.level === 1 && b.pageBreak !== false,
           keepNext: true,
           children: [new TextRun({ text: b.text, font: FONT })],
+          ...(modern && b.level === 1 ? { border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: ACCENT, space: 4 } } } : {}),
         }),
       );
     } else if (b.type === "p") out.push(body(b.text));
@@ -264,7 +273,7 @@ function render(blocks) {
     } else if (b.type === "table") {
       out.push(caption("Table", b.num, b.caption));
       const cols = b.rows[0].length;
-      const border = { style: BorderStyle.SINGLE, size: 4, color: "808080" };
+      const border = { style: BorderStyle.SINGLE, size: 4, color: modern ? "C9D1DC" : "808080" };
       const borders = { top: border, bottom: border, left: border, right: border };
       out.push(
         new Table({
@@ -278,10 +287,10 @@ function render(blocks) {
                   new TableCell({
                     borders,
                     margins: { top: 40, bottom: 40, left: 80, right: 80 },
-                    shading: ri === 0 ? { type: ShadingType.CLEAR, fill: "D9E2F3" } : undefined,
+                    shading: ri === 0 ? { type: ShadingType.CLEAR, fill: modern ? ACCENT : "D9E2F3" } : modern && ri % 2 === 0 ? { type: ShadingType.CLEAR, fill: "F3F6FA" } : undefined,
                     children: [
                       new Paragraph({
-                        children: runs(r[ci] ?? "", { size: 20, bold: ri === 0 }),
+                        children: runs(r[ci] ?? "", { size: modern ? 19 : 20, bold: ri === 0, ...(modern && ri === 0 ? { color: "FFFFFF" } : {}) }),
                         alignment: AlignmentType.LEFT,
                       }),
                     ],
@@ -319,7 +328,40 @@ const centered = (text, o = {}) =>
     spacing: { after: o.after ?? 120 },
     children: [new TextRun({ text, font: FONT, size: (o.size ?? 12) * 2, bold: o.bold })],
   });
-if (cfg.titlePage) {
+let coverChildren = null;
+if (cfg.titlePage && modern) {
+  const t = cfg.titlePage;
+  const nb = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+  const none = { top: nb, bottom: nb, left: nb, right: nb };
+  const line = (text, o = {}) =>
+    new Paragraph({ alignment: AlignmentType.LEFT, spacing: { before: o.before ?? 0, after: o.after ?? 80 }, children: [new TextRun({ text, font: FONT, size: (o.size ?? 12) * 2, bold: o.bold, color: o.color ?? "FFFFFF" })] });
+  const band = new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [new TableRow({ children: [new TableCell({
+      borders: none, shading: { type: ShadingType.CLEAR, fill: ACCENT }, margins: { top: 500, bottom: 500, left: 500, right: 500 },
+      children: [
+        line((t.header ?? [])[0] ?? "", { size: 13, bold: true, after: 40 }),
+        line((t.header ?? []).slice(1).join("  |  "), { size: 10, color: "C9D6EE", after: 700 }),
+        line("ACOPS", { size: 40, bold: true, after: 60 }),
+        line(cfg.title.replace(/^ACOPS:\s*/, ""), { size: 20, bold: true, after: 200 }),
+        ...(cfg.subtitle ? [line(cfg.subtitle, { size: 13, color: "C9D6EE", after: 0 })] : []),
+      ] })] })],
+  });
+  const dark = (text, o = {}) => line(text, { color: o.color ?? "1B2430", ...o });
+  coverChildren = [
+    band,
+    dark(" ", { after: 360 }),
+    dark("Submitted by", { bold: true, size: 11, color: ACCENT, after: 60 }),
+    ...(t.authors ?? []).map((a) => dark(a, { size: 12, after: 30 })),
+    dark(" ", { after: 200 }),
+    dark("Supervised by", { bold: true, size: 11, color: ACCENT, after: 60 }),
+    ...(t.supervisors ?? []).map((a) => dark(a, { size: 12, after: 30 })),
+    dark(" ", { after: 200 }),
+    ...(t.statement ?? []).map((a) => dark(a, { size: 11, color: "5B6675", after: 30 })),
+    dark(" ", { after: 200 }),
+    dark((t.footer ?? []).join("  |  "), { bold: true, size: 11, color: ACCENT, after: 0 }),
+  ];
+} else if (cfg.titlePage) {
   const t = cfg.titlePage;
   for (const line of t.header ?? []) children.push(centered(line, { size: 14, bold: true, after: 60 }));
   children.push(centered(" ", { after: 600 }));
@@ -374,7 +416,7 @@ for (const { blocks } of sections.appendices) children.push(...render(blocks));
 
 const style = (id, name, size, before, after) => ({
   id, name, basedOn: "Normal", next: "Normal", quickFormat: true,
-  run: { font: FONT, size: size * 2, bold: true, color: "000000" },
+  run: { font: FONT, size: size * 2, bold: true, color: HEAD_COLOR },
   paragraph: { spacing: { before, after } },
 });
 const doc = new Document({
@@ -384,18 +426,20 @@ const doc = new Document({
   styles: {
     default: { document: { run: { font: FONT, size: SIZE } } },
     paragraphStyles: [
-      style("Heading1", "Heading 1", 18, 240, 240),
+      style("Heading1", "Heading 1", modern ? 20 : 18, 240, 240),
       style("Heading2", "Heading 2", 14, 240, 120),
       style("Heading3", "Heading 3", 12, 200, 100),
       { id: "Caption", name: "Caption", basedOn: "Normal", next: "Normal", run: { font: FONT, size: SIZE - 2, bold: true } },
     ],
   },
   sections: [
+    ...(coverChildren ? [{ properties: { page: { margin: { top: 1000, bottom: 1000, left: 1000, right: 1000 } } }, children: coverChildren }] : []),
     {
       properties: { page: { margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
+      headers: modern ? { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: "C9D1DC", space: 4 } }, children: [new TextRun({ text: "ACOPS | Complete Project Document", font: FONT, size: 18, color: "5B6675" })] })] }) } : undefined,
       footers: {
         default: new Footer({
-          children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: 20 })] })],
+          children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: 20, color: modern ? "5B6675" : undefined })] })],
         }),
       },
       children,
