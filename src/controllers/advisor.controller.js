@@ -25,6 +25,11 @@ const pageFields = (sorts, defaultSort) => ({
   page_size: z.coerce.number().int().min(1).max(100).default(10),
 });
 
+// The dashboard pages only the progress list; attention shows the first few flagged students.
+export const advisorDashboardQuerySchema = z.strictObject({
+  page: z.coerce.number().int().min(1).default(1),
+  page_size: z.coerce.number().int().min(1).max(50).default(10),
+});
 export const advisorStudentsQuerySchema = z.strictObject({
   q: z.string().trim().max(100).optional(),
   bylaw: optionalFilter(),
@@ -58,7 +63,7 @@ const param = (value, what) => {
 };
 
 export const getAdvisorDashboard = async (req, res) =>
-  res.json(await advisorDashboard(req.user));
+  res.json(await advisorDashboard(req.user, req.validatedQuery));
 
 export const getAdvisorStudents = async (req, res) =>
   res.json(await advisorStudents(req.user.id, req.validatedQuery));

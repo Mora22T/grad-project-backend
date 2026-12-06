@@ -283,7 +283,13 @@ function adviseeDemand(plans) {
 }
 
 // GET /api/advisor/dashboard
-export async function advisorDashboard(advisor) {
+// progress is one page (lowest progress first); attention lists the first ATTENTION_LIMIT flagged
+// students, the rest are on the students page (flag filter).
+const ATTENTION_LIMIT = 5;
+export async function advisorDashboard(
+  advisor,
+  { page = 1, page_size: pageSize = 10 } = {},
+) {
   const term = await termOrThrow();
   const { plans, offerings } = await rosterPlans(advisor.id, term);
   const rows = plans.map(studentRow);
@@ -324,9 +330,12 @@ export async function advisorDashboard(advisor) {
     },
     progress: rows
       .map(({ cgpa_number: _n, ...row }) => ({ ...row, student_id: row.id }))
-      .sort((a, b) => a.progress_percent - b.progress_percent),
+      .sort((a, b) => a.progress_percent - b.progress_percent)
+      .slice((page - 1) * pageSize, page * pageSize),
+    progress_page: { page, page_size: pageSize, total: rows.length },
     attention: rows
       .filter((r) => r.flags.length)
+      .slice(0, ATTENTION_LIMIT)
       .map((r) => ({
         student_id: r.id,
         university_id: r.university_id,
