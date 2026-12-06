@@ -385,3 +385,16 @@ Totals now: 68 old_cs courses, 100 old components on 55 courses, 51 old requisit
 A database with imported enrollments (such as `grad_project`) stops in 008 on the next `db:seed`; seeds 001-007 of that run are already applied (each seed file is its own transaction). The message lists the rows per code and the steps: back up (`pg_dump -Fc`), delete the enrollment rows on the old codes (the exact `DELETE` is in the message), `npm run db:seed`, `npm run db:import -- --again` (the loader now reads the table codes as the sheet codes). Rows in other tables are not covered by those steps: move them to the sheet code or delete them by hand first. The seed never moves student records.
 
 Not in this change: MATH 001 / MATH 100 (next commit), CSCI 105 = CSCI 201 (`old_csci_105_vs_csci_201` stays open), and `src/`. The admin credit-limits page shows the new row as "unstated" (`rule_kind`, no stated maximum), accepted by Omar (2026-12-05); the forecast engine already uses the remaining credits for an old_cs graduating student in fall and spring.
+
+### MATH 001 stored as MATH 100 (2026-12-06)
+
+The same change for the last pair, in its own commit: MATH 001 Pre-Calculus Mathematics (old course table, p.20) is one course with the workbook's MATH 100, stored as MATH 100 (`team decision (Omar, 2026-11-29)`, BRIEF.md §6); the MATH 001 row is deleted (`team decision (Omar, 2026-12-05)`). MATH 100 already had 0 credits and false / false / true; it has no requisite and keeps its 6 plan slots.
+
+| File | Change |
+|---|---|
+| 008 | MATH 001 joins the pair block: the enrollment stop and its `DELETE` step, the leftover stop, the course delete; its 2 seeded components (lecture 2, tutorial 2) move to MATH 100 in place (13 moved components in all). The MATH 001 row is gone from VALUES; MATH 100's source names the table code. Check: 67 old_cs courses, none of the six table codes; the zero-credit rule now covers ENGL 100, ENGL 001 and MATH 100 (3). |
+| 016 | The 2 MATH 001 components name MATH 100 (the source keeps the p.20 MATH 001 cell). Check: still 100 on 55 courses; the six sheet codes hold exactly their table code's component types (13 rows). |
+| 003, 011 | Text only, both copies identical, status untouched: `old_weekly_hours` (MATH 100 carries MATH 001's hours; 13 moved components) and `old_math_001_credits` (current value: stored as MATH 100, 0 credits, lecture 2 + tutorial 2, no requisite, 6 plan slots). |
+| `db/import/load_enrollments.sql` | One more alias for old_cs students: MATH001 -> MATH100. `load_students.sql` is unchanged (it reads MATH001 as the precalculus math path from the raw code). |
+
+Totals now: 67 old_cs courses, 100 old components on 55 courses, 51 old requisites, 552 old plan slots, 16 credit_limit rows, 68 data gaps (7 open, 61 resolved). The audit policy expects 67 courses; the known no-placement list is ENGL 100 and the 5 extract-only codes (6), and the known no-prerequisite list lost MATH 001 (21). The stop message of 008 now also lists MATH 001, and step 4 says the loader reads it as MATH 100.

@@ -15,6 +15,7 @@
 --   bylaw_2025 courses): SSCI301 -> SSCI105 (Omar); CSCI201 -> CSCI102, CSCI304 -> CSCI208, CSCI404 -> CSCI305,
 --   PHYS101 -> PHYS101C, ECEN101 -> ECEN101C (the old course table's code -> the study-plan code, stored under the
 --   study-plan code: team decision (Omar, 2026-11-28); exact and old_cs only: team decision (Omar, 2026-12-05));
+--   MATH001 -> MATH100 (the same, team decision (Omar, 2026-11-29));
 --   both codes of one pair in one term are one enrollment (best grade kept, reported as several grades);
 --   several grades for one course in one term: best one kept (rank below), reported;
 --   letter -> status / attempt_state:
@@ -67,7 +68,8 @@ INSERT INTO code_alias (bylaw_code, raw_code, code_norm) VALUES
   ('old_cs', 'CSCI304', 'CSCI208'),
   ('old_cs', 'CSCI404', 'CSCI305'),
   ('old_cs', 'PHYS101', 'PHYS101C'),
-  ('old_cs', 'ECEN101', 'ECEN101C');
+  ('old_cs', 'ECEN101', 'ECEN101C'),
+  ('old_cs', 'MATH001', 'MATH100');   -- team decision (Omar, 2026-11-29)
 
 -- the seeds must match the aliases: every stored code is a course of its bylaw, and no code in the file side is
 -- still a course there (else the database is seeded with an older seed 008)

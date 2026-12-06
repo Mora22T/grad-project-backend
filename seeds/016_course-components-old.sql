@@ -6,8 +6,9 @@
 -- No sheet-only codes, internship, training or project hours are invented.
 -- The table codes PHYS 101, ECEN 101, CSCI 201, CSCI 304 and CSCI 404 are one course with the sheet codes
 -- PHYS 101C, ECEN 101C, CSCI 102, CSCI 208 and CSCI 305, stored under the sheet code (team decision (Omar,
--- 2026-11-28)): the hours the table prints for the table code are the sheet code's hours. Workbook-only codes
--- without a table twin (CSCI 112, ENGL 001, MATH 100, SSCI 105) and the 5 extract-only codes of 008 get none.
+-- 2026-11-28)): the hours the table prints for the table code are the sheet code's hours. So is MATH 001,
+-- stored as MATH 100 (team decision (Omar, 2026-11-29)). Workbook-only codes without a table twin (CSCI 112,
+-- ENGL 001, SSCI 105) and the 5 extract-only codes of 008 get none.
 -- Repeated track listings agree; each (course, component) is seeded once.
 INSERT INTO course_component (
   course_id, component_type, weekly_contact_hours, lab_kind, source_reference
@@ -31,8 +32,8 @@ FROM (VALUES
   ('PHYS 101C', 'lab', 1.5, 'physics_circuits', 'CS Old Bylaws.pdf, course tables, p.19, PHYS 101, lab; PHYS 101 = PHYS 101C, one course: team decision (Omar, 2026-11-28)'),
   ('ECEN 101C', 'lecture', 2.5, NULL, 'CS Old Bylaws.pdf, course tables, p.20, ECEN 101, lecture; ECEN 101 = ECEN 101C, one course: team decision (Omar, 2026-11-28)'),
   ('ECEN 101C', 'tutorial', 1, NULL, 'CS Old Bylaws.pdf, course tables, p.20, ECEN 101, Section (sec); ECEN 101 = ECEN 101C, one course: team decision (Omar, 2026-11-28)'),
-  ('MATH 001', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 001, lecture'),
-  ('MATH 001', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 001, Section/Lab (unlabelled 2): tutorial, team decision (Omar, 2026-11-29)'),
+  ('MATH 100', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 001, lecture; MATH 001 = MATH 100, one course: team decision (Omar, 2026-11-29)'),
+  ('MATH 100', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 001, Section/Lab (unlabelled 2): tutorial, team decision (Omar, 2026-11-29); MATH 001 = MATH 100, one course: team decision (Omar, 2026-11-29)'),
   ('MATH 111', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 111, lecture'),
   ('MATH 111', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 111, Section/Lab (unlabelled 2): tutorial, team decision (Omar, 2026-11-28)'),
   ('MATH 201', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 201, lecture'),
@@ -148,8 +149,8 @@ BEGIN
   IF (
     SELECT count(*) FROM course_component cc JOIN course c ON c.id = cc.course_id
     JOIN bylaw b ON b.id = c.bylaw_id
-    WHERE b.code = 'old_cs' AND c.code IN ('PHYS 101C', 'ECEN 101C', 'CSCI 102', 'CSCI 208', 'CSCI 305')
-  ) <> 11 OR (
+    WHERE b.code = 'old_cs' AND c.code IN ('PHYS 101C', 'ECEN 101C', 'CSCI 102', 'CSCI 208', 'CSCI 305', 'MATH 100')
+  ) <> 13 OR (
     SELECT count(*) FROM course_component cc JOIN course c ON c.id = cc.course_id
     JOIN bylaw b ON b.id = c.bylaw_id
     JOIN (VALUES
@@ -157,10 +158,11 @@ BEGIN
       ('ECEN 101C', 'lecture'), ('ECEN 101C', 'tutorial'),
       ('CSCI 102', 'lecture'), ('CSCI 102', 'lab'),
       ('CSCI 208', 'lecture'), ('CSCI 208', 'tutorial'),
-      ('CSCI 305', 'lecture'), ('CSCI 305', 'lab')
+      ('CSCI 305', 'lecture'), ('CSCI 305', 'lab'),
+      ('MATH 100', 'lecture'), ('MATH 100', 'tutorial')
     ) AS e (course_code, component_type) ON e.course_code = c.code AND e.component_type = cc.component_type
     WHERE b.code = 'old_cs'
-  ) <> 11 THEN
-    RAISE EXCEPTION 'Expected PHYS 101C, ECEN 101C, CSCI 102, CSCI 208 and CSCI 305 to hold the components of their table codes (11 rows)';
+  ) <> 13 THEN
+    RAISE EXCEPTION 'Expected PHYS 101C, ECEN 101C, CSCI 102, CSCI 208, CSCI 305 and MATH 100 to hold the components of their table codes (13 rows)';
   END IF;
 END $$;

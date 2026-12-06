@@ -2,10 +2,11 @@
 -- 5 extract-only codes (ARTS 201, ARTS 205, PSCI 201, CSCI 482, PSYC 201) so their passed credits count toward
 -- standing (Omar, 2026-12-05; BRIEF.md §11 q18);
 -- CSCI 112 and 8 more sheet-only codes only from the study-plan workbook, by owner decision;
--- MATH 001 with 0 credits, the course description's "(O CH)", team decision (Omar, 2026-11-28);
 -- the table codes CSCI 201, CSCI 304, CSCI 404, PHYS 101 and ECEN 101 are not courses: each is one course with the
 -- sheet code CSCI 102, CSCI 208, CSCI 305, PHYS 101C or ECEN 101C and is stored under the sheet code, team decision
--- (Omar, 2026-11-28); the table-code rows are deleted, team decision (Omar, 2026-12-05))
+-- (Omar, 2026-11-28); so is MATH 001, stored as MATH 100 (0 credits, the course description's "(O CH)": team
+-- decision (Omar, 2026-11-28); one course: team decision (Omar, 2026-11-29)); the table-code rows are deleted, team
+-- decision (Omar, 2026-12-05))
 
 -- Same-course pairs. On a database seeded before, everything the seeds wrote on a table code moves to its sheet code
 -- (requisites and components keep their ids) and the table-code course is deleted. It runs here, before the course
@@ -15,7 +16,7 @@
 -- data) stop this file before anything is changed, and the message says what to do.
 DO $$
 DECLARE
-  pair_codes text[] := ARRAY['CSCI 201', 'CSCI 304', 'CSCI 404', 'PHYS 101', 'ECEN 101'];
+  pair_codes text[] := ARRAY['CSCI 201', 'CSCI 304', 'CSCI 404', 'PHYS 101', 'ECEN 101', 'MATH 001'];
   enrollment_list text;
   other_list text;
   msg text;
@@ -65,11 +66,11 @@ The seed never moves student records. Run these steps once on this database:';
       || E'
   2. Delete the enrollment rows on the old codes (psql, one statement):'
       || E'
-     DELETE FROM enrollment WHERE course_id IN (SELECT c.id FROM course c JOIN bylaw b ON b.id = c.bylaw_id WHERE b.code = ''old_cs'' AND c.code IN (''CSCI 201'', ''CSCI 304'', ''CSCI 404'', ''PHYS 101'', ''ECEN 101''));'
+     DELETE FROM enrollment WHERE course_id IN (SELECT c.id FROM course c JOIN bylaw b ON b.id = c.bylaw_id WHERE b.code = ''old_cs'' AND c.code IN (''CSCI 201'', ''CSCI 304'', ''CSCI 404'', ''PHYS 101'', ''ECEN 101'', ''MATH 001''));'
       || E'
   3. npm run db:seed'
       || E'
-  4. npm run db:import -- --again   (the loader now reads these codes as CSCI 102, CSCI 208, CSCI 305, PHYS 101C, ECEN 101C for old_cs students)'
+  4. npm run db:import -- --again   (the loader now reads these codes as CSCI 102, CSCI 208, CSCI 305, PHYS 101C, ECEN 101C, MATH 100 for old_cs students)'
       || E'
 Seeds 001-007 of this run are already applied; step 3 re-runs them safely.';
     RAISE EXCEPTION '%', msg;
@@ -186,7 +187,7 @@ WHERE r.course_id = x.twin_id
       AND o.required_course_id = x.required_id
   );
 
--- The 11 components the seeds wrote on a table code (016, printed hours of the course tables) move to the sheet code
+-- The 13 components the seeds wrote on a table code (016, printed hours of the course tables) move to the sheet code
 -- in place (ids kept). Only the seeded values move; an admin-edited or admin-added component stays and stops the
 -- file in the check below.
 WITH v (twin_code, component_type, weekly_contact_hours, lab_kind, sheet_code) AS (
@@ -201,7 +202,9 @@ WITH v (twin_code, component_type, weekly_contact_hours, lab_kind, sheet_code) A
   ('CSCI 304', 'lecture', 2, NULL, 'CSCI 208'),
   ('CSCI 304', 'tutorial', 2, NULL, 'CSCI 208'),
   ('CSCI 404', 'lecture', 2, NULL, 'CSCI 305'),
-  ('CSCI 404', 'lab', 2, 'computing', 'CSCI 305')
+  ('CSCI 404', 'lab', 2, 'computing', 'CSCI 305'),
+  ('MATH 001', 'lecture', 2, NULL, 'MATH 100'),
+  ('MATH 001', 'tutorial', 2, NULL, 'MATH 100')
 ),
 x AS (
   SELECT t.id AS twin_id, s.id AS sheet_id, v.component_type, v.weekly_contact_hours, v.lab_kind
@@ -226,7 +229,7 @@ WHERE cc.course_id = x.twin_id
 -- Anything still on a table code was not written by the seeds (an admin edit): stop instead of deleting it.
 DO $$
 DECLARE
-  pair_codes text[] := ARRAY['CSCI 201', 'CSCI 304', 'CSCI 404', 'PHYS 101', 'ECEN 101'];
+  pair_codes text[] := ARRAY['CSCI 201', 'CSCI 304', 'CSCI 404', 'PHYS 101', 'ECEN 101', 'MATH 001'];
   leftover text;
 BEGIN
   WITH twin AS (
@@ -247,7 +250,7 @@ BEGIN
   FROM rows_left;
 
   IF leftover IS NOT NULL THEN
-    RAISE EXCEPTION 'Seed 008 stopped; nothing in 008 was changed. Rows on old_cs codes that this seed removes were not written by the seeds (admin edit): %. Move them to the sheet code (CSCI 102, CSCI 208, CSCI 305, PHYS 101C, ECEN 101C) or delete them by hand, then run npm run db:seed again.',
+    RAISE EXCEPTION 'Seed 008 stopped; nothing in 008 was changed. Rows on old_cs codes that this seed removes were not written by the seeds (admin edit): %. Move them to the sheet code (CSCI 102, CSCI 208, CSCI 305, PHYS 101C, ECEN 101C, MATH 100) or delete them by hand, then run npm run db:seed again.',
       leftover;
   END IF;
 END $$;
@@ -258,7 +261,7 @@ DELETE FROM course c
 USING bylaw b
 WHERE b.id = c.bylaw_id
   AND b.code = 'old_cs'
-  AND c.code IN ('CSCI 201', 'CSCI 304', 'CSCI 404', 'PHYS 101', 'ECEN 101');
+  AND c.code IN ('CSCI 201', 'CSCI 304', 'CSCI 404', 'PHYS 101', 'ECEN 101', 'MATH 001');
 
 INSERT INTO course (
   bylaw_id,
@@ -293,7 +296,6 @@ FROM (VALUES
   ('old_cs', 'SSCI 103', 'Selected Topics in Social Sciences', 3, true, true, true, 'Old CS bylaw course tables, p.19'),
   ('old_cs', 'COMM 401', 'Internship & Service Learning', 3, true, true, true, 'Old CS bylaw course tables, p.19; counts_toward_registration_cap: team decision (BRIEF.md §6, 2026-11-27), provisional until the doctor confirms (team decision (Omar, 2026-11-28))'),
   ('old_cs', 'NSCI 102', 'Selected Topics in Natural Sciences', 3, true, true, true, 'Old CS bylaw course tables, p.19'),
-  ('old_cs', 'MATH 001', 'Pre-Calculus Mathematics', 0, false, false, true, 'Old CS bylaw course tables, p.20; 0 credits: course descriptions, p.33 ("(O CH)"), team decision (Omar, 2026-11-28)'),
   ('old_cs', 'MATH 111', 'Analytical Geometry & Calculus I', 4, true, true, true, 'Old CS bylaw course tables, p.20'),
   ('old_cs', 'MATH 201', 'Introduction to Probability & Statistics', 3, true, true, true, 'Old CS bylaw course tables, p.20'),
   ('old_cs', 'MATH 112', 'Calculus II', 4, true, true, true, 'Old CS bylaw course tables, p.20'),
@@ -308,7 +310,7 @@ FROM (VALUES
   ('old_cs', 'CSCI 305', 'Database Systems', 3, true, true, true, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, H28:J28; counts_in_gpa: team decision (BRIEF.md §6, 2026-11-27); counts_toward_degree, counts_toward_registration_cap: team decision (Omar, 2026-11-28): workbook codes official, same course as table twin CSCI 404; one course with the old course table''s CSCI 404 (p.21), stored under the sheet code: team decision (Omar, 2026-11-28); table code deleted: team decision (Omar, 2026-12-05)'),
   ('old_cs', 'ECEN 101C', 'Electric Circuits', 3, true, true, true, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, B16:D16; counts_in_gpa: team decision (BRIEF.md §6, 2026-11-27); counts_toward_degree, counts_toward_registration_cap: team decision (Omar, 2026-11-28): workbook codes official, same course as table twin ECEN 101; one course with the old course table''s ECEN 101 (p.20), stored under the sheet code: team decision (Omar, 2026-11-28); table code deleted: team decision (Omar, 2026-12-05)'),
   ('old_cs', 'ENGL 001', 'Intensive English', 0, false, false, true, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, B6:D6'),
-  ('old_cs', 'MATH 100', 'Pre-calculus', 0, false, false, true, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, B7:D7'),
+  ('old_cs', 'MATH 100', 'Pre-calculus', 0, false, false, true, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, B7:D7; same course as the old course table''s MATH 001 (p.20; 0 credits: course descriptions p.33 "(O CH)"), stored under the sheet code: team decision (Omar, 2026-11-29; BRIEF.md:151); table code deleted: team decision (Omar, 2026-12-05)'),
   ('old_cs', 'PHYS 101C', 'Physics I', 4, true, true, true, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, H6:J6; counts_in_gpa: team decision (BRIEF.md §6, 2026-11-27); counts_toward_degree, counts_toward_registration_cap: team decision (Omar, 2026-11-28): workbook codes official, same course as table twin PHYS 101; one course with the old course table''s PHYS 101 (p.19), stored under the sheet code: team decision (Omar, 2026-11-28); table code deleted: team decision (Omar, 2026-12-05)'),
   ('old_cs', 'SSCI 105', 'Selected Topics in Social Sciences-Project Managemen', 3, true, true, true, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, H42:J42; counts_in_gpa: team decision (BRIEF.md §6, 2026-11-27); counts_toward_degree, counts_toward_registration_cap: team decision (Omar, 2026-11-28): workbook codes official, same course as table twin SSCI 301'),
   ('old_cs', 'CSCI 205', 'Introduction to Computer Systems', 3, true, true, true, 'Old CS bylaw course tables, p.20'),
@@ -361,7 +363,7 @@ ON CONFLICT (bylaw_id, code) DO UPDATE SET
   max_attempts = NULL,
   updated_at = now();
 
--- check: 68 courses for the old bylaw, no code with leading/trailing spaces, no NULL flag,
+-- check: 67 courses for the old bylaw, no code with leading/trailing spaces, no NULL flag,
 -- the 4 zero-credit old courses with the zero-credit flags; the 5 table codes of the same-course
 -- pairs are not old_cs courses, and bylaw_2025 keeps its own PHYS 101
 DO $$
@@ -380,16 +382,16 @@ BEGIN
   WHERE b.code = 'old_cs'
     AND c.code <> btrim(c.code);
 
-  IF course_count <> 68 THEN
-    RAISE EXCEPTION 'Expected 68 old_cs courses, found %', course_count;
+  IF course_count <> 67 THEN
+    RAISE EXCEPTION 'Expected 67 old_cs courses, found %', course_count;
   END IF;
 
   IF EXISTS (
     SELECT 1 FROM course c JOIN bylaw b ON b.id = c.bylaw_id
     WHERE b.code = 'old_cs'
-      AND c.code IN ('CSCI 201', 'CSCI 304', 'CSCI 404', 'PHYS 101', 'ECEN 101')
+      AND c.code IN ('CSCI 201', 'CSCI 304', 'CSCI 404', 'PHYS 101', 'ECEN 101', 'MATH 001')
   ) THEN
-    RAISE EXCEPTION 'CSCI 201, CSCI 304, CSCI 404, PHYS 101 and ECEN 101 must not be old_cs courses (stored under the sheet code, team decision (Omar, 2026-11-28))';
+    RAISE EXCEPTION 'CSCI 201, CSCI 304, CSCI 404, PHYS 101, ECEN 101 and MATH 001 must not be old_cs courses (stored under the sheet code, team decision (Omar, 2026-11-28; MATH 001: 2026-11-29))';
   END IF;
 
   IF NOT EXISTS (
@@ -439,17 +441,17 @@ BEGIN
     RAISE EXCEPTION 'Expected ARTS 201, ARTS 205, PSCI 201, CSCI 482 and PSYC 201 with 3 credits and true / false / true';
   END IF;
 
-  -- the zero-credit rule (false / false / true): ENGL 100, the workbook's ENGL 001 and MATH 100,
-  -- and MATH 001 (0 credits, team decision (Omar, 2026-11-28))
+  -- the zero-credit rule (false / false / true): ENGL 100, the workbook's ENGL 001 and MATH 100 (which is also
+  -- the table's MATH 001, 0 credits, team decision (Omar, 2026-11-28))
   IF (
     SELECT count(*) FROM course c JOIN bylaw b ON b.id = c.bylaw_id
     WHERE b.code = 'old_cs'
-      AND c.code IN ('ENGL 100', 'ENGL 001', 'MATH 100', 'MATH 001')
+      AND c.code IN ('ENGL 100', 'ENGL 001', 'MATH 100')
       AND c.credits = 0
       AND NOT c.counts_toward_degree
       AND NOT c.counts_in_gpa
       AND c.counts_toward_registration_cap
-  ) <> 4 THEN
-    RAISE EXCEPTION 'Expected ENGL 100, ENGL 001, MATH 100 and MATH 001 with 0 credits and false / false / true';
+  ) <> 3 THEN
+    RAISE EXCEPTION 'Expected ENGL 100, ENGL 001 and MATH 100 with 0 credits and false / false / true';
   END IF;
 END $$;

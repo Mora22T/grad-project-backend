@@ -381,7 +381,7 @@ The three flags are kept separate because the sources treat them separately. One
 | Course kind | counts_toward_degree | counts_in_gpa | counts_toward_registration_cap |
 |---|---|---|---|
 | Ordinary course, both bylaws | true | true | true |
-| `ENGL 001`, `Math 100` (old, 0 credits) | false | false | true (adds 0 credits) |
+| `ENGL 001`, `Math 100` (old, 0 credits; `MATH 100` is also the course table's `MATH 001`, one course: team decision (Omar, 2026-11-29)) | false | false | true (adds 0 credits) |
 | 2025 training courses | true (part of the 138) | false (2025 Art. 36: the 6 training credits stay out of the GPA) | true (team decision, provisional) |
 | Old internship courses `COMM 401`, `CSCI 490` | true (part of the 135, old Art. 17) | true | true (team decision, provisional) |
 | Old workbook-only codes `CSCI 112`, `CSCI 102`, `CSCI 208`, `CSCI 305`, `ECEN 101C`, `PHYS 101C`, `SSCI 105` | true (team decision 2026-11-28) | true (team decision 2026-11-27) | true (team decision 2026-11-28) |
@@ -1622,7 +1622,7 @@ Tables and columns that exist in `migrations/` but were not in the original desi
 | `track.status`, `track.description` | The admin Programs page | |
 | `requisite.min_credits_passed` | Credit-minimum requisites (87, 99, 67 passed credits) | `requisite_type = 'credits'` |
 
-Two course facts the original text does not state: same-course pairs with two names are stored as **one course under the sheet code** (`CSCI 102`, `208`, `305`, `PHYS 101C`, `ECEN 101C`, `SSCI 105`; the table codes `CSCI 201`, `304`, `404`, `PHYS 101`, `ECEN 101` are not old_cs courses, and the enrollment loader maps `201`, `304`, `404`, `PHYS 101`, `ECEN 101`, `SSCI 301` to them for old_cs students only, by exact code; team decision (Omar, 2026-11-28), table rows deleted: team decision (Omar, 2026-12-05)), so `course_equivalence` stays old to 2025 only; and `CSCI 221` is **one 4-credit course** (lab included, no separate lab row; team decision 2026-11-29).
+Two course facts the original text does not state: same-course pairs with two names are stored as **one course under the sheet code** (`CSCI 102`, `208`, `305`, `PHYS 101C`, `ECEN 101C`, `MATH 100`, `SSCI 105`; the table codes `CSCI 201`, `304`, `404`, `PHYS 101`, `ECEN 101`, `MATH 001` are not old_cs courses, and the enrollment loader maps `201`, `304`, `404`, `PHYS 101`, `ECEN 101`, `MATH 001`, `SSCI 301` to them for old_cs students only, by exact code; team decision (Omar, 2026-11-28; `MATH 001`: 2026-11-29), table rows deleted: team decision (Omar, 2026-12-05)), so `course_equivalence` stays old to 2025 only; and `CSCI 221` is **one 4-credit course** (lab included, no separate lab row; team decision 2026-11-29).
 
 ---
 
