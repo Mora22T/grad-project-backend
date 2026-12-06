@@ -36,7 +36,7 @@ export async function listAdvisors() {
 }
 
 // One page of CS students with their advisor. Filters: q (university ID or name),
-// advisor_id, unassigned=true, bylaw_code.
+// advisor_id, unassigned=true, assigned=true, bylaw_code.
 export async function listAssignmentStudents(filters) {
   const where = ["p.code = 'CS'"];
   const params = [];
@@ -51,6 +51,7 @@ export async function listAssignmentStudents(filters) {
   }
   if (filters.advisor_id) add("a.advisor_user_id = ?", filters.advisor_id);
   if (filters.unassigned) where.push("a.student_id IS NULL");
+  if (filters.assigned) where.push("a.student_id IS NOT NULL");
   if (filters.bylaw_code) add("b.code = ?", filters.bylaw_code);
   const from = `
       FROM student s
