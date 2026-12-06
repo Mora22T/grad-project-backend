@@ -10,7 +10,12 @@
 --   one enrollment per Student ID + course + term; the file has one row per component (LECT/LAB/TUT...), the grade
 --   is on one of them;
 --   course code: part before '/' (CSCI311/ECEN432 -> CSCI311), letters and digits only, matched to course.code the
---   same way (SSCI301 -> SSCI105, one course), in the STUDENT's bylaw only (no cross-bylaw link; e.g. CSC101 for an old_cs student is skipped);
+--   same way, in the STUDENT's bylaw only (no cross-bylaw link; e.g. CSC101 for an old_cs student is skipped);
+--   one course with two codes (exact code, old_cs students only; a bylaw_2025 student's PHYS101 and SSCI301 are
+--   bylaw_2025 courses): SSCI301 -> SSCI105 (Omar); CSCI201 -> CSCI102, CSCI304 -> CSCI208, CSCI404 -> CSCI305,
+--   PHYS101 -> PHYS101C, ECEN101 -> ECEN101C (the old course table's code -> the study-plan code, stored under the
+--   study-plan code: team decision (Omar, 2026-11-28); exact and old_cs only: team decision (Omar, 2026-12-05));
+--   both codes of one pair in one term are one enrollment (best grade kept, reported as several grades);
 --   several grades for one course in one term: best one kept (rank below), reported;
 --   letter -> status / attempt_state:
 --     A+ .. D, P, TR, WP -> passed / passed      F -> failed / failed
@@ -53,18 +58,60 @@ END $$;
 DELETE FROM reg_raw WHERE line_no = 1;
 DELETE FROM reg_raw WHERE trim(concat(c02, c07)) = '';
 
+-- one course with two codes: the code in the file -> the stored code, for students of that bylaw only (exact match,
+-- never a substring: PHYS101 is a prefix of PHYS101C)
+CREATE TEMP TABLE code_alias (bylaw_code text, raw_code text, code_norm text) ON COMMIT DROP;
+INSERT INTO code_alias (bylaw_code, raw_code, code_norm) VALUES
+  ('old_cs', 'SSCI301', 'SSCI105'),   -- one course with two names (Omar)
+  ('old_cs', 'CSCI201', 'CSCI102'),   -- team decision (Omar, 2026-11-28)
+  ('old_cs', 'CSCI304', 'CSCI208'),
+  ('old_cs', 'CSCI404', 'CSCI305'),
+  ('old_cs', 'PHYS101', 'PHYS101C'),
+  ('old_cs', 'ECEN101', 'ECEN101C');
+
+-- the seeds must match the aliases: every stored code is a course of its bylaw, and no code in the file side is
+-- still a course there (else the database is seeded with an older seed 008)
+DO $$
+DECLARE bad record;
+BEGIN
+  SELECT a.bylaw_code, a.code_norm INTO bad FROM code_alias a
+  WHERE NOT EXISTS (
+    SELECT 1 FROM course c JOIN bylaw b ON b.id = c.bylaw_id
+    WHERE b.code = a.bylaw_code AND upper(regexp_replace(c.code, '[^A-Za-z0-9]', '', 'g')) = a.code_norm)
+  ORDER BY a.raw_code LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION '% has no course %: run npm run db:seed first', bad.bylaw_code, bad.code_norm;
+  END IF;
+  SELECT a.bylaw_code, a.raw_code INTO bad FROM code_alias a
+  WHERE EXISTS (
+    SELECT 1 FROM course c JOIN bylaw b ON b.id = c.bylaw_id
+    WHERE b.code = a.bylaw_code AND upper(regexp_replace(c.code, '[^A-Za-z0-9]', '', 'g')) = a.raw_code)
+  ORDER BY a.raw_code LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION '% still has course %: run npm run db:seed first', bad.bylaw_code, bad.raw_code;
+  END IF;
+END $$;
+
 -- 1. one row per student + course + term, best grade first
 CREATE TEMP TABLE reg_course ON COMMIT DROP AS
-WITH r AS (
+WITH r0 AS (
   SELECT
     c02 AS university_id,
     c03::integer AS year,
     CASE c04 WHEN 'FALL' THEN 'fall' WHEN 'SPRG' THEN 'spring' WHEN 'SUMMER' THEN 'summer' END AS term_type,
     CASE c04 WHEN 'SPRG' THEN 1 WHEN 'SUMMER' THEN 2 WHEN 'FALL' THEN 3 END AS term_rank,
-    -- SSCI 301 and SSCI 105 are one course with two names (Omar)
-    replace(upper(regexp_replace(split_part(c07, '/', 1), '[^A-Za-z0-9]', '', 'g')), 'SSCI301', 'SSCI105') AS code_norm,
+    upper(regexp_replace(split_part(c07, '/', 1), '[^A-Za-z0-9]', '', 'g')) AS raw_code,
     nullif(trim(c11), '') AS grade
   FROM reg_raw
+),
+r AS (
+  -- the alias applies before grouping, so both codes of a pair in one term become one row
+  SELECT r0.university_id, r0.year, r0.term_type, r0.term_rank,
+         coalesce(a.code_norm, r0.raw_code) AS code_norm, r0.grade
+  FROM r0
+  LEFT JOIN student s ON s.university_id = r0.university_id
+  LEFT JOIN bylaw b ON b.id = s.bylaw_id
+  LEFT JOIN code_alias a ON a.bylaw_code = b.code AND a.raw_code = r0.raw_code
 )
 SELECT
   university_id, year, term_type, term_rank, code_norm,

@@ -11,8 +11,11 @@
 -- CSCI 475 -> CSCI 315, CSCI 479 -> CSCI 102, every other table reading stays as seeded, applied
 -- in seed 009: the remaining 25 old_prereq_conflict_* gaps); and of 2026-11-28 again (Omar: the
 -- general-education elective pool and its "XXXX XXX" slots, one NSCI 102 slot on the two Media ENGL1 sheets,
--- applied in seeds 010 and 012; and gaps decided as already correct or with no change needed). Their text lives in
--- the files that own them (003, 011, 013, 014);
+-- applied in seeds 010 and 012; and gaps decided as already correct or with no change needed); and the same-course
+-- pairs (team decision (Omar, 2026-11-28): CSCI 201 / CSCI 102, CSCI 304 / CSCI 208, CSCI 404 / CSCI 305,
+-- PHYS 101 / PHYS 101C and ECEN 101 / ECEN 101C are one course each, stored under the sheet code; the table-code
+-- rows deleted: team decision (Omar, 2026-12-05); applied in seeds 008, 009 and 016 and the enrollment loader:
+-- old_sheet_vs_table_codes). Their text lives in the files that own them (003, 011, 013, 014);
 -- this file only sets their status, and it is the only seed that changes an existing status.
 -- Runs after every data_gap seed. A gap reopened by an admin is resolved again on the next
 -- db:seed, because the decision is part of the seeded reference data.
@@ -79,11 +82,12 @@ WHERE category IN (
     'old_first_year',
     'repeat_after_w_or_inc',
     'official_class_size',
-    'new_csc_493_87_credits'
+    'new_csc_493_87_credits',
+    'old_sheet_vs_table_codes'
   )
   AND status <> 'resolved';
 
--- check: the 60 categories exist once each and are resolved, and so are all 28 old_prereq_conflict_* gaps
+-- check: the 61 categories exist once each and are resolved, and so are all 28 old_prereq_conflict_* gaps
 DO $$
 DECLARE
   resolved_count integer;
@@ -150,11 +154,12 @@ BEGIN
       'old_first_year',
       'repeat_after_w_or_inc',
       'official_class_size',
-      'new_csc_493_87_credits'
+      'new_csc_493_87_credits',
+      'old_sheet_vs_table_codes'
     )
     AND d.status = 'resolved';
 
-  IF resolved_count <> 60 OR (
+  IF resolved_count <> 61 OR (
     SELECT count(*) FROM data_gap d
     WHERE d.category IN (
       'credit_cap_cgpa_3_0_to_3_3',
@@ -216,10 +221,11 @@ BEGIN
       'old_first_year',
       'repeat_after_w_or_inc',
       'official_class_size',
-      'new_csc_493_87_credits'
+      'new_csc_493_87_credits',
+      'old_sheet_vs_table_codes'
     )
-  ) <> 60 THEN
-    RAISE EXCEPTION 'Expected the 60 team-decision data gaps once each, all resolved (found % resolved)', resolved_count;
+  ) <> 61 THEN
+    RAISE EXCEPTION 'Expected the 61 team-decision data gaps once each, all resolved (found % resolved)', resolved_count;
   END IF;
 
   IF (SELECT count(*) FROM data_gap d WHERE left(d.category, 20) = 'old_prereq_conflict_' AND d.status = 'resolved') <> 28
