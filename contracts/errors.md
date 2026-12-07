@@ -37,6 +37,10 @@ A successful response never contains `error`. A `204` has no body.
 | 403 | `FORBIDDEN` | Signed in, but the role (read from the database) may not use the route. Also a student account that is not linked to a student row |
 | 403 | `ACCOUNT_INACTIVE` | Login with the right password on a deactivated account |
 | 403 | `CHAT_NOT_ALLOWED` | Sending a chat message to a user outside the caller's allowed pairs (student-advisor assigned, advisor-coordinator, coordinator-admin, advisor-admin) |
+| 409 | `ADD_DROP_NOT_ALLOWED` | An add/drop request (or its approval) breaks a rule; `details.problems` lists the same codes as the check |
+| 409 | `ADD_DROP_PENDING` | The student already has an open add/drop request |
+| 409 | `ADD_DROP_DECIDED` | The request was already approved, rejected or cancelled |
+| 409 | `ADD_DROP_STALE` | At approval, the student's registration term is no longer the one the request was made for |
 | 404 | `NOT_FOUND` | No route matches the method and path, or the record a route asks for (for example a data gap id) does not exist |
 | 404 | `STUDENT_NOT_FOUND` | Signup with a university ID that is not in `student` |
 | 409 | `ALREADY_LINKED` | Signup for a student who already has an account |

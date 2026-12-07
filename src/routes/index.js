@@ -178,6 +178,10 @@ import {
   getExpectedOfferings,
   addDropSchema,
   checkMyAddDrop,
+  addDropRequestSchema,
+  postAddDropRequest,
+  getMyAddDropRequests,
+  cancelAddDropRequest,
   getMyCustomPlan,
   getMyPlan,
   getMyCourses,
@@ -217,6 +221,10 @@ import {
   getAdvisorOfferings,
   getAdvisorStudent,
   checkAdvisorStudentAddDrop,
+  addDropRequestsQuerySchema,
+  addDropDecisionSchema,
+  getAddDropRequests,
+  decideAddDropRequest,
   getAdvisorStudentCustomPlan,
   getAdvisorStudentExpectedGraduation,
   getAdvisorStudentPlan,
@@ -353,6 +361,14 @@ apiRouter.post(
   validate({ body: addDropSchema }),
   checkMyAddDrop,
 );
+apiRouter.get("/student/add-drop/requests", ...student, getMyAddDropRequests);
+apiRouter.post(
+  "/student/add-drop/requests",
+  ...student,
+  validate({ body: addDropRequestSchema }),
+  postAddDropRequest,
+);
+apiRouter.post("/student/add-drop/requests/:id/cancel", ...student, cancelAddDropRequest);
 apiRouter.get(
   "/student/expected-offerings",
   ...student,
@@ -413,6 +429,18 @@ apiRouter.post(
   ...advisor,
   validate({ body: addDropSchema }),
   checkAdvisorStudentAddDrop,
+);
+apiRouter.get(
+  "/advisor/add-drop/requests",
+  ...advisor,
+  validate({ query: addDropRequestsQuerySchema }),
+  getAddDropRequests,
+);
+apiRouter.post(
+  "/advisor/add-drop/requests/:id/decision",
+  ...advisor,
+  validate({ body: addDropDecisionSchema }),
+  decideAddDropRequest,
 );
 apiRouter.get(
   "/advisor/students/:studentId/courses",
