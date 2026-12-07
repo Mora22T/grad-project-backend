@@ -255,3 +255,13 @@ test("moving a student to another advisor moves the access too", async () => {
     200,
   );
 });
+
+test("rules panel: advisors read both bylaws' rules and the credit requirements", async () => {
+  assert.equal((await get(COORDINATOR, "/api/advisor/rules")).status, 403);
+  const res = await get(ADVISOR_A, "/api/advisor/rules");
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.json.bylaws.map((b) => b.code).sort(), ["bylaw_2025", "old_cs"]);
+  assert.ok(res.json.bylaws.every((b) => b.credit_limits.length > 0));
+  const senior = res.json.credit_requirements.find((r) => r.code === "CSCI 495");
+  assert.equal(senior?.min_credits_passed, 99);
+});
