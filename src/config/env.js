@@ -16,4 +16,7 @@ export const env = {
   // The browser address allowed to call the API with the login cookie (Vite dev server by default).
   corsOrigin: process.env.CORS_ORIGIN || "http://localhost:5173",
   jwtSecret,
+  // The one password every student signs in with (doctor's decision, 2026-12-07). Optional
+  // at startup: staff sign-in works without it; student sign-in answers 503 until it is set.
+  studentPassword: process.env.STUDENT_PASSWORD ?? "",
 };

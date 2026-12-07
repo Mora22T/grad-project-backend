@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import {
+  STUDENT_PASSWORD,
   call,
   pool,
   sessionCookie,
@@ -75,22 +76,27 @@ after(async () => {
   await stopServer();
 });
 
-test("a student signs in with the university ID alone", async () => {
-  const unknown = await call("POST", "/api/auth/student-login", {
-    body: { university_id: "SYN-9999" },
+test("a student signs in with the university ID and the shared password", async () => {
+  const login = (body) => call("POST", "/api/auth/student-login", { body });
+  const unknown = await login({
+    university_id: "SYN-9999",
+    password: STUDENT_PASSWORD,
   });
   assert.equal(unknown.status, 401);
+  // A wrong or missing password gets the same answer as an unknown ID.
+  const wrong = await login({ university_id: LOGIN_ID, password: "wrong-password" });
+  assert.equal(wrong.status, 401);
+  assert.equal(wrong.json.error.message, unknown.json.error.message);
+  assert.equal((await login({ university_id: LOGIN_ID })).status, 400);
   assert.equal(
-    (
-      await call("POST", "/api/auth/student-login", {
-        body: { university_id: LOGIN_ID, password: "x" },
-      })
-    ).status,
+    (await login({ university_id: LOGIN_ID, password: STUDENT_PASSWORD, role: "admin" }))
+      .status,
     400,
   );
 
-  const first = await call("POST", "/api/auth/student-login", {
-    body: { university_id: ` ${LOGIN_ID.toLowerCase()} ` },
+  const first = await login({
+    university_id: ` ${LOGIN_ID.toLowerCase()} `,
+    password: STUDENT_PASSWORD,
   });
   assert.equal(first.status, 200);
   assert.equal(first.json.user.role, "student");
@@ -98,21 +104,23 @@ test("a student signs in with the university ID alone", async () => {
   const me = await call("GET", "/api/me", { cookie: sessionCookie(first) });
   assert.equal(me.json.user.id, first.json.user.id);
 
-  // The second sign-in reuses the account; the account has no usable password.
-  const second = await call("POST", "/api/auth/student-login", {
-    body: { university_id: LOGIN_ID },
+  // The second sign-in reuses the account; the account has no password of its own.
+  const second = await login({
+    university_id: LOGIN_ID,
+    password: STUDENT_PASSWORD,
   });
   assert.equal(second.json.user.id, first.json.user.id);
   const byPassword = await call("POST", "/api/auth/login", {
-    body: { username: first.json.user.username, password: "!locked" },
+    body: { username: first.json.user.username, password: STUDENT_PASSWORD },
   });
   assert.equal(byPassword.status, 401);
 
   await pool.query("UPDATE app_user SET is_active = false WHERE id = $1", [
     first.json.user.id,
   ]);
-  const inactive = await call("POST", "/api/auth/student-login", {
-    body: { university_id: LOGIN_ID },
+  const inactive = await login({
+    university_id: LOGIN_ID,
+    password: STUDENT_PASSWORD,
   });
   assert.equal(inactive.status, 403);
 });
