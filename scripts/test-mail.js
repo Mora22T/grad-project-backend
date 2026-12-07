@@ -103,6 +103,7 @@ before(async () => {
 
 after(async () => {
   env.smtpHost = "";
+  env.mailToOverride = "";
   smtp?.close();
   await cleanUp();
   await stopServer();
@@ -138,6 +139,22 @@ test("with an SMTP host: the advisor gets an email copy after the change commits
     JSON.stringify(received.map((m) => m.to)),
   );
   assert.match(received[0].body, /Subject:/);
+});
+
+test("MAIL_TO_OVERRIDE sends it to one address and names the real recipient", async () => {
+  await pool.query("DELETE FROM advisor_assignment WHERE student_id = $1", [
+    studentId,
+  ]);
+  env.smtpHost = "127.0.0.1";
+  env.smtpPort = smtp.address().port;
+  env.mailToOverride = "me@example.test";
+  const n = received.length;
+  assert.equal((await assign()).status, 200);
+  await waitFor(n + 1);
+  env.mailToOverride = "";
+  const mail = received[n];
+  assert.deepEqual(mail.to, ["me@example.test"]);
+  assert.match(mail.body, new RegExp(`Subject: \\[to: ${ADVISOR}\\]`));
 });
 
 test("a mail server that is down does not fail the change", async () => {
