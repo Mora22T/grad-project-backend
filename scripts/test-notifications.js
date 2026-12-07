@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import {
+  STUDENT_PASSWORD,
   call,
   pool,
   sessionCookie,
@@ -67,7 +68,7 @@ before(async () => {
   ).rows[0].id;
   cookies.student = sessionCookie(
     await call("POST", "/api/auth/student-login", {
-      body: { university_id: UNI },
+      body: { university_id: UNI, password: STUDENT_PASSWORD },
     }),
   );
 });

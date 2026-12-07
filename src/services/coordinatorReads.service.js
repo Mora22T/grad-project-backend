@@ -210,6 +210,23 @@ export async function bylawReference() {
   };
 }
 
+// The advisor rules panel (item 5, doctor 2026-12-07): the stored rules both bylaws
+// carry (credit limits, standing bands, grade scale, comparison) plus the courses that
+// need a number of passed credits (senior project, internships, 2025 training). Read only.
+export async function advisorRules() {
+  const { bylaws, comparison } = await bylawReference();
+  const { rows } = await query(
+    `SELECT c.id::int AS course_id, c.code, c.title, b.code AS bylaw_code,
+            r.min_credits_passed, r.source_reference
+       FROM requisite r
+       JOIN course c ON c.id = r.course_id
+       JOIN bylaw b ON b.id = c.bylaw_id
+      WHERE r.requisite_type = 'credits'
+      ORDER BY b.code, c.code`,
+  );
+  return { bylaws, comparison, credit_requirements: rows };
+}
+
 // One plan_slot as the coordinator sheet shows it.
 function toBaselineSlot(slot, pools) {
   const pool = pools.find((p) => p.id === slot.elective_pool_id) ?? null;
