@@ -15,7 +15,8 @@ let studentId;
 
 async function cleanUp() {
   await pool.query("DELETE FROM add_drop_request WHERE student_id IN (SELECT id FROM student WHERE university_id = $1)", [UNI]);
-  await pool.query("DELETE FROM notification WHERE type LIKE 'add_drop.%'");
+  await pool.query("DELETE FROM notification WHERE type LIKE 'add_drop.%' OR type = 'student_plan.saved'");
+  await pool.query("DELETE FROM student_plan WHERE student_id IN (SELECT id FROM student WHERE university_id = $1)", [UNI]);
   await pool.query("DELETE FROM enrollment WHERE attempt_state = 'active' AND student_id IN (SELECT id FROM student WHERE university_id = $1)", [UNI]);
   await pool.query("DELETE FROM advisor_assignment WHERE student_id IN (SELECT id FROM student WHERE university_id = $1)", [UNI]);
   await pool.query("DELETE FROM audit_event WHERE actor_username = ANY($1)", [Object.values(NAMES)]);
@@ -110,4 +111,35 @@ test("reject and cancel", async () => {
   assert.equal(cancelled.json.status, "cancelled");
   assert.equal((await student("POST", `/api/student/add-drop/requests/${second.json.id}/cancel`)).status, 404);
   assert.equal((await student("GET", "/api/student/add-drop/requests")).json.items.length, 3);
+});
+
+test("saved custom plan: the advisor saves the engine's plan and edits it; the student reads it", async () => {
+  const empty = await student("GET", "/api/student/saved-plan");
+  assert.equal(empty.json.saved, false);
+  assert.equal((await adv("advB", "POST", `/api/advisor/students/${studentId}/saved-plan`)).status, 403);
+  assert.equal((await student("POST", `/api/advisor/students/${studentId}/saved-plan`)).status, 403);
+
+  const saved = await adv("advA", "POST", `/api/advisor/students/${studentId}/saved-plan`);
+  assert.equal(saved.status, 201, JSON.stringify(saved.json));
+  assert.equal(saved.json.source, "engine");
+  assert.ok(saved.json.terms.length > 0 && saved.json.projected_graduation);
+  const mine = await student("GET", "/api/student/saved-plan");
+  assert.deepEqual(mine.json.terms, saved.json.terms);
+
+  // Edit: drop the last course of the last term; a repeated course is refused.
+  const terms = saved.json.terms.map((t) => ({ academic_year: t.academic_year, term_type: t.term_type, courses: t.courses.map((c) => ({ course_id: c.course_id })) }));
+  const firstId = terms.flatMap((t) => t.courses).find((c) => c.course_id != null).course_id;
+  const dup = structuredClone(terms);
+  dup[0].courses.push({ course_id: firstId });
+  assert.equal((await adv("advA", "PUT", `/api/advisor/students/${studentId}/saved-plan`, { terms: dup })).status, 400);
+  assert.equal((await adv("advA", "PUT", `/api/advisor/students/${studentId}/saved-plan`, { terms: [{ academic_year: 2030, term_type: "fall", courses: [{ course_id: 999999999 }] }] })).status, 400);
+  terms.at(-1).courses.pop();
+  const edited = await adv("advA", "PUT", `/api/advisor/students/${studentId}/saved-plan`, { terms });
+  assert.equal(edited.status, 200, JSON.stringify(edited.json));
+  assert.equal(edited.json.source, "advisor");
+  assert.equal((await adv("advB", "GET", `/api/advisor/students/${studentId}/saved-plan`)).status, 403);
+
+  assert.equal((await adv("advA", "DELETE", `/api/advisor/students/${studentId}/saved-plan`)).status, 200);
+  assert.equal((await adv("advA", "DELETE", `/api/advisor/students/${studentId}/saved-plan`)).status, 404);
+  assert.equal((await student("GET", "/api/student/saved-plan")).json.saved, false);
 });

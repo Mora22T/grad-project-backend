@@ -47,6 +47,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   "study_plan.slot_added": "catalog",
   "study_plan.slot_updated": "catalog",
   "study_plan.slot_removed": "catalog",
+  "student_plan.saved": "catalog",
+  "student_plan.deleted": "catalog",
   "offering_decision.saved": "offering",
   "planning_term.set": "offering",
   "import_issue.reviewed": "data_quality",

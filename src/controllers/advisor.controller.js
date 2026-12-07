@@ -1,3 +1,4 @@
+import { advisorSavedPlan, saveEnginePlan, replacePlan, deletePlan } from "../services/studentPlanStore.service.js";
 import { listForAdvisor, decide } from "../services/addDropRequest.service.js";
 import { z } from "zod";
 import {
@@ -135,3 +136,25 @@ export const getAddDropRequests = async (req, res) =>
   res.json(await listForAdvisor(req.user.id, req.validatedQuery));
 export const decideAddDropRequest = async (req, res) =>
   res.json(await decide(req, param(req.params.id, "request"), req.body));
+
+const planCourse = z.strictObject({ course_id: z.number().int().positive().nullable() });
+export const savedPlanSchema = z.strictObject({
+  terms: z
+    .array(
+      z.strictObject({
+        academic_year: z.number().int().min(2000).max(2100),
+        term_type: z.enum(["fall", "spring", "summer"]),
+        courses: z.array(planCourse).max(12),
+      }),
+    )
+    .max(24),
+});
+const orNone = (plan) => plan ?? { saved: false };
+export const getAdvisorSavedPlan = async (req, res) =>
+  res.json(orNone(await advisorSavedPlan(req.user.id, param(req.params.studentId, "student"))));
+export const postAdvisorSavedPlan = async (req, res) =>
+  res.status(201).json(await saveEnginePlan(req, param(req.params.studentId, "student")));
+export const putAdvisorSavedPlan = async (req, res) =>
+  res.json(await replacePlan(req, param(req.params.studentId, "student"), req.body.terms));
+export const deleteAdvisorSavedPlan = async (req, res) =>
+  res.json(await deletePlan(req, param(req.params.studentId, "student")));
