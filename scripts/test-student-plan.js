@@ -408,3 +408,25 @@ test("what-if load runs on a real plan and keeps the student's own cap", async (
     );
   }
 });
+
+test("plan view: the whole sheet with the student's progress on every slot", async () => {
+  const res = await call("GET", "/api/student/plan", { cookie: cookies.sheet });
+  assert.equal(res.status, 200);
+  assert.equal(res.json.has_template, true);
+  const slots = [...res.json.terms.flatMap((t) => t.slots), ...res.json.extra_slots];
+  assert.ok(slots.length > 20);
+  const statuses = ["passed", "registered", "failed", "withdrawn", "unresolved", "not_taken"];
+  assert.ok(slots.every((s) => statuses.includes(s.progress.status)));
+  const counted = Object.values(res.json.counts).reduce((a, b) => a + b, 0);
+  assert.equal(counted, slots.length);
+  // The same slot list the admin plan grid shows for this student's sheet.
+  const admin = await pool.query(
+    `SELECT count(*)::int AS n FROM plan_slot ps JOIN plan_template pt ON pt.id = ps.plan_template_id
+      WHERE pt.source_sheet = $1`,
+    [res.json.source_sheet],
+  );
+  assert.equal(slots.length, admin.rows[0].n);
+  assert.ok(res.json.counts.passed > 0);
+  const noStudent = await call("GET", "/api/student/plan", { cookie: coordCookie });
+  assert.equal(noStudent.status, 403);
+});

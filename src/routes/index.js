@@ -171,6 +171,7 @@ import {
   expectedOfferingsQuerySchema,
   getExpectedOffering,
   getExpectedOfferings,
+  getMyPlan,
   getMyCourses,
   getStudentDashboard,
   myCoursesQuerySchema,
@@ -207,6 +208,7 @@ import {
   getAdvisorOffering,
   getAdvisorOfferings,
   getAdvisorStudent,
+  getAdvisorStudentPlan,
   getAdvisorStudentCourses,
   getAdvisorStudents,
 } from "../controllers/advisor.controller.js";
@@ -313,6 +315,7 @@ apiRouter.get(
   validate({ query: myCoursesQuerySchema }),
   getMyCourses,
 );
+apiRouter.get("/student/plan", ...student, getMyPlan);
 apiRouter.get(
   "/student/expected-offerings",
   ...student,
@@ -365,6 +368,7 @@ apiRouter.get(
   getAdvisorStudents,
 );
 apiRouter.get("/advisor/students/:studentId", ...advisor, getAdvisorStudent);
+apiRouter.get("/advisor/students/:studentId/plan", ...advisor, getAdvisorStudentPlan);
 apiRouter.get(
   "/advisor/students/:studentId/courses",
   ...advisor,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { studentPlanProgress } from "../services/studentPlanProgress.service.js";
 import { getAcademicRecord } from "../services/student.service.js";
 import {
   MY_COURSE_SORTS,
@@ -79,6 +80,11 @@ export async function getMyCourses(req, res) {
   res.json(
     (await myCourses(studentOf(req), req.validatedQuery)) ?? throwIt(noTerm()),
   );
+}
+
+// GET /api/student/plan: the plan sheet with the student's own progress.
+export async function getMyPlan(req, res) {
+  res.json(await studentPlanProgress(studentOf(req)));
 }
 
 // GET /api/student/expected-offerings
