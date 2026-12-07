@@ -175,7 +175,7 @@ test("old prerequisites of the 2026-11-28 decision (track images)", async () => 
        JOIN course c ON c.id = r.course_id
        LEFT JOIN course rc ON rc.id = r.required_course_id
       WHERE c.bylaw_id = $1
-        AND c.code IN ('CSCI 221', 'CSCI 305', 'CSCI 313', 'CSCI 404', 'CSCI 415',
+        AND c.code IN ('CSCI 221', 'CSCI 305', 'CSCI 313', 'CSCI 415',
                        'CSCI 467', 'CSCI 471', 'CSCI 475', 'CSCI 479')
       ORDER BY c.code, rc.code`,
     [await oldBylawId()],
@@ -186,7 +186,6 @@ test("old prerequisites of the 2026-11-28 decision (track images)", async () => 
       ["CSCI 221", 1, "course", "PHYS 101C"],
       ["CSCI 305", 1, "course", "CSCI 217"],
       ["CSCI 313", 1, "course", "CSCI 217"],
-      ["CSCI 404", 1, "course", "CSCI 217"],
       ["CSCI 415", 1, "course", "CSCI 311"],
       ["CSCI 415", 1, "course", "CSCI 419"],
       ["CSCI 467", 1, "course", "CSCI 305"],
@@ -203,10 +202,58 @@ test("old prerequisites of the 2026-11-28 decision (track images)", async () => 
        FROM requisite r JOIN course c ON c.id = r.course_id WHERE c.bylaw_id = $1`,
     [await oldBylawId()],
   );
-  assert.deepEqual(totals, [{ total: 55, course: 51, credits: 4 }]);
+  assert.deepEqual(totals, [{ total: 51, course: 47, credits: 4 }]);
 });
 
-test("all 28 old_prereq_conflict gaps are resolved; the pair and co-requisite gaps stay open", async () => {
+// Team decision (Omar, 2026-11-28): a same-course pair is one course, stored under the sheet code;
+// the table-code rows are deleted (team decision (Omar, 2026-12-05)).
+test("same-course pairs: table codes are not old_cs courses and requisites name the sheet code", async () => {
+  const oldBylaw = await oldBylawId();
+  const tableCodes = [
+    "CSCI 201",
+    "CSCI 304",
+    "CSCI 404",
+    "PHYS 101",
+    "ECEN 101",
+  ];
+  const { rows: gone } = await client.query(
+    `SELECT code FROM course WHERE bylaw_id = $1 AND code = ANY($2)`,
+    [oldBylaw, tableCodes],
+  );
+  assert.deepEqual(gone, []);
+  // bylaw_2025 keeps its own PHYS 101
+  const { rows: phys2025 } = await client.query(
+    `SELECT code FROM course WHERE bylaw_id = $1 AND code = 'PHYS 101'`,
+    [bylawId],
+  );
+  assert.equal(phys2025.length, 1);
+  const { rows: targets } = await client.query(
+    `SELECT rc.code, count(*)::int AS n
+       FROM requisite r
+       JOIN course c ON c.id = r.course_id
+       JOIN course rc ON rc.id = r.required_course_id
+      WHERE c.bylaw_id = $1
+        AND rc.code IN ('CSCI 102', 'CSCI 208', 'CSCI 305', 'PHYS 101C', 'ECEN 101C')
+      GROUP BY rc.code ORDER BY rc.code`,
+    [oldBylaw],
+  );
+  assert.deepEqual(
+    targets.map((r) => [r.code, r.n]),
+    [
+      ["CSCI 102", 3],
+      ["CSCI 208", 7],
+      ["CSCI 305", 1],
+      ["ECEN 101C", 1],
+      ["PHYS 101C", 2],
+    ],
+  );
+  const { rows: equivalence } = await client.query(
+    `SELECT count(*)::int AS n FROM course_equivalence`,
+  );
+  assert.deepEqual(equivalence, [{ n: 0 }]);
+});
+
+test("all 28 old_prereq_conflict gaps are resolved; the co-requisite gap stays open", async () => {
   const { rows } = await client.query(
     `SELECT count(*)::int AS total,
             count(*) FILTER (WHERE status = 'resolved')::int AS resolved
@@ -229,7 +276,8 @@ test("all 28 old_prereq_conflict gaps are resolved; the pair and co-requisite ga
     { category: "old_plan_prereq_order_csci_313", status: "open" },
     // school certificate: decided, no change needed (team decision, Omar, 2026-11-28)
     { category: "old_school_certificate_placement", status: "resolved" },
-    { category: "old_sheet_vs_table_codes", status: "open" },
+    // one course under the sheet code (team decision, Omar, 2026-11-28)
+    { category: "old_sheet_vs_table_codes", status: "resolved" },
   ]);
   // The open gap records that the 4 Intensive sheets place CSCI 313 (Year 3 Fall) a term before
   // its prerequisite CSCI 217 (Year 3 Spring); the plan slots are not moved.
@@ -284,7 +332,7 @@ test("old standing bands: 0-35, 36-70, 71-105, 106+ (maximum exclusive)", async 
   }
 });
 
-test("credit limits: old summer graduating 9 before default 7; 2025 CGPA 3.00-3.30 is 21", async () => {
+test("credit limits: old fall/spring graduating first, summer graduating 9 before default 7; 2025 CGPA 3.00-3.30 is 21", async () => {
   const limitsSql = await readFile(
     new URL("../db/queries/credit_limits_for_bylaw.sql", import.meta.url),
     "utf8",
@@ -294,19 +342,35 @@ test("credit limits: old summer graduating 9 before default 7; 2025 CGPA 3.00-3.
     .filter((r) => r.term_type === "summer")
     .map((r) => [r.priority, r.population, r.max_credits]);
   assert.deepEqual(oldSummer, [
-    [4, "graduating", 9],
-    [5, "default", 7],
+    [5, "graduating", 9],
+    [6, "default", 7],
   ]);
-  // The old fall/spring rows are unchanged (past_first_year 21 stays as it is).
+  // The graduating allowance applies in fall and spring too and comes before the CGPA-below-2.00
+  // cap (team decision, Omar, 2026-11-28; priority 1: Omar, 2026-12-05): no maximum is stored, the
+  // forecast uses the credits the student still needs. The other rows moved down by one.
   assert.deepEqual(
     old
       .filter((r) => r.term_type === "fall_spring")
-      .map((r) => [r.priority, r.population, r.max_credits]),
+      .map((r) => [r.priority, r.population, r.max_cgpa, r.max_credits]),
     [
-      [1, "default", 13],
-      [2, "past_first_year", 21],
-      [3, "default", 19],
+      [1, "graduating", null, null],
+      [2, "default", "2.00", 13],
+      [3, "past_first_year", null, 21],
+      [4, "default", null, 19],
     ],
+  );
+  const { rows: oldGraduating } = await client.query(
+    `SELECT min_credits, min_cgpa, source_reference FROM credit_limit
+      WHERE bylaw_id = $1 AND term_type = 'fall_spring' AND population = 'graduating'`,
+    [await oldBylawId()],
+  );
+  assert.equal(oldGraduating.length, 1);
+  assert.equal(oldGraduating[0].min_credits, null);
+  assert.equal(oldGraduating[0].min_cgpa, null);
+  assert.ok(
+    oldGraduating[0].source_reference.startsWith(
+      "team decision (Omar, 2026-11-28",
+    ),
   );
   const rows2025 = (await client.query(limitsSql, [bylawId])).rows;
   const band = rows2025.find((r) => r.priority === 6);
@@ -455,11 +519,12 @@ test("the 9 data gaps answered by the pools and cap flags decisions are resolved
   );
   assert.equal(rows.length, 9);
   assert.ok(rows.every((r) => r.status === "resolved"));
-  // Not part of this decision, still open: the sheet/table code pairs in prerequisites.
-  const { rows: open } = await client.query(
+  // Not part of this decision: the sheet/table code pairs, resolved later (one course under the
+  // sheet code, team decision, Omar, 2026-11-28).
+  const { rows: pairs } = await client.query(
     `SELECT status FROM data_gap WHERE category = 'old_sheet_vs_table_codes'`,
   );
-  assert.deepEqual(open, [{ status: "open" }]);
+  assert.deepEqual(pairs, [{ status: "resolved" }]);
 });
 
 test("the 6 data gaps answered by the team decisions are resolved", async () => {
@@ -491,16 +556,19 @@ test("the 6 data gaps answered by the team decisions are resolved", async () => 
   ]);
 });
 
-// MATH 001 has 0 credits (the course description's "(O CH)"; team decision, Omar, 2026-11-28),
-// the zero-credit flags, lecture 2 and tutorial 2 (team decision, Omar, 2026-11-29); it has no
-// requisite and no plan slot. Its same-course pair with the workbook's MATH 100 is not stored yet.
-test("MATH 001 is an old course with 0 credits, the zero-credit flags, no requisite and no slot", async () => {
+// MATH 001 is one course with the workbook's MATH 100, stored as MATH 100 (team decision, Omar,
+// 2026-11-29); the table code is not an old_cs course (team decision, Omar, 2026-12-05). MATH 100
+// has 0 credits (the course description's "(O CH)"; team decision, Omar, 2026-11-28), the
+// zero-credit flags, lecture 2 and tutorial 2 (team decision, Omar, 2026-11-29), no requisite and
+// its 6 plan slots.
+test("MATH 001 is stored as MATH 100: 0 credits, the zero-credit flags, 2 components, no requisite", async () => {
   const oldBylaw = await oldBylawId();
   const { rows } = await client.query(
     `SELECT c.code, c.credits, c.counts_toward_degree, c.counts_in_gpa, c.counts_toward_registration_cap,
             (SELECT count(*)::int FROM requisite r WHERE r.course_id = c.id) AS requisites,
             (SELECT count(*)::int FROM plan_slot ps WHERE ps.course_id = c.id) AS slots,
-            (SELECT count(*)::int FROM elective_pool_course pc WHERE pc.course_id = c.id) AS pools
+            (SELECT count(*)::int FROM elective_pool_course pc WHERE pc.course_id = c.id) AS pools,
+            (SELECT count(*)::int FROM course_component cc WHERE cc.course_id = c.id) AS components
        FROM course c WHERE c.bylaw_id = $1 AND c.code IN ('MATH 001', 'MATH 100') ORDER BY c.code`,
     [oldBylaw],
   );
@@ -513,14 +581,11 @@ test("MATH 001 is an old course with 0 credits, the zero-credit flags, no requis
       r.counts_toward_registration_cap,
       r.requisites,
       r.pools,
+      r.components,
+      r.slots,
     ]),
-    [
-      ["MATH 001", 0, false, false, true, 0, 0],
-      ["MATH 100", 0, false, false, true, 0, 0],
-    ],
+    [["MATH 100", 0, false, false, true, 0, 0, 2, 6]],
   );
-  assert.equal(rows[0].slots, 0);
-  assert.ok(rows[1].slots > 0);
   const { rows: pairs } = await client.query(
     `SELECT count(*)::int AS n FROM course_equivalence ce
        JOIN course a ON a.id = ce.old_course_id JOIN course b ON b.id = ce.new_course_id

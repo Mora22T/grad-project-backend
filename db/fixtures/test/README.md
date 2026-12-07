@@ -52,7 +52,7 @@ Suggested run: target term fall 2026, information cutoff spring 2026.
 | SYN-0004           | 2025 bylaw, CGPA 3.00: the CGPA 3.00-3.30 band, 21 credits (was a null maximum)       |
 | SYN-0005           | Old bylaw, CGPA 3.30: above 3.0 while "first year" is undefined                       |
 | SYN-0006           | Old bylaw, CGPA exactly 3.00: control, not counted                                    |
-| SYN-0007           | COMM 401 consumes the cap (was null); prerequisite code conflict (CSCI 417)           |
+| SYN-0007           | COMM 401 consumes the cap (was null); CSCI 417 requires CSCI 208 (was CSCI 304)       |
 | SYN-0008           | CSCI 490 needs 67 passed credits (was Senior Standing with no minimum)                |
 | SYN-0009, SYN-0010 | Unknown repeat intention (withdrawn MATH 210, incomplete HUMA 101)                    |
 
