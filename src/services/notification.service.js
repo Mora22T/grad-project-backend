@@ -16,11 +16,15 @@ export async function notify(
 ) {
   const ids = [...new Set(userIds.filter((id) => id != null).map(Number))];
   if (!ids.length) return;
-  await client.query(
-    `INSERT INTO notification (user_id, type, severity, title, body, link, params)
-     SELECT unnest($1::bigint[]), $2, $3, $4, $5, $6, $7::jsonb`,
+  const { rows } = await client.query(
+    `WITH new AS (
+       INSERT INTO notification (user_id, type, severity, title, body, link, params)
+       SELECT unnest($1::bigint[]), $2, $3, $4, $5, $6, $7::jsonb RETURNING user_id)
+     SELECT u.id::int AS user_id, u.username FROM new JOIN app_user u ON u.id = new.user_id`,
     [ids, type, severity, title, body, link, JSON.stringify(params)],
   );
+  // Emailed by transaction() once the change commits, never before.
+  (client.pendingMail ??= []).push(...rows.map((row) => ({ ...row, title, body, link })));
 }
 
 // The active accounts with this role.
