@@ -15,6 +15,7 @@ let studentId;
 
 async function cleanUp() {
   await pool.query("DELETE FROM add_drop_request WHERE student_id IN (SELECT id FROM student WHERE university_id = $1)", [UNI]);
+  await pool.query("DELETE FROM notification WHERE type LIKE 'add_drop.%'");
   await pool.query("DELETE FROM enrollment WHERE attempt_state = 'active' AND student_id IN (SELECT id FROM student WHERE university_id = $1)", [UNI]);
   await pool.query("DELETE FROM advisor_assignment WHERE student_id IN (SELECT id FROM student WHERE university_id = $1)", [UNI]);
   await pool.query("DELETE FROM audit_event WHERE actor_username = ANY($1)", [Object.values(NAMES)]);
