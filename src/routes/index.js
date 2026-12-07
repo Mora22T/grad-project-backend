@@ -179,6 +179,7 @@ import {
 import { getCoordinatorDataGaps } from "../controllers/dataGap.controller.js";
 import {
   decisionHistoryQuerySchema,
+  getAdvisorRules,
   getBylawReference,
   getCoordinatorTerms,
   getCourseRules,
@@ -377,6 +378,7 @@ apiRouter.get(
   validate({ query: advisorOfferingsQuerySchema }),
   getAdvisorOfferings,
 );
+apiRouter.get("/advisor/rules", ...advisor, getAdvisorRules);
 apiRouter.get(
   "/advisor/offerings/:courseId",
   ...advisor,
