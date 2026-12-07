@@ -184,6 +184,14 @@ test("another advisor's student is 403; own student has transcript and plan", as
     ).status,
     403,
   );
+  assert.equal(
+    (await get(ADVISOR_A, `/api/advisor/students/${studentId["SYN-0007"]}/plan`)).status,
+    403,
+  );
+  const sheet = await get(ADVISOR_A, `/api/advisor/students/${studentId["SYN-0005"]}/plan`);
+  assert.equal(sheet.status, 200);
+  assert.equal(sheet.json.has_template, true);
+  assert.ok(sheet.json.terms.some((t) => t.slots.some((s) => s.progress.status === "passed")));
   const own = await get(
     ADVISOR_A,
     `/api/advisor/students/${studentId["SYN-0005"]}`,

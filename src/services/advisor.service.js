@@ -1,4 +1,5 @@
 import { query } from "../config/db.js";
+import { studentPlanProgress } from "./studentPlanProgress.service.js";
 import { AppError } from "../utils/AppError.js";
 import { sortAndPage } from "../utils/list.js";
 import { getForecastCourseDetail } from "./forecastRulesEngine.service.js";
@@ -214,6 +215,19 @@ export async function advisorStudent(advisorId, studentId) {
       data_gap_ids: [],
     },
   };
+}
+
+// GET /api/advisor/students/:studentId/plan: the plan sheet with the student's progress.
+export async function advisorStudentPlan(advisorId, studentId) {
+  const { status } = await assertAssigned(advisorId, studentId);
+  if (status !== "active") {
+    throw new AppError(
+      403,
+      "HISTORICAL_RECORDS_ONLY",
+      "This student has left the program: only historical records are available.",
+    );
+  }
+  return studentPlanProgress(studentId);
 }
 
 // GET /api/advisor/students/:studentId/courses
