@@ -110,7 +110,7 @@ export async function cancelMine(req, studentId, id) {
 // Advisor: requests of the assigned students. status: pending | approved | rejected | cancelled.
 export async function listForAdvisor(advisorId, { status }) {
   const { rows } = await query(
-    `SELECT ${COLUMNS}, u.full_name AS student_name, s.id::int AS student_number
+    `SELECT ${COLUMNS}, u.full_name AS student_name, s.university_id
        FROM add_drop_request r
        JOIN advisor_assignment a ON a.student_id = r.student_id AND a.advisor_user_id = $1
        JOIN academic_term t ON t.id = r.academic_term_id

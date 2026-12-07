@@ -88,6 +88,18 @@ test("dry run shows a change and saves nothing; apply saves it and audits it", a
   assert.equal(removed.json.deleted.length, 1);
 });
 
+test("a file saved by Excel (BOM, CRLF, semicolons) is read like the template", async () => {
+  const { parseCsv } = await import("../src/services/rulesImport.service.js");
+  const cell = (c) => (/[";\n\r]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c);
+  const records = parseCsv(original);
+  const excel = `\uFEFF${records.map((r) => r.map(cell).join(";")).join("\r\n")}\r\n`;
+  assert.ok(records.some((r) => r.some((c) => c.includes(","))), "the template has cells with commas");
+  const res = await importCsv(excel);
+  assert.equal(res.status, 200, JSON.stringify(res.json));
+  assert.equal(res.json.unchanged, records.length - 1);
+  assert.equal(res.json.created.length + res.json.updated.length + res.json.deleted.length, 0);
+});
+
 test("bad files are refused with one error per cell and nothing is saved", async () => {
   const head = original.split("\n")[0];
   const bad = [
@@ -107,4 +119,22 @@ test("bad files are refused with one error per cell and nothing is saved", async
   assert.equal((await call("POST", "/api/rules/credit-limits/import", { body: { csv: original, userId: 1 }, cookie: coordinator })).status, 400);
   const stored = await pool.query("SELECT count(*)::int AS n FROM credit_limit");
   assert.equal(original.trim().split("\n").length - 1, stored.rows[0].n);
+});
+
+test("a coordinator can write credit limits directly, an advisor cannot", async () => {
+  const bylawId = (await pool.query("SELECT id::int AS id FROM bylaw ORDER BY id LIMIT 1")).rows[0].id;
+  const body = { bylaw_id: bylawId, term_type: "summer", population: "default", priority: 9990, max_credits: 7, source_reference: "Coordinator test" };
+  assert.equal((await call("GET", "/api/admin/credit-limits/summary", { cookie: coordinator })).status, 200);
+  assert.equal((await call("POST", "/api/admin/credit-limits", { cookie: advisor, body })).status, 403);
+  const made = await call("POST", "/api/admin/credit-limits", { cookie: coordinator, body });
+  assert.equal(made.status, 201, JSON.stringify(made.json));
+  try {
+    const edited = await call("PATCH", `/api/admin/credit-limits/${made.json.id}`, { cookie: coordinator, body: { max_credits: 8 } });
+    assert.equal(edited.json.max_credits, 8);
+    const audit = await pool.query("SELECT 1 FROM audit_event WHERE actor_username = $1 AND action = 'credit_limit.updated'", [COORDINATOR]);
+    assert.equal(audit.rowCount, 1);
+  } finally {
+    const gone = await call("DELETE", `/api/admin/credit-limits/${made.json.id}`, { cookie: coordinator });
+    assert.equal(gone.status, 204);
+  }
 });

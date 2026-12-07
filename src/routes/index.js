@@ -557,6 +557,8 @@ apiRouter.get(
 
 // Admin only
 const admin = [authenticate, requireRole("admin")];
+// Credit-limit rules are shared with coordinators, who may also write them (Omar, 2026-12-07).
+const ruleEditors = [authenticate, requireRole("coordinator", "admin")];
 apiRouter.get("/admin/users/summary", ...admin, getUsersSummary);
 apiRouter.get(
   "/admin/users",
@@ -589,32 +591,32 @@ apiRouter.post(
   validate({ body: rulesImportSchema }),
   postRulesImport,
 );
-apiRouter.get("/admin/credit-limits/summary", ...admin, getCreditLimitsSummary);
+apiRouter.get("/admin/credit-limits/summary", ...ruleEditors, getCreditLimitsSummary);
 apiRouter.get(
   "/admin/credit-limits",
-  ...admin,
+  ...ruleEditors,
   validate({ query: creditLimitsQuerySchema }),
   getCreditLimits,
 );
 apiRouter.post(
   "/admin/credit-limits/reorder",
-  ...admin,
+  ...ruleEditors,
   validate({ body: reorderCreditLimitsSchema }),
   postCreditLimitOrder,
 );
 apiRouter.post(
   "/admin/credit-limits",
-  ...admin,
+  ...ruleEditors,
   validate({ body: createCreditLimitSchema }),
   postCreditLimit,
 );
 apiRouter.patch(
   "/admin/credit-limits/:id",
-  ...admin,
+  ...ruleEditors,
   validate({ body: updateCreditLimitSchema }),
   patchCreditLimit,
 );
-apiRouter.delete("/admin/credit-limits/:id", ...admin, deleteCreditLimit);
+apiRouter.delete("/admin/credit-limits/:id", ...ruleEditors, deleteCreditLimit);
 apiRouter.get("/admin/data-gaps/summary", ...admin, getDataGapsSummary);
 apiRouter.get(
   "/admin/data-gaps",
