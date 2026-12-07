@@ -55,13 +55,16 @@ export async function rulesTemplateCsv() {
   return `${lines.join("\n")}\n`;
 }
 
-// RFC 4180 reading: quoted cells, doubled quotes, CRLF or LF.
+// RFC 4180 reading: quoted cells, doubled quotes, CRLF or LF. Excel under some regional settings
+// (Arabic, many European) saves with semicolons: a header line with semicolons and no commas is read so.
 export function parseCsv(text) {
   const records = [];
   let record = [];
   let field = "";
   let quoted = false;
   const src = text.replace(/^\uFEFF/, "");
+  const header = src.split(/\r?\n/, 1)[0];
+  const separator = header.includes(";") && !header.includes(",") ? ";" : ",";
   for (let i = 0; i < src.length; i += 1) {
     const ch = src[i];
     if (quoted) {
@@ -71,7 +74,7 @@ export function parseCsv(text) {
       } else if (ch === '"') quoted = false;
       else field += ch;
     } else if (ch === '"') quoted = true;
-    else if (ch === ",") {
+    else if (ch === separator) {
       record.push(field);
       field = "";
     } else if (ch === "\n" || ch === "\r") {

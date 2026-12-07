@@ -88,6 +88,18 @@ test("dry run shows a change and saves nothing; apply saves it and audits it", a
   assert.equal(removed.json.deleted.length, 1);
 });
 
+test("a file saved by Excel (BOM, CRLF, semicolons) is read like the template", async () => {
+  const { parseCsv } = await import("../src/services/rulesImport.service.js");
+  const cell = (c) => (/[";\n\r]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c);
+  const records = parseCsv(original);
+  const excel = `\uFEFF${records.map((r) => r.map(cell).join(";")).join("\r\n")}\r\n`;
+  assert.ok(records.some((r) => r.some((c) => c.includes(","))), "the template has cells with commas");
+  const res = await importCsv(excel);
+  assert.equal(res.status, 200, JSON.stringify(res.json));
+  assert.equal(res.json.unchanged, records.length - 1);
+  assert.equal(res.json.created.length + res.json.updated.length + res.json.deleted.length, 0);
+});
+
 test("bad files are refused with one error per cell and nothing is saved", async () => {
   const head = original.split("\n")[0];
   const bad = [
