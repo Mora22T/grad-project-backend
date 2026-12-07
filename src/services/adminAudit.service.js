@@ -153,7 +153,7 @@ const CSV_COLUMNS = [
 
 // One CSV cell: quoted when needed, and a leading = + - @ is neutralised so a spreadsheet
 // never runs a value as a formula.
-function csvCell(value) {
+export function csvCell(value) {
   if (value === null || value === undefined) return "";
   let text = value instanceof Date ? value.toISOString() : String(value);
   if (/^[=+\-@]/.test(text)) text = `'${text}`;
