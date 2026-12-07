@@ -99,6 +99,10 @@ before(async () => {
     )
   ).rows[0].id;
   smtp = await startSmtp();
+  // The local test server takes plain mail: ignore any real login from .env.
+  env.smtpUser = "";
+  env.smtpPass = "";
+  env.mailToOverride = "";
 });
 
 after(async () => {
