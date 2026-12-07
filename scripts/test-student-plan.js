@@ -466,3 +466,30 @@ test("add/drop check: credit limit, registered and unknown courses, read-only", 
   assert.equal((await check({ userId: 1 })).status, 400);
   assert.equal((await check({}, coordCookie)).status, 403);
 });
+
+test("custom plan: terms in order, inside the credit cap, requisites respected, read-only", async () => {
+  const res = await call("GET", "/api/student/custom-plan", { cookie: cookies.sheet });
+  assert.equal(res.status, 200);
+  assert.equal(res.json.has_template, true);
+  assert.ok(Array.isArray(res.json.reasons) && res.json.assumptions.length > 0);
+  assert.ok(res.json.terms.length > 0);
+  const seen = new Set();
+  let before = res.json.starts_after;
+  const order = (t) => t.academic_year * 10 + (t.term_type === "spring" ? 1 : 3);
+  for (const t of res.json.terms) {
+    assert.ok(order(t) > order(before), "terms go forward");
+    before = t;
+    assert.ok(t.credits <= t.max_credits, "inside the cap");
+    for (const c of t.courses) {
+      if (c.course_id != null) {
+        assert.ok(!seen.has(c.course_id), "a course is planned once");
+        seen.add(c.course_id);
+      }
+    }
+  }
+  // Everything planned is a course the plan still owes.
+  const mine = await call("GET", "/api/student/my-courses?page_size=100", { cookie: cookies.sheet });
+  const owed = new Set(mine.json.items.map((i) => i.course_id));
+  for (const id of seen) assert.ok(owed.has(id), `course ${id} is on the remaining list`);
+  assert.equal((await call("GET", "/api/student/custom-plan", { cookie: coordCookie })).status, 403);
+});

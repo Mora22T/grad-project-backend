@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { customPlan } from "../services/customPlan.service.js";
 import { checkAddDrop } from "../services/addDropCheck.service.js";
 import { studentPlanProgress } from "../services/studentPlanProgress.service.js";
 import { getAcademicRecord } from "../services/student.service.js";
@@ -91,6 +92,11 @@ export const addDropSchema = z.strictObject({
 // POST /api/student/add-drop/check: read-only credit-limit check of a proposed add/drop.
 export async function checkMyAddDrop(req, res) {
   res.json(await checkAddDrop(studentOf(req), req.body));
+}
+
+// GET /api/student/custom-plan: the student's own term-by-term plan.
+export async function getMyCustomPlan(req, res) {
+  res.json((await customPlan(studentOf(req))) ?? throwIt(noTerm()));
 }
 
 // GET /api/student/plan: the plan sheet with the student's own progress.

@@ -7,6 +7,7 @@ import {
   advisorOfferings,
   advisorStudent,
   advisorAddDropCheck,
+  advisorCustomPlan,
   advisorStudentPlan,
   advisorStudentCourses,
   advisorStudents,
@@ -82,6 +83,11 @@ export const checkAdvisorStudentAddDrop = async (req, res) =>
       param(req.params.studentId, "student"),
       req.body,
     ),
+  );
+
+export const getAdvisorStudentCustomPlan = async (req, res) =>
+  res.json(
+    await advisorCustomPlan(req.user.id, param(req.params.studentId, "student")),
   );
 
 export const getAdvisorStudentPlan = async (req, res) =>
