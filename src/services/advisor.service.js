@@ -1,4 +1,5 @@
 import { query } from "../config/db.js";
+import { expectedGraduation } from "./expectedGraduation.service.js";
 import { customPlan } from "./customPlan.service.js";
 import { checkAddDrop } from "./addDropCheck.service.js";
 import { studentPlanProgress } from "./studentPlanProgress.service.js";
@@ -243,6 +244,19 @@ export async function advisorCustomPlan(advisorId, studentId) {
     );
   }
   return customPlan(studentId);
+}
+
+// GET /api/advisor/students/:studentId/expected-graduation
+export async function advisorExpectedGraduation(advisorId, studentId) {
+  const { status } = await assertAssigned(advisorId, studentId);
+  if (status !== "active") {
+    throw new AppError(
+      403,
+      "HISTORICAL_RECORDS_ONLY",
+      "This student has left the program: only historical records are available.",
+    );
+  }
+  return expectedGraduation(studentId);
 }
 
 // POST /api/advisor/students/:studentId/add-drop/check (read-only)
