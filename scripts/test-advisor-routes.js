@@ -192,6 +192,15 @@ test("another advisor's student is 403; own student has transcript and plan", as
   assert.equal(sheet.status, 200);
   assert.equal(sheet.json.has_template, true);
   assert.ok(sheet.json.terms.some((t) => t.slots.some((s) => s.progress.status === "passed")));
+  const check = (id) =>
+    call("POST", `/api/advisor/students/${id}/add-drop/check`, {
+      cookie: cookies[ADVISOR_A],
+      body: {},
+    });
+  assert.equal((await check(studentId["SYN-0007"])).status, 403);
+  const ok = await check(studentId["SYN-0005"]);
+  assert.equal(ok.status, 200);
+  assert.equal(typeof ok.json.credits_after, "number");
   const own = await get(
     ADVISOR_A,
     `/api/advisor/students/${studentId["SYN-0005"]}`,

@@ -1,4 +1,5 @@
 import { query } from "../config/db.js";
+import { checkAddDrop } from "./addDropCheck.service.js";
 import { studentPlanProgress } from "./studentPlanProgress.service.js";
 import { AppError } from "../utils/AppError.js";
 import { sortAndPage } from "../utils/list.js";
@@ -228,6 +229,19 @@ export async function advisorStudentPlan(advisorId, studentId) {
     );
   }
   return studentPlanProgress(studentId);
+}
+
+// POST /api/advisor/students/:studentId/add-drop/check (read-only)
+export async function advisorAddDropCheck(advisorId, studentId, body) {
+  const { status } = await assertAssigned(advisorId, studentId);
+  if (status !== "active") {
+    throw new AppError(
+      403,
+      "HISTORICAL_RECORDS_ONLY",
+      "This student has left the program: only historical records are available.",
+    );
+  }
+  return checkAddDrop(studentId, body);
 }
 
 // GET /api/advisor/students/:studentId/courses
