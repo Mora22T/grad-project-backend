@@ -1,3 +1,4 @@
+import { createRequest, listMine, cancelMine } from "../services/addDropRequest.service.js";
 import { z } from "zod";
 import { customPlan } from "../services/customPlan.service.js";
 import { checkAddDrop } from "../services/addDropCheck.service.js";
@@ -93,6 +94,21 @@ export const addDropSchema = z.strictObject({
 export async function checkMyAddDrop(req, res) {
   res.json(await checkAddDrop(studentOf(req), req.body));
 }
+
+export const addDropRequestSchema = z.strictObject({
+  add: z.array(id).max(10).default([]),
+  drop: z.array(id).max(10).default([]),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const postAddDropRequest = async (req, res) =>
+  res.status(201).json(await createRequest(req, studentOf(req), req.body));
+export const getMyAddDropRequests = async (req, res) => res.json(await listMine(studentOf(req)));
+export const cancelAddDropRequest = async (req, res) => {
+  const requestId = id.safeParse(req.params.id);
+  if (!requestId.success) throw new AppError(404, "NOT_FOUND", "Unknown request.");
+  res.json(await cancelMine(req, studentOf(req), requestId.data));
+};
 
 // GET /api/student/custom-plan: the student's own term-by-term plan.
 export async function getMyCustomPlan(req, res) {

@@ -1,3 +1,4 @@
+import { listForAdvisor, decide } from "../services/addDropRequest.service.js";
 import { z } from "zod";
 import {
   OFFERING_SORTS,
@@ -122,3 +123,15 @@ export async function getAdvisorOffering(req, res) {
   if (!result) throw new AppError(404, "NOT_FOUND", "Unknown course.");
   res.json(result);
 }
+
+export const addDropRequestsQuerySchema = z.strictObject({
+  status: z.enum(["pending", "approved", "rejected", "cancelled"]).optional(),
+});
+export const addDropDecisionSchema = z.strictObject({
+  decision: z.enum(["approved", "rejected"]),
+  note: z.string().trim().max(500).optional(),
+});
+export const getAddDropRequests = async (req, res) =>
+  res.json(await listForAdvisor(req.user.id, req.validatedQuery));
+export const decideAddDropRequest = async (req, res) =>
+  res.json(await decide(req, param(req.params.id, "request"), req.body));
