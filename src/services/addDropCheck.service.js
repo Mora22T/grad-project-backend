@@ -93,6 +93,10 @@ export async function checkAddDrop(studentId, { add = [], drop = [] }) {
     academic_year: term.academic_year,
     // What the student is registered in now: the screen offers these as the courses to drop.
     registered: registered.map((c) => ({ ...row(c.course_id), title: plan.bylaw.courses.get(c.course_id)?.title ?? null })),
+    // Courses the plan still owes for this term and that are not registered: what to offer as "add".
+    addable: plan.items
+      .filter((i) => !registeredIds.has(i.course_id))
+      .map(({ course_id, code, title, credits, eligibility }) => ({ course_id, course_code: code, title, credits, eligibility })),
     registered_credits: before,
     credits_after: afterCredits,
     credit_limit: plan.credit_limit,
