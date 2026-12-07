@@ -16,4 +16,11 @@ export const env = {
   // The browser address allowed to call the API with the login cookie (Vite dev server by default).
   corsOrigin: process.env.CORS_ORIGIN || "http://localhost:5173",
   jwtSecret,
+  // Email copies of notifications. Unset SMTP_HOST turns them off.
+  smtpHost: process.env.SMTP_HOST || "",
+  smtpPort: Number(process.env.SMTP_PORT) || 1025,
+  mailFrom: process.env.MAIL_FROM || "ACOPS <no-reply@acops.local>",
+  mailDomain: process.env.MAIL_DOMAIN || "acops.local",
+  // Where links in emails point (the frontend).
+  appUrl: process.env.APP_URL || process.env.CORS_ORIGIN || "http://localhost:5173",
 };
