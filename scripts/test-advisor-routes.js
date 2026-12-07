@@ -126,7 +126,7 @@ test("dashboard and roster cover only the advisor's own students", async () => {
   const dash = await get(ADVISOR_A, "/api/advisor/dashboard");
   assert.equal(dash.status, 200);
   assert.equal(dash.json.caseload.total, 3);
-  assert.equal(dash.json.caseload.without_template_count, 1);
+  assert.equal(dash.json.caseload.without_template_count, 0);
   assert.deepEqual(
     dash.json.caseload.by_bylaw.map((r) => [r.bylaw_code, r.count]),
     [["old_cs", 3]],
@@ -160,7 +160,7 @@ test("dashboard and roster cover only the advisor's own students", async () => {
   );
   assert.deepEqual(
     noSheet.json.items.map((r) => r.university_id),
-    ["SYN-0001"],
+    [], // every student has a sheet since 2026-12-07 (no track = General, no path = standard path)
   );
   const empty = await get(ADVISOR_B, "/api/advisor/students");
   assert.deepEqual(

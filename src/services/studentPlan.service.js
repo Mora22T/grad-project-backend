@@ -240,14 +240,19 @@ async function loadBylaw(bylawId) {
 }
 
 // The student row with the plan sheet matched on bylaw, track, English and math path.
+// Every student gets a sheet (doctor meeting, 2026-12-07): no track means the General sheets, which are the four
+// base plans until Year 3 Fall; no English or math evidence means the standard path (assumption: the student was
+// exempt or transferred past the first course). Same rule as db/queries/forecast_students.sql.
 async function loadStudent(studentId) {
   const { rows } = await query(
     `SELECT s.id::int AS id, s.university_id, s.bylaw_id::int AS bylaw_id, b.code AS bylaw_code,
             b.graduation_credits, pt.id::int AS plan_template_id, pt.source_sheet
        FROM student s
        JOIN bylaw b ON b.id = s.bylaw_id
-       LEFT JOIN plan_template pt ON pt.bylaw_id = s.bylaw_id AND pt.track_id = s.track_id
-            AND pt.english_path = s.english_path AND pt.math_path = s.math_path
+       LEFT JOIN track gt ON gt.program_id = s.program_id AND gt.code = 'general'
+       LEFT JOIN plan_template pt ON pt.bylaw_id = s.bylaw_id AND pt.track_id = COALESCE(s.track_id, gt.id)
+            AND pt.english_path = COALESCE(s.english_path, 'english_1')
+            AND pt.math_path = COALESCE(s.math_path, 'calculus_1')
       WHERE s.id = $1`,
     [studentId],
   );
