@@ -32,8 +32,8 @@ async function withItems(rows) {
   );
   return rows.map((r) => ({
     ...r,
-    add: items.filter((i) => i.request_id === r.id && i.action === "add").map(({ request_id, action, ...c }) => c),
-    drop: items.filter((i) => i.request_id === r.id && i.action === "drop").map(({ request_id, action, ...c }) => c),
+    add: items.filter((i) => i.request_id === r.id && i.action === "add").map((c) => ({ course_id: c.course_id, course_code: c.course_code, title: c.title, credits: c.credits })),
+    drop: items.filter((i) => i.request_id === r.id && i.action === "drop").map((c) => ({ course_id: c.course_id, course_code: c.course_code, title: c.title, credits: c.credits })),
   }));
 }
 
