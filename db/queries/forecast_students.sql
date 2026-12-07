@@ -6,6 +6,8 @@
 -- Null track (Omar, 2026-12-05): before the track electives (Year 3 Spring / Year 4 Fall) every student shares one
 --   sheet, so a student with no track matches the General template of their bylaw and program. plan_template_id is
 --   still picked by english_path and math_path. A student who has chosen a track keeps that track's sheet.
+-- Missing paths (doctor meeting, 2026-12-07: every student has a plan): no English evidence matches english_1 and no
+--   math evidence matches calculus_1 (assumption: exempt or transferred past the first course).
 -- Graduated and transferred students (student.status) are left out (Omar, 2026-12-01).
 -- Returns:
 --   student_id (bigint)
@@ -43,7 +45,7 @@ JOIN program p ON p.id = s.program_id AND p.code = 'CS'
 LEFT JOIN track gt ON gt.program_id = s.program_id AND gt.code = 'general'
 LEFT JOIN plan_template pt ON pt.bylaw_id = s.bylaw_id
   AND pt.track_id = COALESCE(s.track_id, gt.id)
-  AND pt.english_path = s.english_path
-  AND pt.math_path = s.math_path
+  AND pt.english_path = COALESCE(s.english_path, 'english_1')
+  AND pt.math_path = COALESCE(s.math_path, 'calculus_1')
 WHERE s.status = 'active'
 ORDER BY s.id;

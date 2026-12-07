@@ -180,17 +180,31 @@ test("my courses: remaining plan courses with eligibility and the term's offerin
   assert.ok(eligibleOnly.json.items.every((i) => i.eligibility === "eligible"));
 });
 
-test("a student with no plan sheet gets an empty list, not an error", async () => {
+test("a student with no track or paths still gets a plan sheet", async () => {
+  // SYN-0001 has no track (General sheet) and the fixtures give it both paths; SYN-0002 has no English path.
   const res = await call(
     "GET",
     `/api/student/my-courses?academic_term_id=${target}`,
-    {
-      cookie: cookies.none,
-    },
+    { cookie: cookies.none },
   );
   assert.equal(res.status, 200);
-  assert.equal(res.json.has_template, false);
-  assert.equal(res.json.items.length, 0);
+  assert.equal(res.json.has_template, true);
+});
+
+test("a student whose program has no General sheets gets an empty list, not an error", async () => {
+  await pool.query(`UPDATE student SET program_id = NULL WHERE university_id = $1`, [NO_TRACK]);
+  try {
+    const res = await call(
+      "GET",
+      `/api/student/my-courses?academic_term_id=${target}`,
+      { cookie: cookies.none },
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.json.has_template, false);
+    assert.equal(res.json.items.length, 0);
+  } finally {
+    await pool.query(`UPDATE student SET program_id = 1 WHERE university_id = $1`, [NO_TRACK]);
+  }
 });
 
 test("expected offerings stay inside the student's bylaw", async () => {
