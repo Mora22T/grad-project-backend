@@ -178,6 +178,7 @@ import {
   getExpectedOfferings,
   addDropSchema,
   checkMyAddDrop,
+  getMyCustomPlan,
   getMyPlan,
   getMyCourses,
   getStudentDashboard,
@@ -216,6 +217,7 @@ import {
   getAdvisorOfferings,
   getAdvisorStudent,
   checkAdvisorStudentAddDrop,
+  getAdvisorStudentCustomPlan,
   getAdvisorStudentPlan,
   getAdvisorStudentCourses,
   getAdvisorStudents,
@@ -324,6 +326,7 @@ apiRouter.get(
   getMyCourses,
 );
 apiRouter.get("/student/plan", ...student, getMyPlan);
+apiRouter.get("/student/custom-plan", ...student, getMyCustomPlan);
 apiRouter.post(
   "/student/add-drop/check",
   ...student,
@@ -383,6 +386,7 @@ apiRouter.get(
 );
 apiRouter.get("/advisor/students/:studentId", ...advisor, getAdvisorStudent);
 apiRouter.get("/advisor/students/:studentId/plan", ...advisor, getAdvisorStudentPlan);
+apiRouter.get("/advisor/students/:studentId/custom-plan", ...advisor, getAdvisorStudentCustomPlan);
 apiRouter.post(
   "/advisor/students/:studentId/add-drop/check",
   ...advisor,
