@@ -282,6 +282,27 @@ test("run list, course rows and course detail have the coordinator shapes", asyn
   );
 });
 
+test("export: one CSV row per run and course, every result column, line counts, coordinators only", async () => {
+  const one = await call("GET", `/api/forecast-runs/export?termId=${target}&runId=${runIds[0]}`, { cookie });
+  assert.equal(one.status, 200);
+  assert.match(one.headers.get("content-type"), /text\/csv/);
+  assert.match(one.headers.get("content-disposition"), /forecast-runs\.csv/);
+  const rows = one.text.trim().split("\n");
+  const header = rows[0].split(",");
+  for (const col of ["predicted_headcount", "implied_lecture_sections", "is_incomplete", "lines_rule_1", "lines_unresolved"])
+    assert.ok(header.includes(col), col);
+  const { rows: db } = await pool.query(
+    "SELECT count(*)::int AS n FROM offering_forecast WHERE forecast_run_id = $1",
+    [runIds[0]],
+  );
+  assert.equal(rows.length - 1, db[0].n);
+  assert.ok(!one.text.includes("student_id"));
+  const all = await call("GET", `/api/forecast-runs/export?termId=${target}`, { cookie });
+  assert.ok(all.text.trim().split("\n").length - 1 >= 2 * db[0].n, "every run of the term");
+  assert.equal((await call("GET", "/api/forecast-runs/export", { cookie })).status, 400);
+  assert.equal((await call("GET", `/api/forecast-runs/export?termId=${target}`, { cookie: studentCookie })).status, 403);
+});
+
 test("carry-over: only a failed or withdrawn course of the previous year joins the slots", async () => {
   const { slotForStudent } = await import(
     "../src/services/forecastRulesEngine.service.js"
