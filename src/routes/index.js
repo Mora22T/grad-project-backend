@@ -218,6 +218,7 @@ import {
   getAdvisorStudent,
   checkAdvisorStudentAddDrop,
   getAdvisorStudentCustomPlan,
+  getAdvisorStudentExpectedGraduation,
   getAdvisorStudentPlan,
   getAdvisorStudentCourses,
   getAdvisorStudents,
@@ -387,6 +388,7 @@ apiRouter.get(
 apiRouter.get("/advisor/students/:studentId", ...advisor, getAdvisorStudent);
 apiRouter.get("/advisor/students/:studentId/plan", ...advisor, getAdvisorStudentPlan);
 apiRouter.get("/advisor/students/:studentId/custom-plan", ...advisor, getAdvisorStudentCustomPlan);
+apiRouter.get("/advisor/students/:studentId/expected-graduation", ...advisor, getAdvisorStudentExpectedGraduation);
 apiRouter.post(
   "/advisor/students/:studentId/add-drop/check",
   ...advisor,
