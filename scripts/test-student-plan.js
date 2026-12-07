@@ -438,6 +438,12 @@ test("add/drop check: credit limit, registered and unknown courses, read-only", 
   assert.equal(none.status, 200);
   assert.equal(none.json.credits_after, none.json.registered_credits);
   assert.equal(none.json.problems.length, 0);
+  assert.ok(Array.isArray(none.json.registered) && Array.isArray(none.json.addable));
+  const regIds = new Set(none.json.registered.map((c) => c.course_id));
+  assert.ok(none.json.addable.every((c) => !regIds.has(c.course_id)), "addable never lists a registered course");
+  // Offered as add, never answered ALREADY_PASSED or ALREADY_REGISTERED.
+  const offered = await check({ add: none.json.addable.slice(0, 10).map((c) => c.course_id) });
+  assert.ok(!offered.json.problems.some((p) => ["ALREADY_PASSED", "ALREADY_REGISTERED", "UNKNOWN_COURSE"].includes(p.code)));
 
   // Ten courses of the student's bylaw: far over any cap.
   const { rows } = await pool.query(
