@@ -25,6 +25,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   "credit_limit.updated": "catalog",
   "credit_limit.deleted": "catalog",
   "credit_limit.reordered": "catalog",
+  "credit_limit.imported": "catalog",
   "program.created": "catalog",
   "program.updated": "catalog",
   "track.created": "catalog",
