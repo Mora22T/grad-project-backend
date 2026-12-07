@@ -28,9 +28,12 @@ export async function startServer() {
   base = `http://127.0.0.1:${server.address().port}`;
 }
 
+export const baseUrl = () => base;
+
 // Stops the API and closes the database pool.
 export async function stopServer() {
   server?.close();
+  server?.closeAllConnections?.();
   await pool.end();
 }
 

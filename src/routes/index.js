@@ -248,6 +248,7 @@ import {
   readSchema,
   sendMessageSchema,
 } from "../controllers/chat.controller.js";
+import { openStream } from "../services/realtime.service.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import { authRateLimit } from "../middleware/rateLimit.js";
 import { validate } from "../middleware/validate.js";
@@ -304,6 +305,7 @@ apiRouter.post("/notifications/:id/read", authenticate, postNotificationRead);
 apiRouter.post("/notifications/:id/dismiss", authenticate, postNotificationDismiss);
 
 // Chat: direct messages; who may write to whom is checked in the service.
+apiRouter.get("/chat/stream", authenticate, (req, res) => openStream(req.user.id, req, res));
 apiRouter.get("/chat/contacts", authenticate, getChatContacts);
 apiRouter.get("/chat/conversations", authenticate, getChatConversations);
 apiRouter.get("/chat/messages", authenticate, validate({ query: messagesQuerySchema }), getChatMessages);
