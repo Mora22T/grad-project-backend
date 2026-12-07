@@ -27,6 +27,9 @@ ON CONFLICT (code) DO UPDATE SET
 -- first matching row in priority order wins. On a database seeded before this row existed,
 -- the summer default row sits at priority 4: move it to 5 first, so it keeps its id (and any
 -- forecast_line that matched it keeps its meaning) and priority 4 is free for the new row.
+-- (The next block then moves every old_cs rule down by one more for the fall/spring graduating
+-- row, so the summer rows end at 5 and 6; this move matches on the row's shape and never fires on
+-- that layout.)
 UPDATE credit_limit cl SET
   priority = 5,
   updated_at = now()
@@ -54,6 +57,52 @@ BEGIN
       AND cl.population = 'default'
   ) THEN
     RAISE EXCEPTION 'old_cs credit_limit priority 4 is still the summer default row and priority 5 is taken; reorder the old_cs rules before seeding';
+  END IF;
+END $$;
+
+-- old_cs fall/spring: the graduating allowance applies in fall and spring too and comes before the
+-- CGPA-below-2.00 cap (team decision (Omar, 2026-11-28); priority 1: team decision (Omar, 2026-12-05)).
+-- On a database seeded before this row existed, the old_cs rules sit at priorities 1-5: move every
+-- one down by one, by id, so each rule keeps its id (forecast_line.matched_credit_limit_id keeps its
+-- meaning) and priority 1 is free for the new row. UNIQUE (bylaw_id, priority) is not deferrable, so
+-- the rows are parked on negative priorities first. Then every existing rule at priorities 1-6 must be
+-- the rule the upsert below writes at that priority; any other order stops the seed.
+DO $$
+DECLARE
+  old_cs_id bigint;
+BEGIN
+  SELECT id INTO old_cs_id FROM bylaw WHERE code = 'old_cs';
+
+  IF EXISTS (SELECT 1 FROM credit_limit WHERE bylaw_id = old_cs_id AND priority < 1) THEN
+    RAISE EXCEPTION 'An old_cs credit_limit rule has a priority below 1; reorder the old_cs rules before seeding';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM credit_limit WHERE bylaw_id = old_cs_id)
+     AND NOT EXISTS (
+       SELECT 1 FROM credit_limit
+       WHERE bylaw_id = old_cs_id AND term_type = 'fall_spring' AND population = 'graduating'
+     ) THEN
+    UPDATE credit_limit SET priority = -priority, updated_at = now() WHERE bylaw_id = old_cs_id;
+    UPDATE credit_limit SET priority = -priority + 1 WHERE bylaw_id = old_cs_id AND priority < 0;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM credit_limit cl
+    WHERE cl.bylaw_id = old_cs_id AND cl.priority BETWEEN 1 AND 6
+      AND NOT EXISTS (
+        SELECT 1 FROM (VALUES
+          (1, 'fall_spring', 'graduating', NULL::numeric, NULL::numeric),
+          (2, 'fall_spring', 'default', NULL, 2.00),
+          (3, 'fall_spring', 'past_first_year', 3.00, NULL),
+          (4, 'fall_spring', 'default', NULL, NULL),
+          (5, 'summer', 'graduating', NULL, NULL),
+          (6, 'summer', 'default', NULL, NULL)
+        ) AS e (priority, term_type, population, min_cgpa, max_cgpa)
+        WHERE e.priority = cl.priority AND e.term_type = cl.term_type AND e.population = cl.population
+          AND e.min_cgpa IS NOT DISTINCT FROM cl.min_cgpa AND e.max_cgpa IS NOT DISTINCT FROM cl.max_cgpa
+      )
+  ) THEN
+    RAISE EXCEPTION 'old_cs credit_limit rules are in an order this seed does not know; reorder them before seeding';
   END IF;
 END $$;
 
@@ -140,11 +189,12 @@ SELECT
   v.min_credits,
   v.source_reference
 FROM (VALUES
-  ('old_cs', 1, 'fall_spring', 'default', NULL::numeric, 2.00, false, false, 13, NULL::integer, 'CS Old Bylaws.pdf, Art. 16, p.11'),
-  ('old_cs', 2, 'fall_spring', 'past_first_year', 3.00, NULL, false, false, 21, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
-  ('old_cs', 3, 'fall_spring', 'default', NULL, NULL, false, false, 19, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
-  ('old_cs', 4, 'summer', 'graduating', NULL, NULL, false, false, 9, NULL, 'team decision (BRIEF.md §6, 2026-11-27)'),
-  ('old_cs', 5, 'summer', 'default', NULL, NULL, false, false, 7, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
+  ('old_cs', 1, 'fall_spring', 'graduating', NULL::numeric, NULL::numeric, false, false, NULL::integer, NULL::integer, 'team decision (Omar, 2026-11-28; BRIEF.md §6): the graduating allowance applies in fall and spring too and comes before the CGPA-below-2.00 cap; no maximum is stored: the forecast allows the credits the student still needs to graduate; priority 1: team decision (Omar, 2026-12-05)'),
+  ('old_cs', 2, 'fall_spring', 'default', NULL, 2.00, false, false, 13, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
+  ('old_cs', 3, 'fall_spring', 'past_first_year', 3.00, NULL, false, false, 21, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
+  ('old_cs', 4, 'fall_spring', 'default', NULL, NULL, false, false, 19, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
+  ('old_cs', 5, 'summer', 'graduating', NULL, NULL, false, false, 9, NULL, 'team decision (BRIEF.md §6, 2026-11-27)'),
+  ('old_cs', 6, 'summer', 'default', NULL, NULL, false, false, 7, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
   ('bylaw_2025', 1, 'fall_spring', 'first_semester', NULL, NULL, false, false, 18, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9'),
   ('bylaw_2025', 2, 'fall_spring', 'graduating', NULL, NULL, false, false, 21, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9; before the low-GPA row: team decision (BRIEF.md §6, 2026-11-27; Omar, 2026-11-28)'),
   ('bylaw_2025', 3, 'fall_spring', 'default', 3.30, NULL, true, false, 21, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9'),
@@ -295,8 +345,9 @@ ON CONFLICT (bylaw_id, code) DO UPDATE SET
   source_reference = EXCLUDED.source_reference,
   updated_at = now();
 
--- check: old_cs has 5 credit_limit rows with summer graduating 9 (priority 4) before summer
--- default 7 (priority 5); bylaw_2025 has 10 rows with 21 on the CGPA 3.00-3.30 band (priority 6)
+-- check: old_cs has 6 credit_limit rows: the fall/spring graduating row with no maximum (priority 1)
+-- before the CGPA-below-2.00 row 13 (priority 2), and summer graduating 9 (priority 5) before summer
+-- default 7 (priority 6); bylaw_2025 has 10 rows with 21 on the CGPA 3.00-3.30 band (priority 6)
 -- and the fall/spring graduating row 21 (priority 2) before the CGPA-below-2.00 row 12 (priority 4);
 -- old_cs has the 4 standing bands 0-36, 36-71, 71-106, 106+ (upper bound exclusive)
 DO $$
@@ -313,21 +364,34 @@ BEGIN
   FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
   WHERE b.code = 'bylaw_2025';
 
-  IF old_limit_count <> 5 OR new_limit_count <> 10 THEN
-    RAISE EXCEPTION 'Expected 5 old_cs and 10 bylaw_2025 credit_limit rows, found % and %',
+  IF old_limit_count <> 6 OR new_limit_count <> 10 THEN
+    RAISE EXCEPTION 'Expected 6 old_cs and 10 bylaw_2025 credit_limit rows, found % and %',
       old_limit_count, new_limit_count;
   END IF;
 
   IF NOT EXISTS (
     SELECT 1 FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
-    WHERE b.code = 'old_cs' AND cl.priority = 4 AND cl.term_type = 'summer'
+    WHERE b.code = 'old_cs' AND cl.priority = 1 AND cl.term_type = 'fall_spring'
+      AND cl.population = 'graduating' AND cl.max_credits IS NULL AND cl.min_credits IS NULL
+      AND cl.min_cgpa IS NULL AND cl.max_cgpa IS NULL
+  ) OR NOT EXISTS (
+    SELECT 1 FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
+    WHERE b.code = 'old_cs' AND cl.priority = 2 AND cl.term_type = 'fall_spring'
+      AND cl.population = 'default' AND cl.max_cgpa = 2.00 AND cl.max_credits = 13
+  ) THEN
+    RAISE EXCEPTION 'Expected the old_cs fall/spring graduating row with no maximum at priority 1 before the CGPA-below-2.00 row 13 at priority 2';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
+    WHERE b.code = 'old_cs' AND cl.priority = 5 AND cl.term_type = 'summer'
       AND cl.population = 'graduating' AND cl.max_credits = 9
   ) OR NOT EXISTS (
     SELECT 1 FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
-    WHERE b.code = 'old_cs' AND cl.priority = 5 AND cl.term_type = 'summer'
+    WHERE b.code = 'old_cs' AND cl.priority = 6 AND cl.term_type = 'summer'
       AND cl.population = 'default' AND cl.max_credits = 7
   ) THEN
-    RAISE EXCEPTION 'Expected old_cs summer graduating 9 at priority 4 and summer default 7 at priority 5';
+    RAISE EXCEPTION 'Expected old_cs summer graduating 9 at priority 5 and summer default 7 at priority 6';
   END IF;
 
   IF NOT EXISTS (

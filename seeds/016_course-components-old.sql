@@ -4,6 +4,11 @@
 -- MATH 111 and MATH 001 have an unlabelled 2 in Section/Lab: a tutorial by team decision
 -- (MATH 111: Omar, 2026-11-28; MATH 001: Omar, 2026-11-29).
 -- No sheet-only codes, internship, training or project hours are invented.
+-- The table codes PHYS 101, ECEN 101, CSCI 201, CSCI 304 and CSCI 404 are one course with the sheet codes
+-- PHYS 101C, ECEN 101C, CSCI 102, CSCI 208 and CSCI 305, stored under the sheet code (team decision (Omar,
+-- 2026-11-28)): the hours the table prints for the table code are the sheet code's hours. So is MATH 001,
+-- stored as MATH 100 (team decision (Omar, 2026-11-29)). Workbook-only codes without a table twin (CSCI 112,
+-- ENGL 001, SSCI 105) and the 5 extract-only codes of 008 get none.
 -- Repeated track listings agree; each (course, component) is seeded once.
 INSERT INTO course_component (
   course_id, component_type, weekly_contact_hours, lab_kind, source_reference
@@ -22,13 +27,13 @@ FROM (VALUES
   ('SSCI 102', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.19, SSCI 102, lecture'),
   ('SSCI 103', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.19, SSCI 103, lecture'),
   ('NSCI 102', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.19, NSCI 102, lecture'),
-  ('PHYS 101', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.19, PHYS 101, lecture'),
-  ('PHYS 101', 'tutorial', 1, NULL, 'CS Old Bylaws.pdf, course tables, p.19, PHYS 101, Section (sec)'),
-  ('PHYS 101', 'lab', 1.5, 'physics_circuits', 'CS Old Bylaws.pdf, course tables, p.19, PHYS 101, lab'),
-  ('ECEN 101', 'lecture', 2.5, NULL, 'CS Old Bylaws.pdf, course tables, p.20, ECEN 101, lecture'),
-  ('ECEN 101', 'tutorial', 1, NULL, 'CS Old Bylaws.pdf, course tables, p.20, ECEN 101, Section (sec)'),
-  ('MATH 001', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 001, lecture'),
-  ('MATH 001', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 001, Section/Lab (unlabelled 2): tutorial, team decision (Omar, 2026-11-29)'),
+  ('PHYS 101C', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.19, PHYS 101, lecture; PHYS 101 = PHYS 101C, one course: team decision (Omar, 2026-11-28)'),
+  ('PHYS 101C', 'tutorial', 1, NULL, 'CS Old Bylaws.pdf, course tables, p.19, PHYS 101, Section (sec); PHYS 101 = PHYS 101C, one course: team decision (Omar, 2026-11-28)'),
+  ('PHYS 101C', 'lab', 1.5, 'physics_circuits', 'CS Old Bylaws.pdf, course tables, p.19, PHYS 101, lab; PHYS 101 = PHYS 101C, one course: team decision (Omar, 2026-11-28)'),
+  ('ECEN 101C', 'lecture', 2.5, NULL, 'CS Old Bylaws.pdf, course tables, p.20, ECEN 101, lecture; ECEN 101 = ECEN 101C, one course: team decision (Omar, 2026-11-28)'),
+  ('ECEN 101C', 'tutorial', 1, NULL, 'CS Old Bylaws.pdf, course tables, p.20, ECEN 101, Section (sec); ECEN 101 = ECEN 101C, one course: team decision (Omar, 2026-11-28)'),
+  ('MATH 100', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 001, lecture; MATH 001 = MATH 100, one course: team decision (Omar, 2026-11-29)'),
+  ('MATH 100', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 001, Section/Lab (unlabelled 2): tutorial, team decision (Omar, 2026-11-29); MATH 001 = MATH 100, one course: team decision (Omar, 2026-11-29)'),
   ('MATH 111', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 111, lecture'),
   ('MATH 111', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 111, Section/Lab (unlabelled 2): tutorial, team decision (Omar, 2026-11-28)'),
   ('MATH 201', 'lecture', 3, NULL, 'CS Old Bylaws.pdf, course tables, p.20, MATH 201, lecture'),
@@ -45,8 +50,8 @@ FROM (VALUES
   ('CSCI 101', 'lecture', 1, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 101, lecture'),
   ('CSCI 101', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 101, Section (sec)'),
   ('CSCI 101', 'lab', 2, 'computing', 'CS Old Bylaws.pdf, course tables, p.20, CSCI 101, lab'),
-  ('CSCI 201', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 201, lecture'),
-  ('CSCI 201', 'lab', 3, 'computing', 'CS Old Bylaws.pdf, course tables, p.20, CSCI 201, lab'),
+  ('CSCI 102', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 201, lecture; CSCI 201 = CSCI 102, one course: team decision (Omar, 2026-11-28)'),
+  ('CSCI 102', 'lab', 3, 'computing', 'CS Old Bylaws.pdf, course tables, p.20, CSCI 201, lab; CSCI 201 = CSCI 102, one course: team decision (Omar, 2026-11-28)'),
   ('CSCI 205', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 205, lecture'),
   ('CSCI 205', 'lab', 2, 'computing', 'CS Old Bylaws.pdf, course tables, p.20, CSCI 205, lab'),
   ('CSCI 207', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 207, lecture'),
@@ -56,8 +61,8 @@ FROM (VALUES
   ('CSCI 221', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 221, lecture'),
   ('CSCI 221', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 221, Section (sec)'),
   ('CSCI 221', 'lab', 2, 'physics_circuits', 'CS Old Bylaws.pdf, course tables, p.20, CSCI 221, lab'),
-  ('CSCI 304', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 304, lecture'),
-  ('CSCI 304', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 304, Section (sec)'),
+  ('CSCI 208', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 304, lecture; CSCI 304 = CSCI 208, one course: team decision (Omar, 2026-11-28)'),
+  ('CSCI 208', 'tutorial', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 304, Section (sec); CSCI 304 = CSCI 208, one course: team decision (Omar, 2026-11-28)'),
   ('CSCI 311', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 311, lecture'),
   ('CSCI 311', 'lab', 2, 'computing', 'CS Old Bylaws.pdf, course tables, p.20, CSCI 311, lab'),
   ('CSCI 313', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.20, CSCI 313, lecture'),
@@ -66,8 +71,8 @@ FROM (VALUES
   ('CSCI 315', 'lab', 2, 'computing', 'CS Old Bylaws.pdf, course tables, p.20, CSCI 315, lab'),
   ('CSCI 322', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.21, CSCI 322, lecture'),
   ('CSCI 322', 'lab', 2, 'computing', 'CS Old Bylaws.pdf, course tables, p.21, CSCI 322, lab'),
-  ('CSCI 404', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.21, CSCI 404, lecture'),
-  ('CSCI 404', 'lab', 2, 'computing', 'CS Old Bylaws.pdf, course tables, p.21, CSCI 404, lab'),
+  ('CSCI 305', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.21, CSCI 404, lecture; CSCI 404 = CSCI 305, one course: team decision (Omar, 2026-11-28)'),
+  ('CSCI 305', 'lab', 2, 'computing', 'CS Old Bylaws.pdf, course tables, p.21, CSCI 404, lab; CSCI 404 = CSCI 305, one course: team decision (Omar, 2026-11-28)'),
   ('CSCI 415', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.21, CSCI 415, lecture'),
   ('CSCI 415', 'lab', 2, 'computing', 'CS Old Bylaws.pdf, course tables, p.21, CSCI 415, lab'),
   ('CSCI 417', 'lecture', 2, NULL, 'CS Old Bylaws.pdf, course tables, p.21, CSCI 417, lecture'),
@@ -138,5 +143,26 @@ BEGIN
       WHERE a.actual IS DISTINCT FROM e.expected::bigint
     ) THEN
     RAISE EXCEPTION 'Expected 100 old components on 55 courses (55 lecture, 15 tutorial, 30 lab); no inferred hours';
+  END IF;
+
+  -- each sheet code of a same-course pair holds exactly the component types the table prints for its table code
+  IF (
+    SELECT count(*) FROM course_component cc JOIN course c ON c.id = cc.course_id
+    JOIN bylaw b ON b.id = c.bylaw_id
+    WHERE b.code = 'old_cs' AND c.code IN ('PHYS 101C', 'ECEN 101C', 'CSCI 102', 'CSCI 208', 'CSCI 305', 'MATH 100')
+  ) <> 13 OR (
+    SELECT count(*) FROM course_component cc JOIN course c ON c.id = cc.course_id
+    JOIN bylaw b ON b.id = c.bylaw_id
+    JOIN (VALUES
+      ('PHYS 101C', 'lecture'), ('PHYS 101C', 'tutorial'), ('PHYS 101C', 'lab'),
+      ('ECEN 101C', 'lecture'), ('ECEN 101C', 'tutorial'),
+      ('CSCI 102', 'lecture'), ('CSCI 102', 'lab'),
+      ('CSCI 208', 'lecture'), ('CSCI 208', 'tutorial'),
+      ('CSCI 305', 'lecture'), ('CSCI 305', 'lab'),
+      ('MATH 100', 'lecture'), ('MATH 100', 'tutorial')
+    ) AS e (course_code, component_type) ON e.course_code = c.code AND e.component_type = cc.component_type
+    WHERE b.code = 'old_cs'
+  ) <> 13 THEN
+    RAISE EXCEPTION 'Expected PHYS 101C, ECEN 101C, CSCI 102, CSCI 208, CSCI 305 and MATH 100 to hold the components of their table codes (13 rows)';
   END IF;
 END $$;

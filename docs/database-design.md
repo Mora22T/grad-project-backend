@@ -192,15 +192,18 @@ A row with `population = 'credits_remaining_below_minimum'` and `min_credits` nu
 
 | priority | term | population | CGPA | max | min |
 |---|---|---|---|---|---|
-| 1 | fall_spring | default | below 2.0 (max 2.0, not inclusive) | 13 | — |
-| 2 | fall_spring | past_first_year | above 3.0 (min 3.0, not inclusive) | 21 | — |
-| 3 | fall_spring | default | any CGPA not caught above | 19 | — |
-| 4 | summer | graduating | any | 9 | — |
-| 5 | summer | default | any | 7 | — |
+| 1 | fall_spring | graduating | any | null (credits still needed) | — |
+| 2 | fall_spring | default | below 2.0 (max 2.0, not inclusive) | 13 | — |
+| 3 | fall_spring | past_first_year | above 3.0 (min 3.0, not inclusive) | 21 | — |
+| 4 | fall_spring | default | any CGPA not caught above | 19 | — |
+| 5 | summer | graduating | any | 9 | — |
+| 6 | summer | default | any | 7 | — |
 
 Exactly 3.0 does **not** get 21. The article says above 3.0. A first-year student does **not** get 21, because that row also requires `past_first_year`.
 
-Summer: a graduating student may take 9 (priority 4, team decision, 2026-11-27); every other old-bylaw student 7 (priority 5). The graduating row comes first because the first matching row wins. Seed 001 moves the summer default row from priority 4 to 5 before it inserts the graduating row, so on a database seeded earlier the default row keeps its id.
+Fall and spring: a graduating student takes the credits still needed to graduate, even above the cap and even below CGPA 2.0 (team decision (Omar, 2026-11-28); priority 1, before the CGPA-below-2.0 row: team decision (Omar, 2026-12-05)). The row has no maximum (null): the number is a fact about the student, and the forecast uses the remaining credits. On a database seeded before this row existed, seed 001 moves the five older rules down by one (parked on negative priorities first, as the 2025 swap below), so each keeps its id, and stops if the old rules are in any other order.
+
+Summer: a graduating student may take 9 (priority 5, team decision, 2026-11-27); every other old-bylaw student 7 (priority 6). The graduating row comes first because the first matching row wins. Seed 001 moved the summer default row from priority 4 to 5 before it inserted the summer graduating row, so on a database seeded earlier the default row kept its id; both moved down by one more with the fall/spring graduating row.
 
 The old bylaw does not define “first year”. **Team decision (Omar, 2026-11-28):** for both bylaws the first year is the student's first 2 regular (fall and spring) semesters; a student past them and above 3.0 matches priority 2 (21). The forecast counts a student with no semester history yet in `offering_forecast.first_year_undefined_student_count`, so the headcount is marked incomplete. (Before 2026-11-28 this text said the first year was undefined and priority 2 never matched.) Old Article 16 also requires the advisor’s approval for the 21-credit load. That approval belongs to the Phase 2 advising workflow and is not a column here.
 
@@ -221,7 +224,7 @@ The old bylaw does not define “first year”. **Team decision (Omar, 2026-11-2
 
 Priority 6 was an open gap (the article skips this band); its maximum is 21 by team decision, 2026-11-27, after the first semester (a first-semester student matches priority 1 first). A graduating student inside that band matches priority 2 first and also receives 21.
 
-The graduating allowance wins over the low-GPA cap (team decision, BRIEF.md §6, 2026-11-27, and Omar, 2026-11-28; data gap `credit_cap_low_gpa_vs_graduating`, resolved): a graduating student below 2.0 matches priority 2 (21) before priority 4 (12). Until that decision the low-GPA row was priority 2 and the graduating row priority 4; seed 001 swapped the two rows, and each kept its id. The old bylaw has nothing to swap: its CGPA-below-2.0 row is fall/spring and its graduating row summer.
+The graduating allowance wins over the low-GPA cap (team decision, BRIEF.md §6, 2026-11-27, and Omar, 2026-11-28; data gap `credit_cap_low_gpa_vs_graduating`, resolved): a graduating student below 2.0 matches priority 2 (21) before priority 4 (12). Until that decision the low-GPA row was priority 2 and the graduating row priority 4; seed 001 swapped the two rows, and each kept its id. The old bylaw has the same order: its fall/spring graduating row (priority 1, no maximum) comes before its CGPA-below-2.0 row (priority 2, 13).
 
 ### `grade_scale`
 
@@ -378,7 +381,7 @@ The three flags are kept separate because the sources treat them separately. One
 | Course kind | counts_toward_degree | counts_in_gpa | counts_toward_registration_cap |
 |---|---|---|---|
 | Ordinary course, both bylaws | true | true | true |
-| `ENGL 001`, `Math 100` (old, 0 credits) | false | false | true (adds 0 credits) |
+| `ENGL 001`, `Math 100` (old, 0 credits; `MATH 100` is also the course table's `MATH 001`, one course: team decision (Omar, 2026-11-29)) | false | false | true (adds 0 credits) |
 | 2025 training courses | true (part of the 138) | false (2025 Art. 36: the 6 training credits stay out of the GPA) | true (team decision, provisional) |
 | Old internship courses `COMM 401`, `CSCI 490` | true (part of the 135, old Art. 17) | true | true (team decision, provisional) |
 | Old workbook-only codes `CSCI 112`, `CSCI 102`, `CSCI 208`, `CSCI 305`, `ECEN 101C`, `PHYS 101C`, `SSCI 105` | true (team decision 2026-11-28) | true (team decision 2026-11-27) | true (team decision 2026-11-28) |
@@ -1027,7 +1030,7 @@ Numbers live in rows, not in application constants.
 
 **Old bylaw, on `bylaw`:** 135 graduation credits, pass at 50 percent. Training-excluded and final-exam minimum are null.
 
-**Old bylaw, on `credit_limit`:** fall/spring max 13 when CGPA is below 2.0; max 21 only when CGPA is above 3.0 and the student is past the first year; otherwise max 19. Summer max 7, or 9 for a graduating student (team decision, 2026-11-27).
+**Old bylaw, on `credit_limit`:** fall/spring max 13 when CGPA is below 2.0; max 21 only when CGPA is above 3.0 and the student is past the first year; otherwise max 19; a graduating student takes the credits still needed, with no stored maximum, before every other row (team decision (Omar, 2026-11-28)). Summer max 7, or 9 for a graduating student (team decision, 2026-11-27).
 
 **2025 bylaw, on `bylaw`:** 138 graduation credits, 6 training credits excluded from the GPA, pass at 60 percent, final exam at least 30 percent.
 
@@ -1233,7 +1236,7 @@ All of these stay `open`, except the ones marked resolved (team decisions of 202
 | Old weekly hours | course_component | no rows for old courses | The spreadsheet has credits and prerequisites, not lecture, tutorial, and lab hours. Old courses get no implied sections | open |
 | Big Data elective CSCI 469 | elective_pool_course | in the Big Data pool | The track map names it. The sheet’s elective list does not. The team chose the track map (2026-11-27) | resolved |
 | Media elective CSCI 459 | elective_pool_course | in the Media pool | Same conflict, media map versus media sheet; same decision | resolved |
-| Project management code | course, plan_slot | both courses kept | The track pictures say SSCI 301; the sheets say SSCI 105. Both are course rows; only SSCI 105 fills sheet slots, and SSCI 301 belongs to the track-picture scenario. The team treats them as one course: the enrollment loader reads SSCI301 as SSCI105 | resolved |
+| Project management code | course, plan_slot | one old_cs course, SSCI 105 | The track pictures say SSCI 301; the sheets say SSCI 105. The old bylaw has only the SSCI 105 course row, which fills the sheet slots; SSCI 301 is a course of the 2025 bylaw only. The team treats them as one course: the enrollment loader reads SSCI301 as SSCI105 for old_cs students | resolved |
 | Internship and training against the registration cap | course.counts_toward_registration_cap | true on those rows, both bylaws | Neither bylaw says whether they consume the term cap (Nile ask 6). The team decided they do, provisional until the doctor confirms | resolved |
 | Repeat eligibility after W or INC | enrollment.attempt_state | `withdrawn` and `unresolved` kept as is | 2025 Art. 13 suggests a reading that is not encoded until confirmed; the old rule is not stated (Nile ask 7); decided with no change needed (Omar, 2026-11-28) | resolved |
 | 2025 plan by term | plan_template, plan_slot | no 2025 templates | The eight sheets and the two track pictures cover the old bylaw only (Nile ask 3) | open |
@@ -1619,7 +1622,7 @@ Tables and columns that exist in `migrations/` but were not in the original desi
 | `track.status`, `track.description` | The admin Programs page | |
 | `requisite.min_credits_passed` | Credit-minimum requisites (87, 99, 67 passed credits) | `requisite_type = 'credits'` |
 
-Two course facts the original text does not state: same-course pairs with two names are stored as **one course under the sheet code** (`CSCI 102`, `208`, `305`, `PHYS 101C`, `ECEN 101C`, `SSCI 105`; the loader maps `201`, `304`, `404`, `PHYS 101`, `ECEN 101`, `SSCI 301` to them), so `course_equivalence` stays old to 2025 only; and `CSCI 221` is **one 4-credit course** (lab included, no separate lab row; team decision 2026-11-29).
+Two course facts the original text does not state: same-course pairs with two names are stored as **one course under the sheet code** (`CSCI 102`, `208`, `305`, `PHYS 101C`, `ECEN 101C`, `MATH 100`, `SSCI 105`; the table codes `CSCI 201`, `304`, `404`, `PHYS 101`, `ECEN 101`, `MATH 001` are not old_cs courses, and the enrollment loader maps `201`, `304`, `404`, `PHYS 101`, `ECEN 101`, `MATH 001`, `SSCI 301` to them for old_cs students only, by exact code; team decision (Omar, 2026-11-28; `MATH 001`: 2026-11-29), table rows deleted: team decision (Omar, 2026-12-05)), so `course_equivalence` stays old to 2025 only; and `CSCI 221` is **one 4-credit course** (lab included, no separate lab row; team decision 2026-11-29).
 
 ---
 

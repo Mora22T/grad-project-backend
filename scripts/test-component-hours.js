@@ -35,17 +35,19 @@ after(async () => {
   await client.end();
 });
 
+// ECEN 101C and PHYS 101C carry the hours the course table prints for ECEN 101 and PHYS 101: one
+// course each, stored under the sheet code (team decision, Omar, 2026-11-28).
 test("exact source fractions survive PostgreSQL storage", async () => {
   const { rows } = await client.query(
     `SELECT c.code,cc.component_type,cc.weekly_contact_hours::text AS hours
     FROM course_component cc JOIN course c ON c.id=cc.course_id
-    WHERE c.bylaw_id=$1 AND (c.code='ENGL 100' OR c.code='ECEN 101' OR c.code='PHYS 101')`,
+    WHERE c.bylaw_id=$1 AND (c.code='ENGL 100' OR c.code='ECEN 101C' OR c.code='PHYS 101C')`,
     [oldBylaw],
   );
   for (const [code, type, hours] of [
     ["ENGL 100", "lecture", "12.5"],
-    ["ECEN 101", "lecture", "2.5"],
-    ["PHYS 101", "lab", "1.5"],
+    ["ECEN 101C", "lecture", "2.5"],
+    ["PHYS 101C", "lab", "1.5"],
   ]) {
     assert.equal(
       rows.find((r) => r.code === code && r.component_type === type)?.hours,
@@ -62,7 +64,7 @@ test("100 old components include both section and lab where printed", async () =
   const { rows } = await client.query(sql, [oldBylaw]);
   assert.equal(rows.length, 100);
   for (const [code, kind] of [
-    ["PHYS 101", "physics_circuits"],
+    ["PHYS 101C", "physics_circuits"],
     ["CSCI 101", "computing"],
     ["CSCI 221", "physics_circuits"],
   ]) {
@@ -87,11 +89,12 @@ test("100 old components include both section and lab where printed", async () =
 
 // The unlabelled Section/Lab 2 of MATH 111 (team decision, Omar, 2026-11-28) and of MATH 001
 // (team decision, Omar, 2026-11-29) is a tutorial; blank cells and sheet-only codes stay empty.
-test("MATH 111 and MATH 001 have lecture and tutorial; blank training cells and sheet-only codes are not invented", async () => {
+// MATH 001 is stored as MATH 100, one course (team decision, Omar, 2026-11-29).
+test("MATH 111 and MATH 100 have lecture and tutorial; blank training cells and sheet-only codes are not invented", async () => {
   const { rows } = await client.query(
     `SELECT c.code,cc.component_type,cc.weekly_contact_hours::text AS hours FROM course c
     LEFT JOIN course_component cc ON cc.course_id=c.id
-    WHERE c.bylaw_id=$1 AND c.code IN ('MATH 111','MATH 001','CSCI 112','PHYS 101C','COMM 401','CSCI 490','CSCI 495','CSCI 496')`,
+    WHERE c.bylaw_id=$1 AND c.code IN ('MATH 111','MATH 100','CSCI 112','COMM 401','CSCI 490','CSCI 495','CSCI 496')`,
     [oldBylaw],
   );
   const components = (code) =>
@@ -103,14 +106,14 @@ test("MATH 111 and MATH 001 have lecture and tutorial; blank training cells and 
     ["lecture", "3"],
     ["tutorial", "2"],
   ]);
-  assert.deepEqual(components("MATH 001"), [
+  assert.deepEqual(components("MATH 100"), [
     ["lecture", "2"],
     ["tutorial", "2"],
   ]);
   const others = rows.filter(
-    (r) => r.code !== "MATH 111" && r.code !== "MATH 001",
+    (r) => r.code !== "MATH 111" && r.code !== "MATH 100",
   );
-  assert.equal(others.length, 6);
+  assert.equal(others.length, 5);
   assert.ok(others.every((r) => r.component_type === null));
   assert.ok(
     !(await auditReferenceData(client)).warnings.some((s) =>
