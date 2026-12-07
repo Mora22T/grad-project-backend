@@ -19,6 +19,12 @@ export const env = {
   // Email copies of notifications. Unset SMTP_HOST turns them off.
   smtpHost: process.env.SMTP_HOST || "",
   smtpPort: Number(process.env.SMTP_PORT) || 1025,
+  smtpUser: process.env.SMTP_USER || "",
+  smtpPass: process.env.SMTP_PASS || "",
+  // Only used with SMTP_USER: false = STARTTLS (port 587), true = TLS from the start (port 465).
+  smtpSecure: process.env.SMTP_SECURE === "true",
+  // When set, every notification email goes to this one address (demo and testing).
+  mailToOverride: process.env.MAIL_TO_OVERRIDE || "",
   mailFrom: process.env.MAIL_FROM || "ACOPS <no-reply@acops.local>",
   mailDomain: process.env.MAIL_DOMAIN || "acops.local",
   // Where links in emails point (the frontend).
