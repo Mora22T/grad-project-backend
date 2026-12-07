@@ -167,6 +167,11 @@ import {
   putDecision,
 } from "../controllers/offeringDecision.controller.js";
 import {
+  getRulesTemplate,
+  postRulesImport,
+  rulesImportSchema,
+} from "../controllers/rulesImport.controller.js";
+import {
   academicData,
   expectedOfferingsQuerySchema,
   getExpectedOffering,
@@ -507,6 +512,13 @@ apiRouter.patch(
   ...admin,
   validate({ body: studentStatusSchema }),
   patchStudentStatus,
+);
+apiRouter.get("/rules/credit-limits/template", ...assigners, getRulesTemplate);
+apiRouter.post(
+  "/rules/credit-limits/import",
+  ...assigners,
+  validate({ body: rulesImportSchema }),
+  postRulesImport,
 );
 apiRouter.get("/admin/credit-limits/summary", ...admin, getCreditLimitsSummary);
 apiRouter.get(
