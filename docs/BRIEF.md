@@ -1,6 +1,6 @@
 # ACOPS Graduation Project: Claude Code Brief
 
-Snapshot date: 2026-12-05 (first written 2026-11-26 from the planning chat, the repos and the uploaded data files; sections 4, 6, 8, 10, 11 and 12 updated 2026-11-27; sections 6, 8, 9 and 10 updated 2026-11-28/29; sections 8-12 updated 2026-12-01 after the first real forecast run; sections 8, 9, 11 and 12 updated 2026-12-05 after the requisite fix and the behind-plan rate).
+Snapshot date: 2026-12-07 (section 6 'Doctor meeting' block, sections 1, 8, 11 and 12 updated 2026-12-07 after the meeting with the doctor; first written 2026-11-26 from the planning chat, the repos and the uploaded data files; sections 4, 6, 8, 10, 11 and 12 updated 2026-11-27; sections 6, 8, 9 and 10 updated 2026-11-28/29; sections 8-12 updated 2026-12-01 after the first real forecast run; sections 8, 9, 11 and 12 updated 2026-12-05 after the requisite fix and the behind-plan rate).
 Owner: Omar (OtamaOmar). Read this first. Treat it as the current truth. Where it conflicts with `docs/*.md` in the repo, **this file wins**, except `docs/api-contract.md` and `contracts/errors.md`, which were rewritten on 2026-11-27 to match this file.
 
 Your role: act as the thinker and reviewer. Know where we are, spot conflicts, propose the next smallest step, write or review code. Do not invent facts, dates, approvals or data. Mark every assumption.
@@ -14,7 +14,7 @@ An AI-assisted **course offering system** for the Computer Science program at Ni
 **Scope: Option C (locked).**
 
 - **Phase 1 (the prototype, graduation deliverable):** deterministic **offering forecast**. Demand comes from official study-plan sheets, prerequisite and credit-cap checks, headcount = sum of probabilities `p`, implied sections, a separate coordinator opening decision, and an AI explanation layer (RAG) that only explains.
-- **Phase 2 (designed only, no routes, no tables, no payloads):** dynamic offering blocks, advising workspace, custom student plan, advising AI. Exception (Omar, 2026-11-29): read-only advisor views of assigned students (dashboard, students, transcript, remaining plan courses, offerings) and the `advisor_assignment` table are built in Phase 1. Advising cases, messages and plans stay Phase 2. Do **not** add endpoints or tables for `student_plan`, `offering_block`, `block_membership`, `block_forecast_link`, `advising_case`, `advising_message`.
+- **Phase 2 (designed only, no routes, no tables, no payloads):** dynamic offering blocks, advising workspace, custom student plan, advising AI. Exception (Omar, 2026-11-29): read-only advisor views of assigned students (dashboard, students, transcript, remaining plan courses, offerings) and the `advisor_assignment` table are built in Phase 1. Advising cases, messages and plans stay Phase 2. Do **not** add endpoints or tables for `student_plan`, `offering_block`, `block_membership`, `block_forecast_link`, `advising_case`, `advising_message`. **Changed 2026-12-07 (doctor meeting, Omar):** the doctor wants the advising module to be part of the project, and Omar decided to start a small part of it in Phase 1: the advisor rules panel, the plan view with progress for student and advisor, add/drop checks, role-to-role chat and the expected graduation year. Each new route or table needs a dated entry here, Ayman's approval of contract changes and Omar's review. Advising cases and the advising AI stay later.
 - Computer Science only. No timetable, room scheduling, registration write-back, petitions or internship workflow.
 - **AI in Phase 1 is the offering module only** (explanations). The AI custom plan and advising AI are Phase 2.
 
@@ -103,15 +103,15 @@ Bylaw sources: old CS bylaw (credit system, 135 credits, 3 tracks incl. general)
 
 **Standing and prerequisites**
 - Standing bands (old bylaw): freshman 0-35, sophomore 36-70, junior 71-105, **senior 106+** passed credits.
-- Senior Project I and II (`CSCI 495`, `CSCI 496`) need **99 passed credits** (decided; was 100 until 2026-11-28, lowered because every Intensive sheet reaches Year 4 Fall with 99; the bylaw says "8 core courses", the team overrides).
-- Internships `CSCI 490` and `COMM 401` need **67 passed credits** (no senior standing). Doctor to confirm.
+- Senior Project I and II (`CSCI 495`, `CSCI 496`) need **99 passed credits** (decided; confirmed by Omar 2026-12-07 after the doctor said 99 or 100; was 100 until 2026-11-28, lowered because every Intensive sheet reaches Year 4 Fall with 99; the bylaw says "8 core courses", the team overrides).
+- Internships `CSCI 490` and `COMM 401` need **67 passed credits** (no senior standing). **Confirmed by the doctor 2026-12-07:** 67 is the limit; the 19 students below it are special cases and are accepted, so they are not a rule failure.
 - `CSC 493` (2025) needs 87 passed credits: `requisite_type = 'credits'` with `min_credits_passed`.
 - `CSCI 207` requires `CSCI 112` (track image). `SSCI 301` and `SSCI 105` are one course (loader maps 301 -> 105). `CSCI 459` and `CSCI 469` are in the elective lists. `NSCI 102` is seeded once, in one plan slot (the second slot on the two Media ENGL1 sheets is a sheet error, Omar 2026-11-28). An elective is **one box of 3 credits**, no per-course headcount (`choose_count = 1`).
 - `CSCI 221` Logic Design lab = `physics_circuits` (15 seats); the 2025 twin `CSC 211` should match (proposed).
 - `CSCI 467` prerequisite is `CSCI 322` (track image) not `MATH 301`/`CSCI 417` (bylaw text); the Big Data image also draws `CSCI 305` -> `CSCI 467`. `CSCI 221` prereq `PHYS 101` (track image, no "or concurrent"; changed 2026-11-28).
 
 **Grades and attempts**
-- Letter mapping (until percentages exist): `A+..D`, `P`, `TR` -> passed (TR credits count toward standing); `F` -> failed; `W`, `WP`, `WF` -> withdrawn (not a pass, retake next term); `I` -> unresolved; blank in the latest term (Fall 2026) -> active; blank earlier -> unresolved.
+- Letter mapping (until percentages exist): `A+..D`, `P`, `TR` -> passed (TR credits count toward standing); `F` -> failed; `W`, `WP`, `WF` -> withdrawn (not a pass, retake next term; **confirmed by the doctor 2026-12-07: `WP` is withdrawn, not passed**); `I` -> unresolved; blank in the latest term (Fall 2026) -> active; blank earlier -> unresolved.
 - No max-attempt rule. A repeat of a passed course is a new enrollment row in a later term.
 - **Highest grade counts** for CGPA. **Confirmed by the doctor on 2026-11-27** (replaces old Art. 22 "latest grade" and the Art. 30 cap). Code: `bestAttemptPerCourse` in backend `src/services/student.service.js`; the forecast engine must reuse it.
 - Pass test (bylaws): old >= 50%; 2025 >= 60% and final exam >= 30%. Cannot run on letters-only data, so `attempt_state` comes from the letter mapping above.
@@ -129,19 +129,35 @@ Bylaw sources: old CS bylaw (credit system, 135 credits, 3 tracks incl. general)
 **Roles and lifecycle**
 - Roles: `student`, `coordinator`, `advisor`, `admin`. Admin accounts are for the five team members. Since 2026-11-29 seed 018 creates them in every database, locked (no password stored): `mora22t`, `hamzasalah`, `kamelwalid`, `aymanessam`, `abdelrahmanbassem`. Each person sets their own password once with `npm run user:reset-password -- --username <name>`. An account that already exists is left as it is. Admin duties: the 13 frontend admin pages.
 - Student signup: university ID must exist in `student`, then username + Argon2id password, then onboarding.
-- **Student sign-in by university ID alone (Omar, 2026-11-29):** `POST /api/auth/student-login` with the ID only, no password. The first sign-in creates the account (username = the ID in lowercase, no usable password). Risk accepted by Omar: anyone who knows a student's ID can open that student's record; the auth rate limit (20 per 15 min per IP) only slows guessing.
+- **Student sign-in by university ID alone (Omar, 2026-11-29; superseded 2026-12-07 by the doctor's generic password, see the Doctor meeting block):** `POST /api/auth/student-login` with the ID only, no password. The first sign-in creates the account (username = the ID in lowercase, no usable password). Risk accepted by Omar: anyone who knows a student's ID can open that student's record; the auth rate limit (20 per 15 min per IP) only slows guessing.
 - **Advisor accounts (Omar, 2026-11-29):** created by an admin (CLI or admin Users page) or by self-signup (`POST /api/auth/signup/advisor`). A new advisor sees no student until assigned.
 - **Advisor assignment (Omar, 2026-11-29):** table `advisor_assignment`, one advisor per student, many students per advisor. Coordinators and admins add, move and remove students (`/api/advisor-assignments`), audited. An advisor sees only their assigned students; any other student is 403. Coordinator/advisor/admin accounts are created by CLI (not self-signup).
 - **Decisions 2026-12-01 (Omar):**
   - No password reset: the forgot/reset pages are removed. An admin resets a staff password with `npm run user:reset-password`.
-  - No student password signup (2026-11-30): students only sign in with the university ID.
+  - No student password signup (2026-11-30): students only sign in with the university ID (superseded 2026-12-07: students sign in with a password).
   - **All 1,005 students may sign in** for now, not only the 726 CS students.
   - Sign-out lands on the landing page.
   - **Owners:**
     - notifications and help pages (backend and frontend): Hamza;
     - soft delete for graduates and the summer form: Hamza;
     - the real import pipeline: Omar.
-- Transferred and graduated students are **soft-deleted** and excluded from calculations (exact graduate cases unresolved). Added Phase 1 features: soft delete, course update, summer form. (Per-student custom plan: Phase 2.)
+- **Doctor meeting, 2026-12-07 (decisions from the doctor, recorded by Omar; the work list is in section 12):**
+  - Only old-bylaw students exist in our data and that is accepted. The new bylaw starts in Fall of the new year, not in Spring.
+  - Students who left the university: only the registrar knows and we get no such data, so they stay in the system as they are. This confirms that nothing removes students on its own; the admin status route keeps working but is not fed.
+  - **Student sign-in (replaces the ID-only decision of 2026-11-29 and 2026-12-01):** students sign in with a password. A generic password is set for every university ID we have. Dev and test only; never stored in the repo in plain text.
+  - **Plans:** every student has a plan. All students start on one of four base plans up to Year 3 Fall (intensive English + calculus, intensive English + pre-calculus, English 1 + calculus, English 1 + pre-calculus), then move to the existing track sheets by their choice. The existing sheets are for normal-load students only. A student who goes faster than the plan, or is on probation (CGPA under 2.0), gets a custom plan from an engine; no student is left without a plan. Student and advisor both see the plan, in the same UI as the admin study plans, marked with progress (passed, registered, failed).
+  - **Study plans for the coordinator** are the same page as for the admin.
+  - **Forecast export** is detailed: every run, every course, every result column, not only the run and its terms.
+  - **Bylaw rules** become dynamic: the coordinator fills a CSV template and imports it, and the rules follow it.
+  - **Notifications** are also sent by email, using a free mail server on localhost.
+  - **Chat** between student and advisor, advisor and coordinator, coordinator and admin, advisor and admin. Real time only if needed; the TA suggested SignalR, which is .NET, so on Node we use SSE or Socket.IO (proposal, not decided).
+  - **Advisor rules panel:** advising, registration, courses, add/drop and grades rules, read-only for advisors.
+  - **Add/drop** is detected and has its own rules: a student cannot add or drop in a way that exceeds the credit limit. Who approves an add/drop is not decided.
+  - **Expected graduation year** is predicted from the student's performance and plan, for the advisor's assigned students.
+  - **Forecast for Spring 2027 and later terms** must work, to test the app seriously. Proposal (not decided): cutoff Summer 2026, because Fall 2026 grades are still blank.
+  - **Responsive pages:** all pages must fit phones; some text was seen outside its container.
+  - The AI phase starts only after this list is done.
+- Transferred and graduated students are **soft-deleted** and excluded from calculations (exact graduate cases unresolved). Added Phase 1 features: soft delete, course update, summer form. (Per-student custom plan: Phase 2 until 2026-12-07; now on the work list, needs Omar's approval for its table.)
 - Advisors will later be assigned a share of students. Not defined yet.
 - AI recommends, a human approves. Each module and phase will have its own agents.
 
@@ -221,6 +237,7 @@ Reads `docs/forecast-io.md` and `docs/evidence-format.md` (stale in places, see 
 | Admin polish (2026-12-06, branches `feature/admin-polish` in both repos, **uncommitted, not pushed**) | `grad_project` data gaps deleted (68 rows, backup `~/db-backups/grad_project_20261206_1200_before_gap_clear.dump`; a later `db:seed` brings them back, Omar chose this). Users: `last_login_at` = newest `auth.login` audit event. Advisor assignment: All / Assigned / Unassigned tabs (backend `assigned=true`). Study plans: plan switcher (bylaw, track, English, math) and year tabs above the template list. Grade scales: optimistic verified switch, metric tabs, changed-only switch, letter highlight linked between cards and comparison. Tests: backend `test:app` 110, frontend 96 pass. **Open:** University data faculty tab empty (no table or data); Omar wants the faculty's own name shown, exact EN/AR text still needed. |
 | Thesis and deliverables (2026-12-05, branch `docs/thesis`) | Thesis (6 chapters, 8 appendices, 27 figures, 26 tables, 24 verified references) as Markdown in `docs/thesis/`, built into Word with `docs/thesis/tools` (checks every citation, figure and table). Standalone documents built from the same sources: Phase 1 report, literature survey, system analysis pack, AI dossier, methodology document, manual, charter with risk sheet and plan, updated change log with weekly logs. A 12-slide pitch deck (`build-deck.mjs`) and an A3 poster. Screenshots captured from the running system on a copy of the real data. Back-end README rewritten. Outputs go to `deliverables/` next to the repos, not into git. **Not checked:** the Word, deck and poster files were validated structurally but never opened in Word or PowerPoint here (no renderer); the deck was not rendered. |
 | AI assistant groundwork (2026-12-05, **open PRs, not merged**) | Backend #95 (`docs/ai-assistant-contract`): `docs/ai-assistant-design.md` and draft `contracts/ai-assistant.md` (free local LLM via Ollama, role-scoped agents, Node read-only tools, no writes, drafts only), `api-contract.md` and `errors.md` point at it. Backend #96 + frontend #77: students no longer get or see forecast numbers (headcount, implied sections, incomplete). Frontend #78: the decision page opens an assistant `offering_decision` draft from router state, unsaved until Save. Backend #97: `whatIfLoad` (highest or lowest stated cap of the season through the engine cap walk; Ayman to review). Not built: pgvector install, FastAPI, the assistant routes and panel |
+| Doctor meeting (2026-12-07, branch `docs/doctor-meeting-2026-12-07`, docs only) | Doctor's feedback recorded in section 6 ("Doctor meeting"), the advising scope in section 1 and the work list in section 12. Settled: 99 credits, 67 credits (19 special cases accepted), `WP` = withdrawn (so backend #92 must not merge), new bylaw starts in Fall, left students are not removed, students sign in with a generic password. No code changed. |
 
 ## 9. Known mismatches and risks
 
@@ -255,7 +272,7 @@ Code and seed changes still to make (Kamel unless noted):
 
 **Doctor / registrar**
 1. ~~Are the 9 Spring-2025 starters new bylaw?~~ Answered (Omar, 2026-12-05): no, the new bylaw starts in Fall 2025. **New question for the registrar:** the extract has no Fall 2025 or later starter; are they missing from the file?
-2. Are 67 passed credits correct for `CSCI 490` and `COMM 401`?
+2. ~~Are 67 passed credits correct for `CSCI 490` and `COMM 401`?~~ Answered (doctor, 2026-12-07): yes, 67; the 19 students below it are accepted special cases.
 3. What are `MATH111I`, `MATH112I`? Is `HUMA001` the same as `HUMA 101`? What is `CSCI482`?
 4. Which old course does each of `CSC101/102/103/111` replace?
 5. Confirm class sizes (60, 75 on request, 30, 30, 15), the 2025 cap numbers, and the old summer rule.
@@ -287,6 +304,8 @@ Answered: highest grade counts for CGPA (doctor, 2026-11-27).
 Parked: doctor items 1 and 4 do not block Phase 1 work.
 
 ## 12. Next steps (in order)
+
+**Doctor meeting work list (2026-12-07, easiest first; do before the AI phase; each is its own branch and PR):** 1 record the answers here (this entry); 2 fix text overflow and check every page at phone, tablet and desktop widths; 3 coordinator study plans become the admin page; 4 generic student password; 5 advisor rules panel; 6 detailed forecast CSV (per run, per course, all result columns, plus the pair lines); 7 forecast for future terms (Spring 2027); 8 email notifications through a localhost mail server; 9 four base plans for every student; 10 plan view with progress for student and advisor; 11 add/drop with credit-limit check; 12 bylaw rules by CSV template and import; 13 custom plan engine; 14 expected graduation year; 15 chat for the four pairs; 16 real time, only if needed. Items 11 to 15 add routes or tables: contract changes need Ayman's approval and Omar's review, and the custom plan table needs Omar's explicit approval (it was Phase 2).
 
 1. Everyone pulls `main` in both repos, runs `npm install`, `npm run migrate:up`, `npm run db:seed`, and signs in again.
 2. Omar applies the new migrations and seeds to the real `grad_project` and re-imports with `--again` (§11 q15), then reruns Fall 2026.
