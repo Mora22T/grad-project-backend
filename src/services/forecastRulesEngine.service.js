@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { transaction } from "../utils/transaction.js";
 import { AppError } from "../utils/AppError.js";
 import { sortAndPage } from "../utils/list.js";
+import { csvCell } from "./adminAudit.service.js";
 import {
   FORECAST_CLASS_SIZES,
   aggregateCourseForecast,
@@ -764,4 +765,53 @@ export async function getForecastCourseDetail(runId, courseId) {
     trimmed_by_cap_total: rules.rows.reduce((sum, r) => sum + r.trimmed_by_cap_count, 0),
     decision: decisions.get(row.course_id) ?? null,
   };
+}
+
+const EXPORT_COLUMNS = [
+  "run_id", "run_created_at", "target_term_year", "target_term_type", "cutoff_term_year",
+  "cutoff_term_type", "course_code", "course_title", "credits", "bylaw_code", "method",
+  "predicted_headcount", "lecture_class_size", "tutorial_class_size", "lab_class_size",
+  "implied_lecture_sections", "implied_tutorial_sections", "implied_lab_sections",
+  "unresolved_pair_count", "null_cap_student_count", "first_year_undefined_student_count",
+  "cap_flag_unknown_student_count", "is_incomplete", "lines_rule_1", "lines_rule_2",
+  "lines_rule_3", "lines_rule_4", "lines_rule_5", "lines_rule_6", "lines_unresolved",
+  "lines_trimmed_by_cap", "source_reference",
+];
+
+// GET /api/forecast-runs/export: every course row of the term's runs (or one run), newest run
+// first, all result columns plus the pair-line counts per rule. No student ids (evidence-format.md).
+export async function exportForecastCsv({ termId, runId }) {
+  const { rows } = await (await db()).query(
+    `SELECT f.forecast_run_id AS run_id, f.created_at AS run_created_at,
+            t.academic_year AS target_term_year, t.term_type AS target_term_type,
+            ct.academic_year AS cutoff_term_year, ct.term_type AS cutoff_term_type,
+            c.code AS course_code, c.title AS course_title, c.credits, b.code AS bylaw_code,
+            f.method, f.predicted_headcount, f.lecture_class_size, f.tutorial_class_size,
+            f.lab_class_size, f.implied_lecture_sections, f.implied_tutorial_sections,
+            f.implied_lab_sections, f.unresolved_pair_count, f.null_cap_student_count,
+            f.first_year_undefined_student_count, f.cap_flag_unknown_student_count,
+            f.is_incomplete,
+            count(*) FILTER (WHERE l.rule_number = 1) AS lines_rule_1,
+            count(*) FILTER (WHERE l.rule_number = 2) AS lines_rule_2,
+            count(*) FILTER (WHERE l.rule_number = 3) AS lines_rule_3,
+            count(*) FILTER (WHERE l.rule_number = 4) AS lines_rule_4,
+            count(*) FILTER (WHERE l.rule_number = 5) AS lines_rule_5,
+            count(*) FILTER (WHERE l.rule_number = 6) AS lines_rule_6,
+            count(*) FILTER (WHERE l.is_unresolved) AS lines_unresolved,
+            count(*) FILTER (WHERE l.trimmed_by_cap) AS lines_trimmed_by_cap,
+            f.source_reference
+       FROM offering_forecast f
+       JOIN academic_term t ON t.id = f.academic_term_id
+       JOIN academic_term ct ON ct.id = f.information_cutoff_term_id
+       JOIN course c ON c.id = f.course_id
+       JOIN bylaw b ON b.id = c.bylaw_id
+       LEFT JOIN forecast_line l ON l.offering_forecast_id = f.id
+      WHERE f.academic_term_id = $1 AND ($2::uuid IS NULL OR f.forecast_run_id = $2::uuid)
+      GROUP BY f.id, t.id, ct.id, c.id, b.id
+      ORDER BY f.created_at DESC, f.forecast_run_id, b.code, c.code`,
+    [termId, runId ?? null],
+  );
+  const lines = [EXPORT_COLUMNS.join(",")];
+  for (const row of rows) lines.push(EXPORT_COLUMNS.map((c) => csvCell(row[c])).join(","));
+  return `${lines.join("\n")}\n`;
 }
