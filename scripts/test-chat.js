@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { call, pool, sessionCookie, startServer, stopServer } from "./test-api-helpers.js";
+import { baseUrl, call, pool, sessionCookie, startServer, stopServer } from "./test-api-helpers.js";
 
 const { hashPassword } = await import("../src/services/user.service.js");
 
@@ -100,4 +100,40 @@ test("after a reassignment the old thread stays readable but sending stops", asy
   assert.equal((await post("student", "/api/chat/messages", { to: ids.advA, body: "still?" })).status, 403);
   assert.equal((await post("student", "/api/chat/messages", { to: ids.advB, body: "new" })).status, 201);
   assert.equal((await get("student", "/api/chat/messages?with=999999999")).status, 404);
+});
+
+test("the stream pushes a new message to the recipient and a read to the sender", async () => {
+  const open = async (who) => {
+    const ctl = new AbortController();
+    const res = await fetch(`${baseUrl()}/api/chat/stream`, { headers: { Cookie: cookies[who] }, signal: ctl.signal });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type"), /text\/event-stream/);
+    const reader = res.body.getReader();
+    let text = "";
+    return {
+      async until(re) {
+        while (!re.test(text)) {
+          const { value, done } = await Promise.race([
+            reader.read(),
+            new Promise((_, rej) => setTimeout(() => rej(new Error(`timeout, got: ${text}`)), 3000)),
+          ]);
+          if (done) break;
+          text += new TextDecoder().decode(value);
+        }
+        return text;
+      },
+      close: () => ctl.abort(),
+    };
+  };
+  assert.equal((await call("GET", "/api/chat/stream")).status, 401);
+  const bob = await open("advB");
+  const stu = await open("student");
+  await bob.until(/retry/);
+  await post("student", "/api/chat/messages", { to: ids.advB, body: "live one" });
+  const got = await bob.until(/event: message[\s\S]*live one/);
+  assert.match(got, new RegExp(`"from":${ids.student}`));
+  await post("advB", "/api/chat/read", { with: ids.student });
+  assert.match(await stu.until(/event: read/), new RegExp(`"by":${ids.advB}`));
+  bob.close();
+  stu.close();
 });

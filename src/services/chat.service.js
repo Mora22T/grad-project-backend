@@ -1,4 +1,5 @@
 import { query } from "../config/db.js";
+import { publish } from "./realtime.service.js";
 import { AppError } from "../utils/AppError.js";
 
 // Direct messages. Allowed pairs: student-advisor (the student's assigned advisor only),
@@ -95,6 +96,7 @@ export async function sendMessage(me, { to, body }) {
      RETURNING id::int AS id, true AS mine, body, created_at, read_at`,
     [me.id, to, body],
   );
+  publish([to, me.id], "message", { ...rows[0], mine: undefined, from: Number(me.id), to });
   return rows[0];
 }
 
@@ -106,5 +108,6 @@ export async function markConversationRead(me, withId) {
      WHERE recipient_id = $1 AND sender_id = $2 AND read_at IS NULL`,
     [me.id, withId],
   );
+  if (rowCount) publish([withId], "read", { by: Number(me.id) });
   return { updated: rowCount };
 }
