@@ -51,6 +51,7 @@ A successful response never contains `error`. A `204` has no body.
 | 409 | `SLOT_POSITION_TAKEN` | The plan already has a slot at that year, term and position |
 | 429 | `RATE_LIMITED` | More than 20 auth requests from one IP in 15 minutes |
 | 501 | `NOT_AVAILABLE` | An admin action that needs a pipeline the app does not have yet (file ingestion for imports and snapshots) |
+| 503 | `STUDENT_LOGIN_NOT_CONFIGURED` | `STUDENT_PASSWORD` is not set on the server, so no student can sign in |
 | 503 | `ASSISTANT_UNAVAILABLE` | Planned ([ai-assistant.md](ai-assistant.md)): FastAPI or the local model is not reachable |
 | 503 | `ASSISTANT_BUSY` | Planned: the assistant model queue is full |
 | 504 | `ASSISTANT_TIMEOUT` | Planned: no assistant answer within the timeout |

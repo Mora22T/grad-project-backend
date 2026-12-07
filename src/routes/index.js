@@ -179,6 +179,7 @@ import {
 import { getCoordinatorDataGaps } from "../controllers/dataGap.controller.js";
 import {
   decisionHistoryQuerySchema,
+  getAdvisorRules,
   getBylawReference,
   getCoordinatorTerms,
   getCourseRules,
@@ -192,9 +193,11 @@ import {
   createForecastRunSchema,
   forecastCoursesQuerySchema,
   forecastRunsQuerySchema,
+  forecastExportQuerySchema,
   getForecastRunCourseDetail,
   getForecastRunCourses,
   getForecastRuns,
+  getForecastExport,
   postForecastRun,
 } from "../controllers/forecastRun.controller.js";
 import {
@@ -377,6 +380,7 @@ apiRouter.get(
   validate({ query: advisorOfferingsQuerySchema }),
   getAdvisorOfferings,
 );
+apiRouter.get("/advisor/rules", ...advisor, getAdvisorRules);
 apiRouter.get(
   "/advisor/offerings/:courseId",
   ...advisor,
@@ -449,6 +453,13 @@ apiRouter.get(
   getForecastRuns,
 );
 apiRouter.get(
+  "/forecast-runs/export",
+  authenticate,
+  requireRole("coordinator"),
+  validate({ query: forecastExportQuerySchema }),
+  getForecastExport,
+);
+apiRouter.get(
   "/forecast-runs/:runId/courses",
   authenticate,
   requireRole("coordinator"),
@@ -464,6 +475,9 @@ apiRouter.get(
 
 // Admin only
 const admin = [authenticate, requireRole("admin")];
+// The study-plan reads are shared: coordinators see the same sheets as admins (doctor, 2026-12-07).
+// Edits stay admin only.
+const planReaders = [authenticate, requireRole("coordinator", "admin")];
 apiRouter.get("/admin/users/summary", ...admin, getUsersSummary);
 apiRouter.get(
   "/admin/users",
@@ -689,14 +703,18 @@ apiRouter.patch(
   validate({ body: updateTrackSchema }),
   patchTrack,
 );
-apiRouter.get("/admin/study-plans/summary", ...admin, getStudyPlansSummary);
+apiRouter.get(
+  "/admin/study-plans/summary",
+  ...planReaders,
+  getStudyPlansSummary,
+);
 apiRouter.get(
   "/admin/study-plans",
-  ...admin,
+  ...planReaders,
   validate({ query: studyPlansQuerySchema }),
   getStudyPlans,
 );
-apiRouter.get("/admin/study-plans/:id", ...admin, getStudyPlanById);
+apiRouter.get("/admin/study-plans/:id", ...planReaders, getStudyPlanById);
 apiRouter.post(
   "/admin/study-plans/:id/slots",
   ...admin,
@@ -712,7 +730,7 @@ apiRouter.patch(
 apiRouter.delete("/admin/study-plans/:id/slots/:slotId", ...admin, deleteSlot);
 apiRouter.get(
   "/admin/elective-pools",
-  ...admin,
+  ...planReaders,
   validate({ query: poolsQuerySchema }),
   getElectivePools,
 );

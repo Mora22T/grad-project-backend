@@ -29,4 +29,7 @@ export const env = {
   mailDomain: process.env.MAIL_DOMAIN || "acops.local",
   // Where links in emails point (the frontend).
   appUrl: process.env.APP_URL || process.env.CORS_ORIGIN || "http://localhost:5173",
+  // The one password every student signs in with (doctor's decision, 2026-12-07). Optional
+  // at startup: staff sign-in works without it; student sign-in answers 503 until it is set.
+  studentPassword: process.env.STUDENT_PASSWORD ?? "",
 };

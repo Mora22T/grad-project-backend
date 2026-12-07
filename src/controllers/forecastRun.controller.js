@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   COURSE_SORT_FIELDS,
   createForecastRun,
+  exportForecastCsv,
   getForecastCourseDetail,
   listForecastCourses,
   listForecastRuns,
@@ -52,6 +53,11 @@ export const forecastCoursesQuerySchema = z.strictObject({
   ),
 });
 
+export const forecastExportQuerySchema = z.strictObject({
+  termId: positiveId,
+  runId: uuid.optional(),
+});
+
 export const forecastRunParamsSchema = z.strictObject({
   runId: uuid,
 });
@@ -94,4 +100,12 @@ export async function getForecastRunCourseDetail(req, res) {
     );
   }
   res.json(item);
+}
+
+export async function getForecastExport(req, res) {
+  const csv = await exportForecastCsv(req.validatedQuery);
+  res
+    .type("text/csv; charset=utf-8")
+    .set("Content-Disposition", 'attachment; filename="forecast-runs.csv"')
+    .send(csv);
 }
