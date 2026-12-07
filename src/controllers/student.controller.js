@@ -1,3 +1,4 @@
+import { getSavedPlan } from "../services/studentPlanStore.service.js";
 import { createRequest, listMine, cancelMine } from "../services/addDropRequest.service.js";
 import { z } from "zod";
 import { customPlan } from "../services/customPlan.service.js";
@@ -109,6 +110,11 @@ export const cancelAddDropRequest = async (req, res) => {
   if (!requestId.success) throw new AppError(404, "NOT_FOUND", "Unknown request.");
   res.json(await cancelMine(req, studentOf(req), requestId.data));
 };
+
+// GET /api/student/saved-plan: the plan the advisor saved, or { saved: false }.
+export async function getMySavedPlan(req, res) {
+  res.json((await getSavedPlan(studentOf(req))) ?? { saved: false });
+}
 
 // GET /api/student/custom-plan: the student's own term-by-term plan.
 export async function getMyCustomPlan(req, res) {

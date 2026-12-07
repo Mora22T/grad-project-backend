@@ -178,6 +178,7 @@ import {
   getExpectedOfferings,
   addDropSchema,
   checkMyAddDrop,
+  getMySavedPlan,
   addDropRequestSchema,
   postAddDropRequest,
   getMyAddDropRequests,
@@ -221,6 +222,11 @@ import {
   getAdvisorOfferings,
   getAdvisorStudent,
   checkAdvisorStudentAddDrop,
+  savedPlanSchema,
+  getAdvisorSavedPlan,
+  postAdvisorSavedPlan,
+  putAdvisorSavedPlan,
+  deleteAdvisorSavedPlan,
   addDropRequestsQuerySchema,
   addDropDecisionSchema,
   getAddDropRequests,
@@ -355,6 +361,7 @@ apiRouter.get(
 );
 apiRouter.get("/student/plan", ...student, getMyPlan);
 apiRouter.get("/student/custom-plan", ...student, getMyCustomPlan);
+apiRouter.get("/student/saved-plan", ...student, getMySavedPlan);
 apiRouter.post(
   "/student/add-drop/check",
   ...student,
@@ -423,6 +430,15 @@ apiRouter.get(
 apiRouter.get("/advisor/students/:studentId", ...advisor, getAdvisorStudent);
 apiRouter.get("/advisor/students/:studentId/plan", ...advisor, getAdvisorStudentPlan);
 apiRouter.get("/advisor/students/:studentId/custom-plan", ...advisor, getAdvisorStudentCustomPlan);
+apiRouter.get("/advisor/students/:studentId/saved-plan", ...advisor, getAdvisorSavedPlan);
+apiRouter.post("/advisor/students/:studentId/saved-plan", ...advisor, postAdvisorSavedPlan);
+apiRouter.put(
+  "/advisor/students/:studentId/saved-plan",
+  ...advisor,
+  validate({ body: savedPlanSchema }),
+  putAdvisorSavedPlan,
+);
+apiRouter.delete("/advisor/students/:studentId/saved-plan", ...advisor, deleteAdvisorSavedPlan);
 apiRouter.get("/advisor/students/:studentId/expected-graduation", ...advisor, getAdvisorStudentExpectedGraduation);
 apiRouter.post(
   "/advisor/students/:studentId/add-drop/check",
