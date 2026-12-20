@@ -31,9 +31,13 @@ export const PREDICT_SETTINGS = Object.freeze({
   firstTrainingOrder: 20223, // transitions into Fall 2022 or later
   smoothing: 5, // pseudo-students pulling a cell toward its parent rate
   minPassAttempts: 30, // fewer graded attempts: the pass rate of the course level
-  minOfferedSeats: 5, // a course counts as offered in a season with at least 5 seats and 5% of its seats there
-  minOfferedShare: 0.05,
-  recentSeasonSeats: 3, // ...or at least 3 seats in the same season in the last two years (new offerings, e.g. CSCI 495 in spring)
+  // A course counts as offered in a season with at least 2 seats and 2% of its seats there, or at least 2 seats in that
+  // season in the last two years (new offerings, first big cohorts). Was 5 / 5% / 3: the first cohort to reach a course
+  // (CSCI 490 in Fall 2025: 47 registered against 4 earlier fall seats) was dropped. Tuned 2026-12-20 on Fall 2024 to
+  // Fall 2025 only; 1 / 0 / 1 gave more coverage in two terms and less in Fall 2025.
+  minOfferedSeats: 2,
+  minOfferedShare: 0.02,
+  recentSeasonSeats: 2,
   // Weight of a training term per year back. 0.5 (Omar's idea, 2026-12-20): better in all 5 backtest terms it changes.
   recencyDecay: 0.5,
   // Level check on the last known term (see calibrationRatios): 7-term error 0.425 -> 0.398, bias -20% -> -8%.
@@ -180,6 +184,10 @@ function stateOf(attempts) {
   return { passed, latest, owed, wp, bestPoints, passedCredits: calculatePassedCredits(attempts), cgpa: calculateCgpa(attempts) };
 }
 
+// shortcut: tuning-only override of the offered rule (backtest --offered-*), module-level, not for runs; remove if the rule stops being tuned.
+let offeredRuleOverride = null;
+export function setOfferedRule(rule) { offeredRuleOverride = rule; }
+
 // Whether a course runs in a season: at least 5 seats and 5% of its seats there, before `beforeOrder`.
 function offeredIn(data, cache, courseId, type, beforeOrder) {
   if (cache.list && cache.list.type === type) return cache.list.ids.has(courseId); // the coordinator's offering list
@@ -188,8 +196,9 @@ function offeredIn(data, cache, courseId, type, beforeOrder) {
     const seats = (data.seatsByCourse.get(courseId) ?? []).filter((s) => s.order < beforeOrder);
     const inType = seats.filter((s) => s.type === type).length;
     const recent = seats.filter((s) => s.type === type && s.order >= beforeOrder - 20).length;
-    cache.set(key, seats.length > 0 && ((inType >= PREDICT_SETTINGS.minOfferedSeats && inType / seats.length >= PREDICT_SETTINGS.minOfferedShare)
-      || recent >= PREDICT_SETTINGS.recentSeasonSeats));
+    const rule = offeredRuleOverride ?? PREDICT_SETTINGS;
+    cache.set(key, seats.length > 0 && ((inType >= rule.minOfferedSeats && inType / seats.length >= rule.minOfferedShare)
+      || recent >= rule.recentSeasonSeats));
   }
   return cache.get(key);
 }
@@ -725,7 +734,7 @@ export function quantile(values, q) {
 }
 
 // For scripts that diagnose the model (backtest only).
-export const internals = { candidatesFor, stateOf, templateFor, train, position };
+export const internals = { candidatesFor, stateOf, templateFor, train, position, offeredIn };
 
 /**
  * The same data without any registration in `fromOrder` or later (grades and registrations both). Used to prove that a
