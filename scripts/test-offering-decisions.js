@@ -225,6 +225,32 @@ test("matching the implied sections needs no notes; approver comes from the sess
   assert.equal(byUser[ADVISOR].student_count, 1);
 });
 
+test("without a named row, a newer row from a run marked as affected by the blank-cutoff bug is skipped", async () => {
+  const badRun = "00000000-0000-4000-8000-0000000000bd";
+  const { rows } = await pool.query(
+    `INSERT INTO offering_forecast
+       (forecast_run_id, academic_term_id, course_id, information_cutoff_term_id,
+        method, predicted_headcount, lecture_class_size, tutorial_class_size,
+        implied_lecture_sections, implied_tutorial_sections, source_reference)
+     VALUES ($1, $2, $3, $2, 'simple_count', 0.5, 60, 30, 0, 0, 'fixture AFFECTED BY THE BLANK-CUTOFF BUG, DO NOT USE')
+     RETURNING id`,
+    [badRun, term.id, course.id],
+  );
+  try {
+    const res = await decide({
+      course_id: course.id,
+      academic_term_id: term.id,
+      lecture_open: true,
+      tutorial_open: false,
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.offering_forecast_id, forecastId, "the bad run's row is not cited");
+    assert.equal(res.json.implied_lecture_sections, 1);
+  } finally {
+    await pool.query("DELETE FROM offering_forecast WHERE id = $1", [rows[0].id]);
+  }
+});
+
 test("a save that changes nothing notifies no one again", async () => {
   // Only the signed-in coordinator: shared dev accounts (seed 020) add other coordinators.
   const count = () =>

@@ -2,6 +2,7 @@ import { query } from "../config/db.js";
 import { orderBy } from "../utils/list.js";
 import { transaction } from "../utils/transaction.js";
 import { changes, recordAudit } from "./audit.service.js";
+import { BAD_RUN_MARK } from "./studentPlan.service.js";
 import { decisionAudiences, notify, termLabel, userIdsWithRole } from "./notification.service.js";
 
 // The coordinator's opening decision per course and term: three yes/no flags
@@ -26,7 +27,8 @@ export async function findCourseWithComponents(courseId) {
 
 // The forecast row to compare against. If the coordinator named one, it must match the
 // course and term they sent (either may be left out: the row then supplies it).
-// Without a named row, the newest stored forecast row for the course and term is used.
+// Without a named row, the newest stored forecast row for the course and term is used,
+// never one from a run marked as affected by the blank-cutoff bug (its counts are wrong).
 // Returns null when there is none (then nothing is compared).
 export async function findForecastRow(termId, courseId, forecastId) {
   const { rows } = await query(
@@ -36,9 +38,10 @@ export async function findForecastRow(termId, courseId, forecastId) {
       WHERE ($1::bigint IS NULL OR academic_term_id = $1)
         AND ($2::bigint IS NULL OR course_id = $2)
         AND ($3::bigint IS NULL OR id = $3)
+        AND ($3::bigint IS NOT NULL OR COALESCE(source_reference, '') NOT LIKE '%' || $4 || '%')
       ORDER BY created_at DESC, id DESC
       LIMIT 1`,
-    [termId ?? null, courseId ?? null, forecastId ?? null],
+    [termId ?? null, courseId ?? null, forecastId ?? null, BAD_RUN_MARK],
   );
   return rows[0] ?? null;
 }
