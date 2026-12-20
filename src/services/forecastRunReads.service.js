@@ -8,7 +8,7 @@ import { forecastRange } from "./forecastRulesEngine.utils.js";
 const RUN_ROWS = `
   SELECT f.forecast_run_id AS id, f.forecast_run_id, f.academic_term_id::int AS academic_term_id,
          f.information_cutoff_term_id::int AS information_cutoff_term_id,
-         'completed' AS status, min(f.source_reference) AS method_label,
+         'completed' AS status, regexp_replace(min(f.source_reference), '; (coordinator estimate [0-9.]+|marked offered, no estimate \\(low confidence\\))', '') AS method_label,
          NULL::text AS started_by_name, min(f.created_at) AS started_at,
          max(f.created_at) AS finished_at, count(*)::int AS course_count,
          count(*) FILTER (WHERE f.is_incomplete)::int AS incomplete_course_count,

@@ -258,6 +258,17 @@ test("coordinator marks courses as offered: the season rule honours them, the ro
   const ok = await run({ targetTermId: target, informationCutoffTermId: cutoff, offeredCourseIds: [list.json.items[0].id] });
   assert.equal(ok.status, 201);
   otherRunIds.push(ok.json.forecast_run_id);
+  const first = list.json.items[0].id;
+  const unmarked = await run({ targetTermId: target, informationCutoffTermId: cutoff, offeredEstimates: [{ courseId: first, headcount: 40 }] });
+  assert.equal(unmarked.status, 400);
+  assert.equal(unmarked.json.error.code, "INVALID_OFFERED_ESTIMATE");
+  const twice = await run({ targetTermId: target, informationCutoffTermId: cutoff, offeredCourseIds: [first], offeredEstimates: [{ courseId: first, headcount: 40 }, { courseId: first, headcount: 50 }] });
+  assert.equal(twice.status, 400);
+  const negative = await run({ targetTermId: target, informationCutoffTermId: cutoff, offeredCourseIds: [first], offeredEstimates: [{ courseId: first, headcount: -1 }] });
+  assert.equal(negative.status, 400);
+  const withEstimate = await run({ targetTermId: target, informationCutoffTermId: cutoff, offeredCourseIds: [first], offeredEstimates: [{ courseId: first, headcount: 40 }] });
+  assert.equal(withEstimate.status, 201);
+  otherRunIds.push(withEstimate.json.forecast_run_id);
 });
 
 test("a target further ahead than the next term keeps the rules and learned mix (no prediction columns)", async () => {
