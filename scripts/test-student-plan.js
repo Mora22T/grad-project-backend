@@ -10,6 +10,7 @@ import {
 } from "./test-api-helpers.js";
 
 const { hashPassword } = await import("../src/services/user.service.js");
+const { substituteSlots } = await import("../src/services/slotSubstitution.js");
 const { buildStudentPlan, loadOfferings, resolvePlanningTerm, whatIfLoad } =
   await import("../src/services/studentPlan.service.js");
 
@@ -524,4 +525,21 @@ test("a run labelled as affected by the blank-cutoff bug is never the newest run
   } finally {
     await pool.query("UPDATE offering_forecast SET source_reference = replace(source_reference, $2, '') WHERE forecast_run_id = $1", [runId, `; ${mark}`]);
   }
+});
+
+test("category slots: filled by a passed accepted course, each course once, own code first", () => {
+  const accepted = new Map([
+    [103, [{ accepted_course_id: 201 }, { accepted_course_id: 205 }]],
+    [104, [{ accepted_course_id: 201 }, { accepted_course_id: 205 }]],
+  ]);
+  // One passed accepted course fills the first open slot only.
+  assert.deepEqual([...substituteSlots([103, 104], new Set([201]), accepted)], [[103, 201]]);
+  // Two passed courses fill both slots, in list order.
+  assert.deepEqual([...substituteSlots([103, 104], new Set([201, 205]), accepted)], [[103, 201], [104, 205]]);
+  // A slot passed under its own code takes nothing.
+  assert.deepEqual([...substituteSlots([103, 104], new Set([103, 201]), accepted)], [[104, 201]]);
+  // An accepted course that is itself a sheet slot is never taken from there.
+  assert.deepEqual([...substituteSlots([103, 201], new Set([201]), accepted)], []);
+  // Nothing passed, nothing filled.
+  assert.equal(substituteSlots([103], new Set(), accepted).size, 0);
 });
