@@ -123,7 +123,7 @@ Bylaw sources: old CS bylaw (credit system, 135 credits, 3 tracks incl. general)
 - Measured in the sheet: 37 Media only, 268 Big Data only, 53 both, 368 none.
 
 **Sections and class sizes (provisional, doctor to confirm)**
-- Lecture 60 (75 only when the advisor requests it), tutorial 30, computing lab 30, physics lab 15, circuits lab 15. **Per section, confirmed by Omar 2026-12-20:** senior project (`CSCI 495`, `CSCI 496`) 270 seats, internship (`CSCI 490`, `COMM 401`) 200 seats (seed 022). **English courses (every `ENGL` course, both bylaws): 25 seats per section (Omar, 2026-12-21, seed 024).** Implied sections = `ceil(headcount / class size)`. No minimum to open, no section maximum. The coordinator decides openings. Class sizes are config, not bylaw, and not read from `course_component.max_students`.
+- Lecture 60 (75 only when the advisor requests it), tutorial 30, computing lab 30, physics lab 15, circuits lab 15. **Per section, confirmed by Omar 2026-12-20:** senior project (`CSCI 495`, `CSCI 496`) 270 seats, internship (`CSCI 490`, `COMM 401`) 200 seats (seed 022). **English courses (every `ENGL` course, both bylaws): 25 seats per section (Omar, 2026-12-21, seed 024).** `ARTS 201`, `ARTS 205`, `PSCI 201`, `CSCI 482`, `CSCI 112` (demand, no stored component) get one lecture size of 60, **provisional**: Omar gave no number (seed 025); confirm with the doctor. Implied sections = `ceil(headcount / class size)`. No minimum to open, no section maximum. The coordinator decides openings. Class sizes are config, not bylaw, and not read from `course_component.max_students`.
 - Courses offered every summer = those appearing in every summer of the history (derived from data).
 
 **Roles and lifecycle**
