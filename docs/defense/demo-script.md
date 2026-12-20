@@ -34,11 +34,16 @@ Restart the backend on `grad_demo`.
 
 ## Results slide (say it in this order)
 
-Source: BRIEF §8, "Core logic v5 in runs", official re-score with the engine frozen. These numbers are held out by agreement, not untouched.
+Source: `docs/forecast-core-logic-v5.md`, "Re-score #3, production path" (the backtest goes through the same code real runs use). The judged terms are held out by agreement, not untouched.
 
-- Judged terms Spring 2026 and Fall 2026: weighted error 0.317 and 0.287, against 0.841 and 0.740 for "same season last year". Sections within one: 96.0% and 96.1%. P80 coverage 0.714 and 0.760 (target 75 to 85%). Bias on modelled students about -12% and -8%. **Targets met: 2 of 4.**
-- After a second round (the upper bound, spends the same terms twice): 3 of 4 (coverage met, bias not).
-- Limitations to state yourself: forecasts run about 10% low; the judged terms were used in tuning; the data holds no student who started after Spring 2025, so first-year courses need a typed intake; the doctors' Spring 2027 numbers were never received; Ayman has not reviewed the engine or the changed rules.
+| Judged term | Error vs "same season last year" | Sections within one | P80 coverage | Bias on modelled students |
+|---|---|---|---|---|
+| Spring 2026 | 0.296 against 0.841 | 96.1% | 0.780 | -11.4% |
+| Fall 2026 | 0.264 against 0.740 | 96.1% | 0.780 | -9.9% |
+
+- **Targets met: 3 of 4** (error, sections, coverage). The fourth, bias within 10%, is not met: Spring 2026 is -11.4% and the pooled figure is -10.7%; Fall 2026 is just inside on its own. Say "about 10 to 11% low". Do not round it.
+- Limitations to state yourself: the judged terms were used in tuning; Fall 2023 and Spring 2024 are not prediction runs (too little history, the older mix runs there); the data holds no student who started after Spring 2025, so first-year courses need a typed intake; the doctors' Spring 2027 numbers were never received; Ayman has not reviewed the engine or the changed rules.
+- **A line worth using:** we found a bug the backtest could not see. A run with a not-yet-graded cutoff inflated the Spring 2027 forecast by about 21% (3,616 seats and 92 lecture sections against 2,985 and 80 once fixed). We fixed it, labelled the wrong run, and changed the backtest to go through the same code real runs use. It is also why the coordinator stays the decision-maker.
 
 ## If they ask
 
