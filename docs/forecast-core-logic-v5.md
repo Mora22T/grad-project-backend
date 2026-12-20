@@ -190,7 +190,32 @@ Intake 0, no offering list, 300 draws. Nothing is adopted or frozen yet.
 - **More calibration rounds** (predict the previous term with the ratios so far and correct the leftover gap, through the same ceiling and cap): bias −12.7, −6.9, −9.0% with 2 rounds and −11.3, −6.4, −8.1% with 3, but WAPE 0.541, 0.267, 0.326 (round 1: 0.531, 0.263, 0.326), sections within ±1 get worse in two terms, coverage is mixed. **Not adopted** under rule 5: the cost to error and sections outweighs the bias gain. The option stays in the code (`calibrationRounds`, default 1).
 - **P80 misses** (140 course-terms with a registration or a forecast of 1 or more; covered 81, 57.9%): 59 misses, none an overshoot. 20 courses had a P80 of 0, almost all 1–4 seat courses of already-enrolled students (larger: CSCI 490 with 47 seats in Fall 2025, SSCI 102 with 31, SSCI 101 with 23); 39 had a forecast with the actual above the mean. Coverage by forecast size: 75.0% large, 63.8% medium, 33.3% small (the groups are the size groups of the widening: small under 15 seats, medium under 60). So the coverage failure is mostly small forecasts, where the widened range is narrower than seat-count noise.
 - **Not modelled students.** Students returning who were not enrolled the term before are about 24–30 registrations per term (under 1%); first-term starters are the intake (1,201 registrations in Fall 2024).
-- **Candidates not yet run:** (1) a decision on the credit cap (model the share of students who register above it); (2) wider ranges for small forecasts (more backcast terms, grouping by size and course type).
+- **Cap hand-check (same terms, 1,800 students who registered; the locked old-bylaw rows: 19, 21 above CGPA 3.0 after the first year, 13 below 2.0, graduating allowance).** 218 are above the cap by our reading (12.1%). Against the five readings:
+  - graduating allowance: 0 of the 218 (none has remaining credits that fit the term);
+  - 0-credit courses and courses outside the registration cap: 0 (credits counted as the cap counts them);
+  - CGPA exactly 3.00 counted as 21: 1 student;
+  - 3.0-3.3 band: not applicable (all students are old bylaw);
+  - which CGPA decides: CGPA through the term before the last one (instead of through the last) puts 76 of the 218 inside the cap, but the same reading puts 244 students over in total (13.6%) against 218, so it is a worse fit overall, not a misreading; the more permissive of the two leaves 142 (7.9%) over.
+  - **What is left is two groups:** 112 students with CGPA below 2.0 who registered 14-20 credits against the cap of 13 (71 of them 3 or more over), and 105 students at the cap of 19 who registered 20 or 21 (1-2 over; 2.2-2.8 CGPA in the sample, so not the CGPA-above-3.0 case). I could not read Art. 16 (the PDF is not on this machine), so I do not know whether the bylaw allows an adviser-approved overload to 21 or how it treats probation students in their first year. **That is the rule question for the project lead and the doctor; no reading error was found.** 10 of the 141 not explained by the CGPA timing were listed by hand (ids not kept here).
+- **Grade-improvement over-forecast.** The rate of repeating a passed course fell from 10-23 per 100 students (2022-2024 terms) to 3.3, 2.7, 2.1 and 1.4 (Spring 2025 to Fall 2026), faster than the recency weighting follows, and the level check cannot go below 0.5. Lowering that floor to 0.25 or 0.1 (option `ratioFloor`) removes the over-forecast but makes the total worse: bias on modelled students -12.6% -> -13.3%, coverage 0.574 -> 0.561, error 0.373 -> 0.374. The over-forecast was hiding a larger under-forecast elsewhere. **Not adopted** (rule 5: worse in the three tuning terms); default stays 0.5.
+- **Range floor for small forecasts.** Adding Poisson seats (mean 1, 2, 4; option `smallFloor`) to the range of forecasts under 15 seats changes P80 coverage by at most +0.007. The misses are not narrow ranges: 20 of the 59 misses are courses with no forecast at all (155 seats), and the biggest ones among small forecasts are first-year courses of a starter cohort the run knows nothing about (Fall 2024: CSCI 101 283 registered against 0.5 forecast; CSCI 102 289 against 4.6; MATH 100 161 against 4.3) because intake is 0 by decision. **Not adopted**; default stays 0.
+- **Candidates left:** model the share of students who register above the cap (needs the cap decision above); an intake input for starter terms (decided not to ask for data).
+
+### Official re-score, 2026-12-20 (unchanged defaults, 1,000 draws, intake 0, no offering list, all registrations)
+No fix was adopted, so this is the engine as committed. Per term, WAPE against "same season last year" on the same courses; sections within one at P80; P80 coverage; bias on students enrolled the term before.
+
+| Term | Role | WAPE | Baseline | Sections +-1 | P80 coverage | Bias, modelled |
+|---|---|---|---|---|---|---|
+| Fall 2023 | fallback | 0.728 | 0.709 | 0.902 | 0.585 | -4.4% |
+| Spring 2024 | fallback | 0.335 | 0.668 | 0.977 | 0.698 | -1.1% |
+| Fall 2024 | tuning | 0.532 | 0.506 | 0.886 | 0.455 | -15.9% |
+| Spring 2025 | tuning | 0.263 | 0.531 | 0.957 | 0.574 | -9.7% |
+| Fall 2025 | tuning | 0.326 | 0.792 | 0.959 | 0.694 | -12.1% |
+| Spring 2026 | judged | 0.315 | 0.841 | 0.960 | 0.694 | -14.1% |
+| Fall 2026 | judged | 0.291 | 0.740 | 0.961 | 0.780 | -9.4% |
+
+Judged terms against the four targets: (1) error better than baseline: met in both (62% and 61% lower); (2) sections within one at least 90%: met (96.0%, 96.1%); (3) pooled P80 coverage 75-85%, no term under 65%: not met (pooled 0.737; no term under 65%); (4) bias within +-10% on modelled students in each term: not met (Spring 2026 -14.1%, Fall 2026 -9.4%). **2 of 4.** The judged terms are held out by agreement, not untouched: they were run in earlier rounds before the scoring rules were written. An earlier run of the same settings printed coverage 0.714 and 0.760 for these two terms; this run prints 0.694 and 0.780 (draw order changed by code edits since; the other columns agree within 0.001). Treat coverage as +-0.02.
+
 
 **The backtest terms are no longer untouched.** Several settings were tuned on these same 7 terms: recency decay, the calibration step, the other-season fallback and the offering-list threshold. So the 7-term numbers are in-sample and flatter the model.
 - **Rule (confirmed by the project lead, 2026-12-20):** from now on, tune only on Fall 2024 – Fall 2025, and judge on Spring 2026 and Fall 2026.

@@ -42,6 +42,10 @@ export const PREDICT_SETTINGS = Object.freeze({
   // the same probability ceiling and credit cap. Tried 2 and 3 on Fall 2024 - Fall 2025 (2026-12-20): bias on modelled
   // students improves in all 3 terms, error and sections get worse, so 1 stays (docs/forecast-core-logic-v5.md).
   calibrationRounds: 1,
+  // Lowest ratio the level check may apply to a source (0.5: it can halve a source, not more).
+  ratioFloor: 0.5,
+  // Extra seats (Poisson mean) added to the widened draws of small forecasts only: unmodelled registrations matter most there.
+  smallFloor: 0,
   // Same-season training terms a run needs before the prediction replaces the rules (real data 2026: 3-4).
   minTrainingTerms: 2,
 });
@@ -456,12 +460,12 @@ const sourceOf = (c) => (c.kind === "retake" || c.kind === "retake_wp" ? "retake
  * to `knownThrough` (in-progress courses are those in between). Returns per course: mean, the draws (for percentiles)
  * and the mean seats by source.
  */
-export function predictTerm(data, { target, gradesThrough, knownThrough, draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, includeOutside = true, recencyDecay, applyCap = true, passShift = 0, calibrate = PREDICT_SETTINGS.calibrate, calibrationRounds = PREDICT_SETTINGS.calibrationRounds, ratios = null, intake = 0, widen = true, offeringList = null }) {
+export function predictTerm(data, { target, gradesThrough, knownThrough, draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, includeOutside = true, recencyDecay, applyCap = true, passShift = 0, calibrate = PREDICT_SETTINGS.calibrate, calibrationRounds = PREDICT_SETTINGS.calibrationRounds, ratioFloor = PREDICT_SETTINGS.ratioFloor, smallFloor = PREDICT_SETTINGS.smallFloor, ratios = null, intake = 0, widen = true, offeringList = null }) {
   const t = { ...target, order: orderOf(target) };
   const ctx = { knownThrough, offered: new Map(), recencyDecay };
   // Level check on the last known term: predict R from what was known before it, compare with R's registrations by
   // source, and scale this term's rates by the ratio (students take more courses each year than past rates say).
-  const ratio = ratios ?? (calibrate ? calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds: calibrationRounds }) : null);
+  const ratio = ratios ?? (calibrate ? calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds: calibrationRounds, ratioFloor }) : null);
   const scale = (source, p) => (ratio ? Math.min(0.99, p * (ratio[source] ?? 1)) : p);
   const model = train(data, ctx, t);
   // The coordinator's offering list for the target term, when given, replaces history (after training, which reads
@@ -588,7 +592,7 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
   }
   // Range, part 2 (v5 section 9): the draws only carry the in-progress and choice randomness. Each course's draws are
   // widened by the per-course errors of this same method on the last two known terms (backcast), by size group.
-  const residuals = widen ? backcastResiduals(data, { knownThrough, recencyDecay, applyCap, calibrationRounds }) : null;
+  const residuals = widen ? backcastResiduals(data, { knownThrough, recencyDecay, applyCap, calibrationRounds, ratioFloor }) : null;
   if (residuals) {
     for (const entry of result.values()) {
       const list = residuals[sizeGroup(entry.mean)];
@@ -596,6 +600,10 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
       // Same scale the residuals were measured on: (seats + 2) x ratio - 2, so a course expected near 0 can still be seen.
       entry.widened = entry.values.map((v) => Math.max(0, (v + 2) * list[Math.floor(rand() * list.length)] - 2));
     }
+  }
+  if (widen && smallFloor > 0) {
+    const poisson = (lambda) => { const limit = Math.exp(-lambda); let n = 0; for (let p = rand(); p > limit; p *= rand()) n += 1; return n; };
+    for (const entry of result.values()) if (sizeGroup(entry.mean) === "small") entry.widened = (entry.widened ?? entry.values).map((v) => v + poisson(smallFloor));
   }
   return { courses: result, students: perStudent.length, beta: pass.beta, trainingTerms: model.transitions, courseIds: ids };
 }
@@ -605,7 +613,7 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
  * it (grades of the term before R hidden, as now), and R's registrations are classified by source with the real
  * outcomes. Each ratio is shrunk toward 1 (20 pseudo-seats) and kept within 0.5-2.
  */
-function calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds = 1 }) {
+function calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds = 1, ratioFloor = PREDICT_SETTINGS.ratioFloor }) {
   const R = [...data.terms].reverse().find((x) => x.order <= knownThrough && isMain(x));
   const P = R && previousMain(data, R.order);
   const G = P && [...data.terms].reverse().find((x) => x.order < P.order);
@@ -642,7 +650,7 @@ function calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds 
     const predicted = {};
     for (const c of p.courses.values()) for (const [k, v] of Object.entries(c.bySource)) predicted[k] = (predicted[k] ?? 0) + v;
     const next = {};
-    for (const k of SOURCES) next[k] = Math.min(cap, Math.max(0.5, (out?.[k] ?? 1) * ((actual[k] ?? 0) + 20) / ((predicted[k] ?? 0) + 20)));
+    for (const k of SOURCES) next[k] = Math.min(cap, Math.max(ratioFloor, (out?.[k] ?? 1) * ((actual[k] ?? 0) + 20) / ((predicted[k] ?? 0) + 20)));
     out = next;
   }
   return out;
@@ -653,7 +661,7 @@ function calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds 
  * (level check included, its starters as the intake input), against what was registered. Returns actual / predicted
  * per course, by size group; a course's draws are later multiplied by one of these at random.
  */
-function backcastResiduals(data, { knownThrough, recencyDecay, applyCap, calibrationRounds }) {
+function backcastResiduals(data, { knownThrough, recencyDecay, applyCap, calibrationRounds, ratioFloor }) {
   const out = { small: [], medium: [], large: [] };
   const mains = data.terms.filter((x) => x.order <= knownThrough && isMain(x)).slice(-2);
   for (const M of mains) {
@@ -661,7 +669,7 @@ function backcastResiduals(data, { knownThrough, recencyDecay, applyCap, calibra
     const G = P && [...data.terms].reverse().find((x) => x.order < P.order);
     if (!G) continue;
     const starters = new Set([...data.byStudent].filter(([, l]) => l.length && l[0].term_order === M.order).map(([sid]) => sid));
-    const r = predictTerm(data, { target: M, gradesThrough: G.order, knownThrough: P.order, draws: 100, recencyDecay, applyCap, calibrationRounds, widen: false, intake: starters.size });
+    const r = predictTerm(data, { target: M, gradesThrough: G.order, knownThrough: P.order, draws: 100, recencyDecay, applyCap, calibrationRounds, ratioFloor, widen: false, intake: starters.size });
     const seats = new Map();
     for (const [sid, list] of data.byStudent) {
       const counted = starters.has(sid) || list.some((a) => a.term_order === P.order);

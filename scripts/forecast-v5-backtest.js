@@ -30,6 +30,8 @@ const { values: args } = parseArgs({
     "no-calibrate": { type: "boolean", default: false },
     "no-intake": { type: "boolean", default: false },
     "pass-shift": { type: "string", default: "0" },
+    floor: { type: "string" }, // lowest level-check ratio per source (default from PREDICT_SETTINGS)
+    "small-floor": { type: "string" }, // Poisson seats added to small forecasts' range
     rounds: { type: "string" }, // calibration rounds (default from PREDICT_SETTINGS)
   },
 });
@@ -56,7 +58,7 @@ for (const label of args.terms.split(",")) {
   // New starters of T as the admissions input (their count only; what they take is learned from earlier starters). A real
   // run defaults to 0, so --no-intake gives the numbers a coordinator gets without entering an intake.
   const intake = args["no-intake"] ? 0 : [...data.byStudent.values()].filter((l) => l.length && l[0].term_order === target.order).length;
-  const options = { target, gradesThrough, knownThrough: R.order, draws: args.draws ? Number(args.draws) : PREDICT_SETTINGS.draws, includeOutside: !args["no-outside"], ...(args.decay ? { recencyDecay: Number(args.decay) } : {}), applyCap: !args["no-cap"], passShift: Number(args["pass-shift"]), calibrate: !args["no-calibrate"], ...(args.rounds ? { calibrationRounds: Number(args.rounds) } : {}), offeringList: list, intake };
+  const options = { target, gradesThrough, knownThrough: R.order, draws: args.draws ? Number(args.draws) : PREDICT_SETTINGS.draws, includeOutside: !args["no-outside"], ...(args.decay ? { recencyDecay: Number(args.decay) } : {}), applyCap: !args["no-cap"], passShift: Number(args["pass-shift"]), calibrate: !args["no-calibrate"], ...(args.rounds ? { calibrationRounds: Number(args.rounds) } : {}), ...(args.floor ? { ratioFloor: Number(args.floor) } : {}), ...(args["small-floor"] ? { smallFloor: Number(args["small-floor"]) } : {}), offeringList: list, intake };
   const p = predictTerm(data, options);
   const seconds = (Date.now() - started) / 1000;
   if (args["leak-check"]) {
