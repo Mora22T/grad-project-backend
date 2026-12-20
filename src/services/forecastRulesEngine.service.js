@@ -558,6 +558,19 @@ export const PREDICT_SOURCE = "prediction v5";
 export const NO_OUTSIDE_LABEL = "without students missing a prerequisite";
 export const NO_ABOVE_CAP_LABEL = "without registrations above the credit cap";
 
+// The course ids a coordinator marked as offered: they must exist and belong to the old bylaw (the only one with students).
+async function validateOfferedCourses(db, ids) {
+  const unique = [...new Set((ids ?? []).map(Number))];
+  if (!unique.length) return [];
+  const { rows } = await db.query(
+    `SELECT c.id::int AS id, c.code FROM course c JOIN bylaw b ON b.id = c.bylaw_id AND b.code = 'old_cs'
+      WHERE c.id = ANY($1::bigint[]) ORDER BY c.code`,
+    [unique],
+  );
+  if (rows.length !== unique.length) throw new AppError(400, "INVALID_OFFERED_COURSE", "A marked course does not exist or is not an old-bylaw course.");
+  return rows;
+}
+
 // The code a run was made with, stored in its label so a second run can be compared with it (a seed reproduces a run
 // only within one version of the code). GIT_COMMIT wins; else the checkout's HEAD; else "unknown".
 let codeVersionCache;
@@ -588,7 +601,7 @@ function predictedRow(c, aggregate, lines, courseId) {
 
 export const FALLBACK_SOURCE = "phase1-baseline v1; last-season fallback (no student-level demand)";
 
-export async function createForecastRun({ targetTermId, informationCutoffTermId, expectedIntake = [], fallback = true, learnedWeight = LEARNED_WEIGHT, predict = true, includeOutsidePrerequisites = true, includeAboveCapExceptions = true }) {
+export async function createForecastRun({ targetTermId, informationCutoffTermId, expectedIntake = [], fallback = true, learnedWeight = LEARNED_WEIGHT, predict = true, includeOutsidePrerequisites = true, includeAboveCapExceptions = true, offeredCourseIds = [] }) {
   // Phase times of every run are logged: one run of 2026-12-20 took 90 s and could not be reproduced (15-26 s since).
   const started = Date.now();
   const phases = {};
@@ -620,6 +633,8 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
     }
     lap("rules_ms");
     const intake = await validateIntake(client, expectedIntake, target);
+    // Courses the coordinator marks as offered in the target season (they may have no history there).
+    const marked = await validateOfferedCourses(client, offeredCourseIds);
     // Prediction (core logic v5, forecastPredict.service.js) when the target is the term right after the newest
     // registrations; null otherwise (further ahead), and the run keeps the rules-and-learned mix below.
     const startsInTarget = (start) => String(start.id) === String(target.id) && start.bylaw === "old_cs";
@@ -629,6 +644,7 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
       intake: intake.filter(startsInTarget).reduce((sum, start) => sum + Number(start.count), 0),
       includeOutside: includeOutsidePrerequisites,
       includeAboveCap: includeAboveCapExceptions,
+      markedOffered: marked.map((course) => String(course.id)),
     }) : null;
     lap("prediction_ms");
     const demand = await intakeDemand(client, prediction ? intake.filter((start) => !startsInTarget(start)) : intake, target, await loadAdherence(client, Number(data.cutoff.term_order)), perBylaw);
@@ -666,8 +682,9 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
     }
     if (prediction) for (const [id, c] of prediction.courses) if (c.mean >= 0.5 && courseById.has(id)) targetCourseIds.add(id);
     const sourceOf = (courseId) => {
-      if (prediction) return `${PREDICT_SOURCE}; seed ${prediction.seed}, ${prediction.draws} draws${prediction.includeOutside ? "" : `; ${NO_OUTSIDE_LABEL}`}${prediction.includeAboveCap ? "" : `; ${NO_ABOVE_CAP_LABEL}`}; code ${codeVersion()}`;
-      const base = fallbackIds.has(courseId) ? FALLBACK_SOURCE : "phase1-baseline v1";
+      if (prediction) return `${PREDICT_SOURCE}; seed ${prediction.seed}, ${prediction.draws} draws${prediction.includeOutside ? "" : `; ${NO_OUTSIDE_LABEL}`}${prediction.includeAboveCap ? "" : `; ${NO_ABOVE_CAP_LABEL}`}${marked.length ? `; marked offered: ${marked.map((course) => course.code).join(", ")}` : ""}; code ${codeVersion()}`;
+      let base = fallbackIds.has(courseId) ? FALLBACK_SOURCE : "phase1-baseline v1";
+      if (marked.length) base += "; marked offered courses not used (not a prediction run)";
       if (!learned) return base;
       return `${base}; ${Math.round(learnedWeight * 100)}% learned prediction (rules ${(rulesByCourse.get(courseId) ?? 0).toFixed(1)}, prediction ${(learned.get(courseId) ?? 0).toFixed(1)})`;
     };

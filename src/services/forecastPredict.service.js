@@ -190,6 +190,8 @@ export function setOfferedRule(rule) { offeredRuleOverride = rule; }
 
 // Whether a course runs in a season: at least 5 seats and 5% of its seats there, before `beforeOrder`.
 function offeredIn(data, cache, courseId, type, beforeOrder) {
+  // Courses the coordinator marked as offered in the target season (set after training, like the list below).
+  if (cache.marked && cache.marked.type === type && cache.marked.ids.has(String(courseId))) return true;
   if (cache.list && cache.list.type === type) return cache.list.ids.has(courseId); // the coordinator's offering list
   const key = `${courseId}:${type}:${beforeOrder}`;
   if (!cache.has(key)) {
@@ -492,7 +494,7 @@ const sourceOf = (c) => (c.kind === "retake" || c.kind === "retake_wp" ? "retake
  * to `knownThrough` (in-progress courses are those in between). Returns per course: mean, the draws (for percentiles)
  * and the mean seats by source.
  */
-export function predictTerm(data, { target, gradesThrough, knownThrough, draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, includeOutside = true, recencyDecay, applyCap = true, passShift = 0, calibrate = PREDICT_SETTINGS.calibrate, calibrationRounds = PREDICT_SETTINGS.calibrationRounds, ratioFloor = PREDICT_SETTINGS.ratioFloor, smallFloor = PREDICT_SETTINGS.smallFloor, includeAboveCap = true, ratios = null, intake = 0, widen = true, offeringList = null }) {
+export function predictTerm(data, { target, gradesThrough, knownThrough, draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, includeOutside = true, recencyDecay, applyCap = true, passShift = 0, calibrate = PREDICT_SETTINGS.calibrate, calibrationRounds = PREDICT_SETTINGS.calibrationRounds, ratioFloor = PREDICT_SETTINGS.ratioFloor, smallFloor = PREDICT_SETTINGS.smallFloor, includeAboveCap = true, markedOffered = null, ratios = null, intake = 0, widen = true, offeringList = null }) {
   const t = { ...target, order: orderOf(target) };
   const ctx = { knownThrough, offered: new Map(), recencyDecay };
   // Level check on the last known term: predict R from what was known before it, compare with R's registrations by
@@ -503,6 +505,9 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
   // The coordinator's offering list for the target term, when given, replaces history (after training, which reads
   // past terms by their own history).
   if (offeringList) ctx.offered.list = { type: t.term_type, ids: new Set([...offeringList].map(String)) };
+  // Courses marked as offered in this season are added to what history says; their rate comes from the course's other
+  // season or from all courses of the same kind, since training saw no registration in this season.
+  if (markedOffered?.length) ctx.offered.marked = { type: t.term_type, ids: new Set([...markedOffered].map(String)) };
   const pass = trainPass(data, gradesThrough);
   const lastMain = [...data.terms].reverse().find((x) => x.order <= knownThrough && (t.term_type === "summer" ? x.term_type === "spring" : isMain(x)));
   const rand = mulberry32(seed);
@@ -759,7 +764,7 @@ const nextMainAfter = (term) => (term.term_type === "fall" ? orderOf({ academic_
  * Per course: mean (the headcount), p80 (sizes the sections) and low/high (10th/90th percentile), all three on the draws
  * widened by the method's errors on the last two known terms (as in scripts/forecast-v5-backtest.js), and mean seats by source.
  */
-export async function predictForRun(db, { target, cutoffOrder, intake = 0, includeOutside = true, includeAboveCap = true, draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, minTrainingTerms = PREDICT_SETTINGS.minTrainingTerms }) {
+export async function predictForRun(db, { target, cutoffOrder, intake = 0, includeOutside = true, includeAboveCap = true, markedOffered = [], draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, minTrainingTerms = PREDICT_SETTINGS.minTrainingTerms }) {
   const data = await loadPredictData(db);
   const targetOrder = orderOf(target);
   let knownThrough = -1;
@@ -769,7 +774,7 @@ export async function predictForRun(db, { target, cutoffOrder, intake = 0, inclu
   if (!lastMain) return null;
   const next = target.term_type === "summer" ? (lastMain.term_type === "spring" && lastMain.academic_year === target.academic_year ? targetOrder : null) : nextMainAfter(lastMain);
   if (next !== targetOrder) return null;
-  const p = predictTerm(data, { target, gradesThrough: cutoffOrder, knownThrough, draws, seed, intake, includeOutside, includeAboveCap });
+  const p = predictTerm(data, { target, gradesThrough: cutoffOrder, knownThrough, draws, seed, intake, includeOutside, includeAboveCap, markedOffered });
   // Too little history to learn from (a fresh database, the test fixtures): the rules decide instead.
   if (!p.students || p.trainingTerms < minTrainingTerms) return null;
   const courses = new Map();
@@ -784,5 +789,5 @@ export async function predictForRun(db, { target, cutoffOrder, intake = 0, inclu
       bySource: c.bySource,
     });
   }
-  return { courses, students: p.students, knownThrough, lastMainOrder: lastMain.order, draws, seed, includeOutside, includeAboveCap };
+  return { courses, students: p.students, knownThrough, lastMainOrder: lastMain.order, draws, seed, includeOutside, includeAboveCap, markedOffered };
 }
