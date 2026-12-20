@@ -15,7 +15,7 @@ Written 2026-12-20 for the meeting with the doctor and the TAs. Everything shown
 
 Sign in as the coordinator (`dramira`).
 
-1. **Forecast runs.** Open the Spring 2027 run. Say: one run, one seed, reproducible. Point at the label (`prediction v5`, seed, code version).
+1. **Forecast runs.** Make a new Spring 2027 run with the current code before the meeting (about 25 seconds; do not use the earlier run `04f80315`, made before the cutoff fix). Open it. Say: one run, one seed, reproducible. Point at the label (`prediction v5`, seed, code version).
 2. **Run page.** Show the table: expected students, likely range, "Sized on" (P80), lecture sections. Say: sections are sized on P80, not the mean.
 3. **One course.** Open CSCI 315 and walk through `worked-example-csci315.md`: the "Where the demand comes from" table, then range, then sections.
 4. **Accuracy card** ("Forecast against registrations") on a past term, e.g. Fall 2026 from the earlier run: show totals, weighted error, share inside the range. Say what it is: a measure on a term whose registrations we already hold.

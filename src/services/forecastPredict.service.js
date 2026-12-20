@@ -774,7 +774,15 @@ export async function predictForRun(db, { target, cutoffOrder, intake = 0, inclu
   if (!lastMain) return null;
   const next = target.term_type === "summer" ? (lastMain.term_type === "spring" && lastMain.academic_year === target.academic_year ? targetOrder : null) : nextMainAfter(lastMain);
   if (next !== targetOrder) return null;
-  const p = predictTerm(data, { target, gradesThrough: cutoffOrder, knownThrough, draws, seed, intake, includeOutside, includeAboveCap, markedOffered });
+  // A term whose grades are still blank ("active") is not final, even when the coordinator picks it as the cutoff:
+  // its courses have no outcome yet, so they are drawn pass/fail like any in-progress course. Taking them as final
+  // left students "owing" courses they are enrolled in and failing every prerequisite they are taking (Spring 2027,
+  // cutoff Fall 2026: CSCI 315 237 -> 56 seats, CSCI 311 and 313 about 200 "behind" seats each).
+  let firstBlank = Infinity;
+  for (const list of data.byStudent.values()) for (const a of list) if (a.attempt_state === "active" && a.term_order < firstBlank) firstBlank = a.term_order;
+  const gradesThrough = Math.min(cutoffOrder, firstBlank - 1);
+  const gradesTerm = [...data.terms].reverse().find((x) => x.order <= gradesThrough);
+  const p = predictTerm(data, { target, gradesThrough, knownThrough, draws, seed, intake, includeOutside, includeAboveCap, markedOffered });
   // Too little history to learn from (a fresh database, the test fixtures): the rules decide instead.
   if (!p.students || p.trainingTerms < minTrainingTerms) return null;
   const courses = new Map();
@@ -789,5 +797,5 @@ export async function predictForRun(db, { target, cutoffOrder, intake = 0, inclu
       bySource: c.bySource,
     });
   }
-  return { courses, students: p.students, knownThrough, lastMainOrder: lastMain.order, draws, seed, includeOutside, includeAboveCap, markedOffered };
+  return { courses, students: p.students, knownThrough, lastMainOrder: lastMain.order, draws, seed, includeOutside, includeAboveCap, markedOffered, gradesThrough, gradesTerm, cutoffMoved: gradesThrough < cutoffOrder };
 }

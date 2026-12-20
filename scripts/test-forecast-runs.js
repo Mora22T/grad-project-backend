@@ -213,6 +213,30 @@ test("prediction (v5) reads nothing from its target term: deleting that term and
   );
 });
 
+test("prediction (v5): a cutoff term with blank grades is treated as in progress, not as final", async () => {
+  const { predictForRun } = await import("../src/services/forecastPredict.service.js");
+  const args = { target: { academic_year: 2026, term_type: "fall" }, cutoffOrder: 20261, draws: 100, minTrainingTerms: 0 };
+  const final = await predictForRun(pool, args);
+  assert.equal(final.cutoffMoved, false);
+  assert.equal(final.gradesThrough, 20261);
+  // Blank the grades of the cutoff term itself (Fall 2026 on the real data when the coordinator picks it). Rolled back.
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `UPDATE enrollment SET attempt_state = 'active', letter = NULL
+        WHERE academic_term_id = (SELECT id FROM academic_term WHERE academic_year = 2026 AND term_type = 'spring')`,
+    );
+    const blank = await predictForRun(client, args);
+    assert.equal(blank.cutoffMoved, true);
+    assert.ok(blank.gradesThrough < 20261, "grades through the term before the blank one");
+    assert.ok(blank.gradesTerm, "the label can name the term the grades run through");
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+  }
+});
+
 test("prediction (v5): the coordinator can leave out students missing a prerequisite", async () => {
   const { predictForRun } = await import("../src/services/forecastPredict.service.js");
   const args = { target: { academic_year: 2026, term_type: "fall" }, cutoffOrder: 20261, draws: 100, minTrainingTerms: 0 };
