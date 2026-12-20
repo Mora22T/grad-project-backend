@@ -22,6 +22,8 @@ const { values: args } = parseArgs({
     "no-above-cap": { type: "boolean", default: false }, // leave out registrations above the credit cap (council exceptions)
     decay: { type: "string" },
     misses: { type: "boolean", default: false },
+    "offered-min": { type: "string" }, "offered-share": { type: "string" }, "offered-recent": { type: "string" }, // tune the offered-in-a-season rule
+    zeros: { type: "boolean", default: false }, // courses with 5+ registrations and a forecast under 0.5: why the season rule dropped them
     // Offering list: prior = courses with at least --list-min CS registrations in the same season a year before T (known
     // before the term); actual = the same count in T itself (after the fact, an upper bound); none = history rule only.
     list: { type: "string", default: "none" }, // none matches a real run (no list is given); prior was worse (0.303 vs 0.287)
@@ -37,10 +39,11 @@ const { values: args } = parseArgs({
   },
 });
 const { pool } = await import("../src/config/db.js");
-const { loadPredictData, predictTerm, quantile, withoutTermsFrom, PREDICT_SETTINGS } = await import("../src/services/forecastPredict.service.js");
+const { loadPredictData, predictTerm, quantile, withoutTermsFrom, PREDICT_SETTINGS, internals, setOfferedRule } = await import("../src/services/forecastPredict.service.js");
 
 const data = await loadPredictData(pool);
 const codeOf = (id) => data.courses.get(id)?.code ?? id;
+if (args["offered-min"] || args["offered-share"] || args["offered-recent"]) setOfferedRule({ minOfferedSeats: Number(args["offered-min"] ?? PREDICT_SETTINGS.minOfferedSeats), minOfferedShare: Number(args["offered-share"] ?? PREDICT_SETTINGS.minOfferedShare), recentSeasonSeats: Number(args["offered-recent"] ?? PREDICT_SETTINGS.recentSeasonSeats) });
 const capOf = (id) => data.lecture.byCourse.get(id) ?? data.lecture.default;
 const results = [];
 function offeredList(order, min) {
@@ -105,6 +108,12 @@ for (const label of args.terms.split(",")) {
       covN++; covered += act <= p80;
       if (!list || list.has(id)) { covListN++; coveredList += act <= p80; }
       if (args.misses && act > p80) console.log(`      miss ${codeOf(id).padEnd(9)} mean ${mean.toFixed(1).padStart(6)} P80 ${p80.toFixed(1).padStart(6)} actual ${act}`);
+    }
+    if (args.zeros && act >= 5 && mean < 0.5) {
+      const seats = (data.seatsByCourse.get(id) ?? []).filter((x) => x.order < R.order + 1);
+      const inType = seats.filter((x) => x.type === type).length;
+      const recent = seats.filter((x) => x.type === type && x.order >= R.order + 1 - 20).length;
+      console.log(`      zero ${codeOf(id).padEnd(9)} actual ${String(act).padStart(3)} (pop ${actualPop.get(id) ?? 0})  seats before: ${type} ${inType} of ${seats.length} (${seats.length ? Math.round(100 * inType / seats.length) : 0}%), recent ${type} ${recent}  offered by the rule: ${internals.offeredIn(data, new Map(), id, type, R.order + 1)}`);
     }
     rows.push({ code: codeOf(id), mean, p80, act, pop: actualPop.get(id) ?? 0, lastYear: lastYear.get(id) ?? 0, bySource: c?.bySource });
   }
