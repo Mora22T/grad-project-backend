@@ -8,12 +8,40 @@ Written 2026-12-20 for the meeting with the doctor and the TAs. Everything shown
 2. Real database `grad_project` has the add/drop and student-plan tables (applied 2026-12-20, backup `~/db-backups/grad_project_20261220_1834_before_adddrop_plan_migrations.dump`). Keep the backup until after the demo.
 3. Demo database with the SYN fixtures, for the student and advisor parts:
    `createdb -O grad_app -T grad_project_test grad_demo` (no open connections to `grad_project_test`), then set the staff passwords once with `npm run user:reset-password -- --username <name>` (hidden prompt). Student sign-in uses the shared student password from `STUDENT_PASSWORD`.
-4. Two databases, one switch. **Part A** runs with `DATABASE_URL` on `grad_project`: only the coordinator forecast pages, which show course totals. **Part B** runs on `grad_demo` (student IDs `SYN-0001` to `SYN-0010`): all advisor and student pages. Why: `grad_demo` has too little history for a v5 run (a v5 run needs at least 2 same-season terms with 20+ students), so the v5 forecast is shown on the real data, and anything that lists student rows is shown on the demo data. The repo is public and the projector is not. Open the app at `http://localhost:5173` (not `127.0.0.1`: the cookie needs `localhost`).
+4. **Two databases, two backends side by side, no live restart.** `grad_demo` has too little history for a v5 run (a v5 run needs at least 2 same-season terms with 20+ students), so the v5 forecast is shown on the real data, and anything that lists student rows is shown on the demo data. The repo is public and the projector is not. Start four terminals, all before the meeting (in `backend/` and `frontend/`):
+
+   ```bash
+   # 1. backend, real data, port 3000 (Part A)
+   cd ~/github/grad/backend
+   SMTP_HOST= MAIL_TO_OVERRIDE= CORS_ORIGIN=http://localhost:5173 npm start
+
+   # 2. backend, demo data, port 3001 (Part B)
+   cd ~/github/grad/backend
+   DEMO_URL=$(grep ^DATABASE_URL .env | cut -d= -f2- | sed 's#/grad_project$#/grad_demo#')
+   DATABASE_URL="$DEMO_URL" PORT=3001 SMTP_HOST= MAIL_TO_OVERRIDE= CORS_ORIGIN=http://localhost:5174 npm start
+
+   # 3. frontend for Part A (talks to 3000)
+   cd ~/github/grad/frontend
+   VITE_API_URL=http://localhost:3000/api npx vite --port 5173 --strictPort
+
+   # 4. frontend for Part B (talks to 3001)
+   cd ~/github/grad/frontend
+   VITE_API_URL=http://localhost:3001/api npx vite --port 5174 --strictPort
+   ```
+
+   Check both are up: `curl -s localhost:3000/api/health localhost:3001/api/health` (a JSON answer or `NOT_FOUND` from each means the process runs; a refused connection means it does not). The `.env` `DATABASE_URL` stays on `grad_project`, so terminal 1 needs no override.
+
+   **Three cookie jars.** The session cookie is shared by every port of `localhost`, so two roles in one browser profile sign each other out (and a coordinator on 3000 would clash with a student on 3001). Use one jar per role:
+   - normal window of browser 1: coordinator `dramira` at `http://localhost:5173` (Part A, `grad_project`);
+   - private window of browser 1: student `SYN-0001` at `http://localhost:5174` (Part B, `grad_demo`);
+   - a second browser, or a separate profile: the demo advisor at `http://localhost:5174` (Part B; needed for the live chat step).
+
+   Sign in everywhere before the meeting and leave the windows open. Rehearse once with the stopwatch.
 5. Record the whole run once on video as the backup. If the live demo fails, play the video and say so.
 
 ## Part A: coordinator, `grad_project`, course totals only (4 minutes)
 
-Backend started with `DATABASE_URL` on `grad_project`. Do not open Advisor assignments, Messages, notifications detail or any page that lists students.
+Window on `localhost:5173`, backend on `grad_project` (port 3000). Do not open Advisor assignments, Messages, notifications detail or any page that lists students.
 
 Sign in as the coordinator (`dramira`).
 
@@ -25,11 +53,11 @@ Sign in as the coordinator (`dramira`).
 6. **New run dialog.** Show the two switches (students who register without the prerequisite, students above the credit cap), the expected-intake fields (0 by default: the data holds no newer starters) and the offered-courses picker with the coordinator estimate. Do not start a run live (about 25 seconds); say so.
 7. **Rules.** Open Credit limits, then Rules import: download the template, say that a bad file saves nothing.
 
-## >>> SWITCH POINT: stop the backend, set `DATABASE_URL` to `grad_demo`, start it again, sign out, sign in as the advisor and student accounts of `grad_demo` (about 1 minute; rehearse it once). <<<
+## >>> SWITCH POINT: click the other window (the private one, `localhost:5174`). Nothing restarts, nobody signs in again. <<<
 
 ## Part B: advisor and student, `grad_demo` (4 minutes)
 
-Backend on `grad_demo`. The coordinator accounts of `grad_demo` also exist if you want to show the older engine's page; do not present it as v5.
+Backend on `grad_demo` (port 3001). The coordinator accounts of `grad_demo` also exist if you want to show the older engine's page; do not present it as v5.
 
 1. **Student** (`SYN-0001`): Plan page with progress marks, Custom plan, Add/drop check: pick a course to drop, check, send the request with a note.
 2. **Advisor:** Add/drop requests, approve it. Say: approval is a record, there is no write-back to registration. Open the student's saved plan: save the engine's proposal, move a course, save. Show Expected graduation.
