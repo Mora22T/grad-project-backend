@@ -14,7 +14,7 @@ Node.js 24, PostgreSQL 16 (with `psql` on the path), Git.
 npm ci
 cp .env.example .env        # then set the values below
 npm run migrate:up          # create the tables
-npm run db:seed             # reference data (bylaws, courses, plans, rules); safe to run again
+npm run db:seed             # reference data (bylaws, courses, plans, rules); safe on a new database, see "Re-seeding" below
 npm run user:create -- --role coordinator --username <name> --name "<full name>"
 npm run dev                 # API on http://localhost:3000, health check at /health
 ```
@@ -56,6 +56,15 @@ Each run is recorded as a batch with its row counts, one issue per skipped or fl
 | `npm run test:app` | API tests (need `TEST_DATABASE_URL`) |
 | `npm run test:db-audit`, `test:db-credits`, `test:db-hours` | Database and reference-data tests |
 | `npm run test:forecast-utils` | Forecast rule functions (no database) |
+
+## Re-seeding a database that was edited in the app
+
+`db:seed` writes the reference tables again. On a database where rules were edited on the admin pages or by the credit-limit CSV, it behaves as follows (checked on a copy, 2026-12-21):
+
+- **Kept:** credit limits (once any edit is in the audit log, the seed does not touch them), class sizes, academic terms.
+- **Reset to the seed values:** bylaws, courses, requisites (including the 99 and 67 credit thresholds), grade scales, standing bands, programs, tracks, study-plan slots, accepted-course mappings.
+
+`db:seed` prints a warning when the audit log records edits to the tables it will reset. Back up first (`pg_dump`) or do not run it. Planned after the demo: seeds only add missing rows and never update existing ones.
 
 ## Tests
 
