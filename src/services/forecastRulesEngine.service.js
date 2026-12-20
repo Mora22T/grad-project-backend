@@ -692,7 +692,7 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
     // Per course: a marked course with a typed number says so; one without says its number is the model's rough guess.
     const markNote = (courseId) => (estimates.has(String(courseId)) ? `; coordinator estimate ${estimates.get(String(courseId))}` : marked.some((course) => String(course.id) === String(courseId)) ? "; marked offered, no estimate (low confidence)" : "");
     const sourceOf = (courseId) => {
-      if (prediction) return `${PREDICT_SOURCE}; seed ${prediction.seed}, ${prediction.draws} draws${prediction.includeOutside ? "" : `; ${NO_OUTSIDE_LABEL}`}${prediction.includeAboveCap ? "" : `; ${NO_ABOVE_CAP_LABEL}`}${marked.length ? `; marked offered: ${marked.map((course) => course.code).join(", ")}` : ""}${markNote(courseId)}; code ${codeVersion()}`;
+      if (prediction) return `${PREDICT_SOURCE}; seed ${prediction.seed}, ${prediction.draws} draws${prediction.includeOutside ? "" : `; ${NO_OUTSIDE_LABEL}`}${prediction.includeAboveCap ? "" : `; ${NO_ABOVE_CAP_LABEL}`}${marked.length ? `; marked offered: ${marked.map((course) => course.code).join(", ")}` : ""}${markNote(courseId)}${prediction.cutoffMoved ? `; grades blank after ${prediction.gradesTerm ? `${prediction.gradesTerm.academic_year} ${prediction.gradesTerm.term_type}` : "the start"}, treated as in progress` : ""}; code ${codeVersion()}`;
       let base = fallbackIds.has(courseId) ? FALLBACK_SOURCE : "phase1-baseline v1";
       if (marked.length) base += "; marked offered courses and estimates not used (not a prediction run)";
       if (!learned) return base;
