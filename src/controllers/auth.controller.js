@@ -1,6 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { env } from "../config/env.js";
 import { query } from "../config/db.js";
 import { recordAudit } from "../services/audit.service.js";
 import {
@@ -10,8 +8,10 @@ import {
   SESSION_COOKIE,
 } from "../services/session.service.js";
 import { findStudentForSignup } from "../services/student.service.js";
+import { studentPasswordConfigured } from "../services/studentPassword.js";
 import {
   changePassword,
+  checkStudentPassword,
   createAdvisorUser,
   createStudentUser,
   revokeSessions,
@@ -47,7 +47,7 @@ export const signupSchema = z.strictObject({
   password: z.string().min(8).max(128),
 });
 
-// Student sign-in: the university ID and the one password shared by all students.
+// Student sign-in: the university ID and the student's password (the first one, until they change it).
 export const studentLoginSchema = z.strictObject({
   university_id: universityId,
   password: z.string().min(1).max(128),
@@ -208,28 +208,24 @@ export async function logout(req, res) {
   res.status(204).end();
 }
 
-// Constant-time compare of the submitted password with STUDENT_PASSWORD.
-function isStudentPassword(given) {
-  const a = createHash("sha256").update(given).digest();
-  const b = createHash("sha256").update(env.studentPassword).digest();
-  return timingSafeEqual(a, b);
-}
-
-// POST /api/auth/student-login: university ID plus the one password all students share
-// (doctor, 2026-12-07; replaces the ID-only sign-in of 2026-11-29). Unknown ID and wrong
-// password get the same 401, so the form does not say which IDs exist. Checked before
-// the student's status, so a wrong password learns nothing. Deactivated account: 403.
-// STUDENT_PASSWORD unset: 503. Rate limited like /auth/login.
+// POST /api/auth/student-login: university ID plus the student's password. Until they choose
+// their own, the password is the first one: STUDENT_PASSWORD_PREFIX + the last 4 characters of
+// the ID (Omar, 2026-12-21; replaces the one password shared by all students of 2026-12-07).
+// After the student changes it (PATCH /api/me/password) only their own password works.
+// Unknown ID and wrong password get the same 401, so the form does not say which IDs exist.
+// Checked before the student's status, so a wrong password learns nothing. Deactivated
+// account: 403. Prefix unset: 503. Rate limited like /auth/login.
 export async function studentLogin(req, res) {
   const { university_id, password } = req.body;
-  if (env.studentPassword.length < 8) {
+  if (!studentPasswordConfigured()) {
     throw new AppError(
       503,
       "STUDENT_LOGIN_NOT_CONFIGURED",
       "Student sign-in is not set up. Ask an administrator.",
     );
   }
-  if (!isStudentPassword(password)) {
+  const checked = await checkStudentPassword(university_id, password);
+  if (!checked.ok) {
     await recordAudit(
       { query },
       req,
@@ -248,13 +244,7 @@ export async function studentLogin(req, res) {
       "University ID or password is wrong.",
     );
   }
-  const {
-    rows: [known],
-  } = await query(
-    "SELECT id FROM student WHERE upper(university_id) = upper($1)",
-    [university_id],
-  );
-  await assertStudentActive(known?.id);
+  await assertStudentActive(checked.studentId);
   const user = await studentUserForIdLogin(university_id);
   if (!user || !user.is_active) {
     await recordAudit(
@@ -288,7 +278,7 @@ export async function studentLogin(req, res) {
     req,
     "auth.login",
     { type: "app_user", id: user.id, label: user.username },
-    `${user.username} signed in with their university ID and the student password.`,
+    `${user.username} signed in with their university ID and password.`,
     { actor: user },
   );
   res.json({ user: toMe(user) });
