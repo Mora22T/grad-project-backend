@@ -1,3 +1,13 @@
+import {
+  getAdvisorIntent,
+  getIntentCounts,
+  getStudentIntent,
+  intentBodySchema,
+  intentCountsQuerySchema,
+  intentQuerySchema,
+  putAdvisorIntent,
+  putStudentIntent,
+} from "../controllers/courseIntent.controller.js";
 import { Router } from "express";
 import {
   advisorSignup,
@@ -193,6 +203,7 @@ import {
 import { getCoordinatorDataGaps } from "../controllers/dataGap.controller.js";
 import {
   decisionHistoryQuerySchema,
+  getAdvisorRules,
   getBylawReference,
   getCoordinatorTerms,
   getCourseRules,
@@ -206,9 +217,14 @@ import {
   createForecastRunSchema,
   forecastCoursesQuerySchema,
   forecastRunsQuerySchema,
+  forecastExportQuerySchema,
   getForecastRunCourseDetail,
   getForecastRunCourses,
+  getForecastRunPools,
+  getForecastRunAccuracy,
   getForecastRuns,
+  getForecastExport,
+  getOfferableCourses,
   postForecastRun,
 } from "../controllers/forecastRun.controller.js";
 import {
@@ -458,6 +474,12 @@ apiRouter.post(
   validate({ body: addDropDecisionSchema }),
   decideAddDropRequest,
 );
+// Next-term intent (2026-12-20): the student, or their assigned advisor, says which courses they will take.
+apiRouter.get("/advisor/students/:studentId/intents", ...advisor, validate({ query: intentQuerySchema }), getAdvisorIntent);
+apiRouter.put("/advisor/students/:studentId/intents", ...advisor, validate({ body: intentBodySchema }), putAdvisorIntent);
+apiRouter.get("/student/intents", ...student, validate({ query: intentQuerySchema }), getStudentIntent);
+apiRouter.put("/student/intents", ...student, validate({ body: intentBodySchema }), putStudentIntent);
+apiRouter.get("/coordinator/intents", ...coordinator, validate({ query: intentCountsQuerySchema }), getIntentCounts);
 apiRouter.get(
   "/advisor/students/:studentId/courses",
   ...advisor,
@@ -470,6 +492,7 @@ apiRouter.get(
   validate({ query: advisorOfferingsQuerySchema }),
   getAdvisorOfferings,
 );
+apiRouter.get("/advisor/rules", ...advisor, getAdvisorRules);
 apiRouter.get(
   "/advisor/offerings/:courseId",
   ...advisor,
@@ -542,11 +565,36 @@ apiRouter.get(
   getForecastRuns,
 );
 apiRouter.get(
+  "/forecast-runs/export",
+  authenticate,
+  requireRole("coordinator"),
+  validate({ query: forecastExportQuerySchema }),
+  getForecastExport,
+);
+apiRouter.get(
+  "/forecast-runs/offerable-courses",
+  authenticate,
+  requireRole("coordinator"),
+  getOfferableCourses,
+);
+apiRouter.get(
   "/forecast-runs/:runId/courses",
   authenticate,
   requireRole("coordinator"),
   validate({ query: forecastCoursesQuerySchema }),
   getForecastRunCourses,
+);
+apiRouter.get(
+  "/forecast-runs/:runId/pools",
+  authenticate,
+  requireRole("coordinator"),
+  getForecastRunPools,
+);
+apiRouter.get(
+  "/forecast-runs/:runId/accuracy",
+  authenticate,
+  requireRole("coordinator"),
+  getForecastRunAccuracy,
 );
 apiRouter.get(
   "/forecast-runs/:runId/courses/:courseId",
@@ -559,6 +607,9 @@ apiRouter.get(
 const admin = [authenticate, requireRole("admin")];
 // Credit-limit rules are shared with coordinators, who may also write them (Omar, 2026-12-07).
 const ruleEditors = [authenticate, requireRole("coordinator", "admin")];
+// The study-plan reads are shared: coordinators see the same sheets as admins (doctor, 2026-12-07).
+// Edits stay admin only.
+const planReaders = [authenticate, requireRole("coordinator", "admin")];
 apiRouter.get("/admin/users/summary", ...admin, getUsersSummary);
 apiRouter.get(
   "/admin/users",
@@ -791,14 +842,18 @@ apiRouter.patch(
   validate({ body: updateTrackSchema }),
   patchTrack,
 );
-apiRouter.get("/admin/study-plans/summary", ...admin, getStudyPlansSummary);
+apiRouter.get(
+  "/admin/study-plans/summary",
+  ...planReaders,
+  getStudyPlansSummary,
+);
 apiRouter.get(
   "/admin/study-plans",
-  ...admin,
+  ...planReaders,
   validate({ query: studyPlansQuerySchema }),
   getStudyPlans,
 );
-apiRouter.get("/admin/study-plans/:id", ...admin, getStudyPlanById);
+apiRouter.get("/admin/study-plans/:id", ...planReaders, getStudyPlanById);
 apiRouter.post(
   "/admin/study-plans/:id/slots",
   ...admin,
@@ -814,7 +869,7 @@ apiRouter.patch(
 apiRouter.delete("/admin/study-plans/:id/slots/:slotId", ...admin, deleteSlot);
 apiRouter.get(
   "/admin/elective-pools",
-  ...admin,
+  ...planReaders,
   validate({ query: poolsQuerySchema }),
   getElectivePools,
 );

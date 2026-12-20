@@ -1,4 +1,6 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { env } from "../config/env.js";
 import { query } from "../config/db.js";
 import { recordAudit } from "../services/audit.service.js";
 import {
@@ -45,9 +47,10 @@ export const signupSchema = z.strictObject({
   password: z.string().min(8).max(128),
 });
 
-// Student sign-in: the university ID only.
+// Student sign-in: the university ID and the one password shared by all students.
 export const studentLoginSchema = z.strictObject({
   university_id: universityId,
+  password: z.string().min(1).max(128),
 });
 
 const usernameField = z
@@ -205,11 +208,46 @@ export async function logout(req, res) {
   res.status(204).end();
 }
 
-// POST /api/auth/student-login: signs a student in with the university ID alone
-// (Omar, 2026-11-29). Unknown ID: 401 (same answer as a wrong password, so the form does
-// not say which IDs exist). Deactivated account: 403. Rate limited like /auth/login.
+// Constant-time compare of the submitted password with STUDENT_PASSWORD.
+function isStudentPassword(given) {
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(env.studentPassword).digest();
+  return timingSafeEqual(a, b);
+}
+
+// POST /api/auth/student-login: university ID plus the one password all students share
+// (doctor, 2026-12-07; replaces the ID-only sign-in of 2026-11-29). Unknown ID and wrong
+// password get the same 401, so the form does not say which IDs exist. Checked before
+// the student's status, so a wrong password learns nothing. Deactivated account: 403.
+// STUDENT_PASSWORD unset: 503. Rate limited like /auth/login.
 export async function studentLogin(req, res) {
-  const { university_id } = req.body;
+  const { university_id, password } = req.body;
+  if (env.studentPassword.length < 8) {
+    throw new AppError(
+      503,
+      "STUDENT_LOGIN_NOT_CONFIGURED",
+      "Student sign-in is not set up. Ask an administrator.",
+    );
+  }
+  if (!isStudentPassword(password)) {
+    await recordAudit(
+      { query },
+      req,
+      "auth.login_failed",
+      { type: "app_user", id: null, label: university_id },
+      "Failed student sign-in: wrong password.",
+      {
+        severity: "warning",
+        outcome: "failure",
+        usernameAttempted: university_id,
+      },
+    );
+    throw new AppError(
+      401,
+      "INVALID_CREDENTIALS",
+      "University ID or password is wrong.",
+    );
+  }
   const {
     rows: [known],
   } = await query(
@@ -238,7 +276,7 @@ export async function studentLogin(req, res) {
     throw new AppError(
       401,
       "INVALID_CREDENTIALS",
-      "This university ID is not recognised.",
+      "University ID or password is wrong.",
     );
   }
   if (!user.is_active) {
@@ -250,7 +288,7 @@ export async function studentLogin(req, res) {
     req,
     "auth.login",
     { type: "app_user", id: user.id, label: user.username },
-    `${user.username} signed in with their university ID.`,
+    `${user.username} signed in with their university ID and the student password.`,
     { actor: user },
   );
   res.json({ user: toMe(user) });

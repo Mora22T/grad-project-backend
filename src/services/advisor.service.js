@@ -5,7 +5,7 @@ import { checkAddDrop } from "./addDropCheck.service.js";
 import { studentPlanProgress } from "./studentPlanProgress.service.js";
 import { AppError } from "../utils/AppError.js";
 import { sortAndPage } from "../utils/list.js";
-import { getForecastCourseDetail } from "./forecastRulesEngine.service.js";
+import { getForecastCourseDetail } from "./forecastRunReads.service.js";
 import {
   availableTerms,
   buildStudentPlan,
@@ -52,7 +52,7 @@ async function assignedStudents(advisorId) {
   return rows;
 }
 
-async function assertAssigned(advisorId, studentId) {
+export async function assertAssigned(advisorId, studentId) {
   const { rows } = await query(
     `SELECT u.full_name, s.status FROM advisor_assignment a
        JOIN student s ON s.id = a.student_id

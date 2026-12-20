@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import {
+  STUDENT_PASSWORD,
   call,
   pool,
   sessionCookie,
@@ -80,7 +81,7 @@ before(async () => {
   );
   studentCookie = sessionCookie(
     await call("POST", "/api/auth/student-login", {
-      body: { university_id: UNI },
+      body: { university_id: UNI, password: STUDENT_PASSWORD },
     }),
   );
 });
@@ -148,7 +149,7 @@ test("a student on the Users list shows the status; a change is audited and ends
 
 test("a graduated student cannot sign in; reactivation lets them back", async () => {
   const blocked = await call("POST", "/api/auth/student-login", {
-    body: { university_id: UNI },
+    body: { university_id: UNI, password: STUDENT_PASSWORD },
   });
   assert.equal(blocked.status, 403);
   assert.equal(blocked.json.error.code, "STUDENT_STATUS_RESTRICTED");
@@ -157,7 +158,7 @@ test("a graduated student cannot sign in; reactivation lets them back", async ()
   assert.equal(
     (
       await call("POST", "/api/auth/student-login", {
-        body: { university_id: UNI },
+        body: { university_id: UNI, password: STUDENT_PASSWORD },
       })
     ).json.error.code,
     "STUDENT_STATUS_RESTRICTED",
@@ -171,7 +172,7 @@ test("a graduated student cannot sign in; reactivation lets them back", async ()
   assert.equal(
     (
       await call("POST", "/api/auth/student-login", {
-        body: { university_id: UNI },
+        body: { university_id: UNI, password: STUDENT_PASSWORD },
       })
     ).status,
     200,

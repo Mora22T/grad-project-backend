@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import {
+  STUDENT_PASSWORD,
   call,
   pool,
   sessionCookie,
@@ -49,7 +50,7 @@ async function studentCookie(universityId) {
     [universityId],
   );
   const res = await call("POST", "/api/auth/student-login", {
-    body: { university_id: universityId },
+    body: { university_id: universityId, password: STUDENT_PASSWORD },
   });
   assert.equal(res.status, 200);
   if (!existing.rows.length) createdStudentUsers.push(res.json.user.username);

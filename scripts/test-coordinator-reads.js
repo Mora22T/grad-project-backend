@@ -248,6 +248,28 @@ test("study-plan baseline: every sheet, and one sheet with its slots", async () 
   );
 });
 
+test("study plans: a coordinator reads the admin sheets but cannot edit them", async () => {
+  const list = await get("/api/admin/study-plans?page_size=1");
+  assert.equal(list.status, 200);
+  const id = list.json.items[0].id;
+  for (const path of [
+    "/api/admin/study-plans/summary",
+    `/api/admin/study-plans/${id}`,
+    "/api/admin/elective-pools?page_size=1",
+  ]) {
+    assert.equal((await get(path)).status, 200, path);
+  }
+  const edit = await call("POST", `/api/admin/study-plans/${id}/slots`, {
+    cookie,
+    body: {},
+  });
+  assert.equal(edit.status, 403);
+  assert.equal(
+    (await call("GET", "/api/admin/study-plans", { cookie: studentCookie })).status,
+    403,
+  );
+});
+
 test("decision history: each save is a row with the values after it", async () => {
   const save = (body) =>
     call("PUT", "/api/offering-decisions", {

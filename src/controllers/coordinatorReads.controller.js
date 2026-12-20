@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   HISTORY_SORT_FIELDS,
+  advisorRules,
   bylawReference,
   coordinatorTerms,
   courseRules,
@@ -45,6 +46,8 @@ export const getCoordinatorTerms = async (req, res) =>
 
 export const getBylawReference = async (req, res) =>
   res.json(await bylawReference());
+
+export const getAdvisorRules = async (req, res) => res.json(await advisorRules());
 
 export const getStudyPlanBaseline = async (req, res) =>
   res.json(await studyPlanBaseline());
