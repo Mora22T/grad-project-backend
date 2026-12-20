@@ -245,6 +245,24 @@ Tried on Fall 2024, Spring 2025 and Fall 2025 (1,000 draws): rule 5 / 5% / 3 (be
 Judged terms against the four targets, #2: (1) error better than baseline: met (65% and 64% lower); (2) sections: met (96.1%, 96.1%); (3) pooled coverage 75-85%, no term under 65%: **met** (0.780 pooled; #1 0.737); (4) bias within +-10% on modelled students in each term: not met (Spring 2026 -11.2%, Fall 2026 -9.3%). **3 of 4 in #2, 2 of 4 in #1.** The judged terms gained more than the tuning terms (error -0.021 and -0.024 against -0.004 at most), which is what picking the fix after reading their misses would give; read #2 as an upper bound for the 2026 terms. Zeros left in the judged terms: Spring 2026 CSCI 482 (26), CSCI 455 (6); Fall 2026 CSCI 465 (56), CSCI 315 (28), CSCI 482 (8) (CSCI 465 and 315 have no earlier seat in that season at all). Largest remaining misses are the pool courses SSCI 101, SSCI 102, CSCI 461 (taken off their sheet position) and SSCI 105.
 
 
+
+### Re-score #3, production path (2026-12-20): the official numbers from now on
+The backtest used to call `predictTerm` and hide grades its own way, so it never ran the code real runs use, and it passed while a real run was wrong (a cutoff term with blank grades was treated as final; fixed in #136). `npm run forecast:v5-backtest` now goes through `predictForRun` (the old mode is `--legacy`; do not quote it). Per term, in a rolled-back transaction: later terms deleted, the newest registered term's grades blanked, intake = actual starters of the term, no offering list, 1,000 draws. Copy of the real data.
+
+| Term | Role | WAPE | Baseline | Sections +-1 | P80 coverage | Bias, modelled | Bias, all registrations |
+|---|---|---|---|---|---|---|---|
+| Fall 2023 | fallback | not a prediction run | | | | | |
+| Spring 2024 | fallback | not a prediction run | | | | | |
+| Fall 2024 | tuning | 0.236 | 0.507 | 0.933 | 0.733 | -8.6% | -9.4% |
+| Spring 2025 | tuning | 0.252 | 0.531 | 1.000 | 0.583 | -13.6% | -14.3% |
+| Fall 2025 | tuning | 0.326 | 0.792 | 0.959 | 0.694 | -11.5% | -12.1% |
+| Spring 2026 | judged | 0.296 | 0.841 | 0.961 | 0.780 | -11.4% | -12.0% |
+| Fall 2026 | judged | 0.264 | 0.740 | 0.961 | 0.780 | -9.9% | -11.1% |
+
+Judged terms against the four targets: (1) error better than baseline: met (65% and 64% lower); (2) sections within one at least 90%: met (96.1%, 96.1%); (3) pooled P80 coverage 75-85%, no term under 65%: met (0.780, 0.780); (4) bias within +-10% on modelled students in each term: **not met** (Spring 2026 -11.4%, Fall 2026 -9.9%; pooled -10.7%; on all registrations -12.0% and -11.1%). **3 of 4.** Fall 2026 is inside the limit on its own, Spring 2026 and the pooled figure are not. Do not round it: say "3 of 4, bias about 10 to 11% low".
+
+Same caveats as #2: the judged terms are held out by agreement, not untouched (the zero-forecast rule was chosen after reading their misses). On the three tuning terms the production path is the same or slightly worse than the old mode (Spring 2025 bias -13.6% against -9.5%, coverage 0.583 against 0.604); the cause was not diagnosed. Fall 2023 and Spring 2024 are not prediction runs: a real run keeps the rules and learned mix there, so the earlier 7-term means mixed two methods.
+
 **The backtest terms are no longer untouched.** Several settings were tuned on these same 7 terms: recency decay, the calibration step, the other-season fallback and the offering-list threshold. So the 7-term numbers are in-sample and flatter the model.
 - **Rule (confirmed by the project lead, 2026-12-20):** from now on, tune only on Fall 2024 – Fall 2025, and judge on Spring 2026 and Fall 2026.
 - Report the 7-term numbers as in-sample.

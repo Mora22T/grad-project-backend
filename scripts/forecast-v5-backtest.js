@@ -4,10 +4,11 @@
 //
 //   BACKTEST_DATABASE_URL=postgres://.../grad_backtest node scripts/forecast-v5-backtest.js [--terms 2023-fall,...] [--draws 1000] [--out f.json]
 //
-// --production: instead of predictTerm, go through predictForRun, the code a real run uses. For each T it opens a
+// Default (official since 2026-12-20): go through predictForRun, the code a real run uses. For each T it opens a
 // transaction, deletes every later term, blanks R's grades (as a coordinator sees the newest term) and rolls back.
-// This path caught a bug the default mode could not see (2026-12-20, a cutoff term with blank grades). The numbers
-// must match the default mode; if they do not, the shipped path and the tested path differ.
+// A term where a real run keeps the rules and learned mix (too little history) is skipped. The older mode, which
+// calls predictTerm directly and hides grades its own way, is --legacy: it could not see a bug in the shipped path
+// (2026-12-20, a cutoff term with blank grades), so do not quote its numbers.
 //
 // Targets: (1) error at least 40% below "same season last year" on every registered course, (2) P80 sections within
 // one for 90% of courses, (3) actual <= P80 in 75-85% of courses, (4) bias within +-10% on the modelled population.
@@ -33,7 +34,7 @@ const { values: args } = parseArgs({
     // before the term); actual = the same count in T itself (after the fact, an upper bound); none = history rule only.
     list: { type: "string", default: "none" }, // none matches a real run (no list is given); prior was worse (0.303 vs 0.287)
     "list-min": { type: "string", default: "5" },
-    production: { type: "boolean", default: false },
+    legacy: { type: "boolean", default: false }, // the old predictTerm mode, not the path real runs use
     "leak-check": { type: "boolean", default: false }, // also predict with T and later deleted; numbers must not change
     "no-cap": { type: "boolean", default: false },
     "no-calibrate": { type: "boolean", default: false },
@@ -70,7 +71,7 @@ for (const label of args.terms.split(",")) {
   const intake = args["no-intake"] ? 0 : [...data.byStudent.values()].filter((l) => l.length && l[0].term_order === target.order).length;
   const options = { target, gradesThrough, knownThrough: R.order, draws: args.draws ? Number(args.draws) : PREDICT_SETTINGS.draws, includeOutside: !args["no-outside"], includeAboveCap: !args["no-above-cap"], ...(args.decay ? { recencyDecay: Number(args.decay) } : {}), applyCap: !args["no-cap"], passShift: Number(args["pass-shift"]), calibrate: !args["no-calibrate"], ...(args.rounds ? { calibrationRounds: Number(args.rounds) } : {}), ...(args.floor ? { ratioFloor: Number(args.floor) } : {}), ...(args["small-floor"] ? { smallFloor: Number(args["small-floor"]) } : {}), offeringList: list, intake };
   let p;
-  if (args.production) {
+  if (!args.legacy) {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -88,7 +89,7 @@ for (const label of args.terms.split(",")) {
     }
   } else p = predictTerm(data, options);
   const seconds = (Date.now() - started) / 1000;
-  if (args["leak-check"] && !args.production) {
+  if (args["leak-check"] && args.legacy) {
     const blind = predictTerm(withoutTermsFrom(data, target.order), options);
     const diff = [...new Set([...p.courses.keys(), ...blind.courses.keys()])]
       .filter((id) => Math.abs((p.courses.get(id)?.mean ?? 0) - (blind.courses.get(id)?.mean ?? 0)) > 1e-9);
@@ -120,7 +121,7 @@ for (const label of args.terms.split(",")) {
   for (const id of ids) {
     const c = p.courses.get(id);
     const mean = c?.mean ?? 0;
-    const p80 = c ? (args.production ? c.p80 : quantile(c.widened ?? c.values, 0.8)) : 0;
+    const p80 = c ? (!args.legacy ? c.p80 : quantile(c.widened ?? c.values, 0.8)) : 0;
     const act = actualAll.get(id) ?? 0;
     abs += Math.abs(mean - act); absBase += Math.abs((lastYear.get(id) ?? 0) - act); sumAct += act; sumPredAll += mean;
     sumPred += mean; sumPop += actualPop.get(id) ?? 0;
