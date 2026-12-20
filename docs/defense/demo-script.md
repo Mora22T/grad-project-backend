@@ -1,6 +1,6 @@
 # Demo script (about 10 minutes)
 
-Written 2026-12-20 for the meeting with the doctor and the TAs. Everything shown on screen is either course totals (real data) or the SYN demo fixtures. **Never open a page that lists real student rows** (advisor students, student pages, imports detail). The repo is public.
+Written 2026-12-20 for the meeting with the doctor and the TAs. Everything shown on screen is either course totals (real data, database `grad_project`, your laptop only) or the SYN demo fixtures (database `grad_demo`). The demo uses **two databases**; the switch point is marked below. **Never open a page that lists real student rows** (advisor students, student pages, imports detail). The repo is public.
 
 ## Before you start (5 minutes, do it once)
 
@@ -8,10 +8,12 @@ Written 2026-12-20 for the meeting with the doctor and the TAs. Everything shown
 2. Real database `grad_project` has the add/drop and student-plan tables (applied 2026-12-20, backup `~/db-backups/grad_project_20261220_1834_before_adddrop_plan_migrations.dump`). Keep the backup until after the demo.
 3. Demo database with the SYN fixtures, for the student and advisor parts:
    `createdb -O grad_app -T grad_project_test grad_demo` (no open connections to `grad_project_test`), then set the staff passwords once with `npm run user:reset-password -- --username <name>` (hidden prompt). Student sign-in uses the shared student password from `STUDENT_PASSWORD`.
-4. Two ways to run it: Part A with `DATABASE_URL` on `grad_project`, Part B restart the backend with `DATABASE_URL` on `grad_demo` (student IDs `SYN-0001` to `SYN-0010`). Open the app at `http://localhost:5173` (not `127.0.0.1`: the cookie needs `localhost`).
+4. Two databases, one switch. **Part A** runs with `DATABASE_URL` on `grad_project`: only the coordinator forecast pages, which show course totals. **Part B** runs on `grad_demo` (student IDs `SYN-0001` to `SYN-0010`): all advisor and student pages. Why: `grad_demo` has too little history for a v5 run (a v5 run needs at least 2 same-season terms with 20+ students), so the v5 forecast is shown on the real data, and anything that lists student rows is shown on the demo data. The repo is public and the projector is not. Open the app at `http://localhost:5173` (not `127.0.0.1`: the cookie needs `localhost`).
 5. Record the whole run once on video as the backup. If the live demo fails, play the video and say so.
 
-## Part A: coordinator, real data, course totals only (4 minutes)
+## Part A: coordinator, `grad_project`, course totals only (4 minutes)
+
+Backend started with `DATABASE_URL` on `grad_project`. Do not open Advisor assignments, Messages, notifications detail or any page that lists students.
 
 Sign in as the coordinator (`dramira`).
 
@@ -23,9 +25,11 @@ Sign in as the coordinator (`dramira`).
 6. **New run dialog.** Show the two switches (students who register without the prerequisite, students above the credit cap), the expected-intake fields (0 by default: the data holds no newer starters) and the offered-courses picker with the coordinator estimate. Do not start a run live (about 25 seconds); say so.
 7. **Rules.** Open Credit limits, then Rules import: download the template, say that a bad file saves nothing.
 
-## Part B: advisor and student, demo data (4 minutes)
+## >>> SWITCH POINT: stop the backend, set `DATABASE_URL` to `grad_demo`, start it again, sign out, sign in as the advisor and student accounts of `grad_demo` (about 1 minute; rehearse it once). <<<
 
-Restart the backend on `grad_demo`.
+## Part B: advisor and student, `grad_demo` (4 minutes)
+
+Backend on `grad_demo`. The coordinator accounts of `grad_demo` also exist if you want to show the older engine's page; do not present it as v5.
 
 1. **Student** (`SYN-0001`): Plan page with progress marks, Custom plan, Add/drop check: pick a course to drop, check, send the request with a note.
 2. **Advisor:** Add/drop requests, approve it. Say: approval is a record, there is no write-back to registration. Open the student's saved plan: save the engine's proposal, move a course, save. Show Expected graduation.
