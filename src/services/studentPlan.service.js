@@ -243,7 +243,7 @@ async function loadBylaw(bylawId) {
 // Every student gets a sheet (doctor meeting, 2026-12-07): no track means the General sheets, which are the four
 // base plans until Year 3 Fall; no English or math evidence means the standard path (assumption: the student was
 // exempt or transferred past the first course). Same rule as db/queries/forecast_students.sql.
-async function loadStudent(studentId) {
+export async function loadStudent(studentId) {
   const { rows } = await query(
     `SELECT s.id::int AS id, s.university_id, s.bylaw_id::int AS bylaw_id, b.code AS bylaw_code,
             b.graduation_credits, pt.id::int AS plan_template_id, pt.source_sheet

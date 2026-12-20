@@ -1,4 +1,8 @@
 import { query } from "../config/db.js";
+import { expectedGraduation } from "./expectedGraduation.service.js";
+import { customPlan } from "./customPlan.service.js";
+import { checkAddDrop } from "./addDropCheck.service.js";
+import { studentPlanProgress } from "./studentPlanProgress.service.js";
 import { AppError } from "../utils/AppError.js";
 import { sortAndPage } from "../utils/list.js";
 import { getForecastCourseDetail } from "./forecastRunReads.service.js";
@@ -214,6 +218,58 @@ export async function advisorStudent(advisorId, studentId) {
       data_gap_ids: [],
     },
   };
+}
+
+// GET /api/advisor/students/:studentId/plan: the plan sheet with the student's progress.
+export async function advisorStudentPlan(advisorId, studentId) {
+  const { status } = await assertAssigned(advisorId, studentId);
+  if (status !== "active") {
+    throw new AppError(
+      403,
+      "HISTORICAL_RECORDS_ONLY",
+      "This student has left the program: only historical records are available.",
+    );
+  }
+  return studentPlanProgress(studentId);
+}
+
+// GET /api/advisor/students/:studentId/custom-plan
+export async function advisorCustomPlan(advisorId, studentId) {
+  const { status } = await assertAssigned(advisorId, studentId);
+  if (status !== "active") {
+    throw new AppError(
+      403,
+      "HISTORICAL_RECORDS_ONLY",
+      "This student has left the program: only historical records are available.",
+    );
+  }
+  return customPlan(studentId);
+}
+
+// GET /api/advisor/students/:studentId/expected-graduation
+export async function advisorExpectedGraduation(advisorId, studentId) {
+  const { status } = await assertAssigned(advisorId, studentId);
+  if (status !== "active") {
+    throw new AppError(
+      403,
+      "HISTORICAL_RECORDS_ONLY",
+      "This student has left the program: only historical records are available.",
+    );
+  }
+  return expectedGraduation(studentId);
+}
+
+// POST /api/advisor/students/:studentId/add-drop/check (read-only)
+export async function advisorAddDropCheck(advisorId, studentId, body) {
+  const { status } = await assertAssigned(advisorId, studentId);
+  if (status !== "active") {
+    throw new AppError(
+      403,
+      "HISTORICAL_RECORDS_ONLY",
+      "This student has left the program: only historical records are available.",
+    );
+  }
+  return checkAddDrop(studentId, body);
 }
 
 // GET /api/advisor/students/:studentId/courses
