@@ -1,5 +1,6 @@
 import argon2 from "argon2";
 import { query } from "../config/db.js";
+import { isDefaultStudentPassword } from "./studentPassword.js";
 
 // Reading users and checking passwords. Password hashes never leave this file.
 
@@ -48,6 +49,31 @@ export async function revokeSessions(userId) {
   );
 }
 
+// '!locked' is the hash of an account that has no password of its own (a student before
+// their first password change): no password matches it.
+const hasOwnPassword = (hash) => Boolean(hash) && hash !== "!locked";
+
+// Student sign-in check: the student's own password once they have set one, else the first
+// password. An unknown ID costs the same time as a wrong password. Returns the student row
+// (or null) and whether the password is right.
+export async function checkStudentPassword(universityId, password) {
+  const { rows } = await query(
+    `SELECT s.id AS student_id, s.university_id, u.password_hash
+       FROM student s LEFT JOIN app_user u ON u.student_id = s.id
+      WHERE upper(s.university_id) = upper($1)`,
+    [universityId],
+  );
+  const row = rows[0];
+  if (!row) {
+    await argon2.verify(DUMMY_HASH, password).catch(() => false);
+    return { studentId: null, ok: false };
+  }
+  const ok = hasOwnPassword(row.password_hash)
+    ? await argon2.verify(row.password_hash, password).catch(() => false)
+    : isDefaultStudentPassword(row.university_id, password);
+  return { studentId: row.student_id, ok };
+}
+
 // Turns a plain password into an Argon2id hash for storing in app_user.
 export function hashPassword(password) {
   return argon2.hash(password, { type: argon2.argon2id });
@@ -58,12 +84,16 @@ export function hashPassword(password) {
 // password is wrong.
 export async function changePassword(userId, currentPassword, newPassword) {
   const { rows } = await query(
-    "SELECT password_hash FROM app_user WHERE id = $1 AND auth_provider = 'local'",
+    `SELECT u.password_hash, s.university_id
+       FROM app_user u LEFT JOIN student s ON s.id = u.student_id
+      WHERE u.id = $1 AND u.auth_provider = 'local'`,
     [userId],
   );
-  const ok = await argon2
-    .verify(rows[0]?.password_hash ?? DUMMY_HASH, currentPassword)
-    .catch(() => false);
+  // A student who never chose a password proves who they are with the first password.
+  const ok = hasOwnPassword(rows[0]?.password_hash)
+    ? await argon2.verify(rows[0].password_hash, currentPassword).catch(() => false)
+    : Boolean(rows[0]?.university_id) &&
+      isDefaultStudentPassword(rows[0].university_id, currentPassword);
   if (!rows[0] || !ok) return null;
   const { rows: updated } = await query(
     `UPDATE app_user
