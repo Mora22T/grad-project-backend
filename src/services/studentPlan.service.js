@@ -74,7 +74,7 @@ const decisionStatus = (decision, hasForecast) => {
 
 // A stored run that was labelled as wrong (the blank-cutoff bug, fixed 2026-12-20) is never the newest run
 // for students and advisors; the coordinator still sees it in the run list with its label.
-const BAD_RUN_MARK = "AFFECTED BY THE BLANK-CUTOFF BUG";
+export const BAD_RUN_MARK = "AFFECTED BY THE BLANK-CUTOFF BUG";
 
 // The newest run for the term and, per course, its forecast row and decision.
 export async function loadOfferings(termId) {
