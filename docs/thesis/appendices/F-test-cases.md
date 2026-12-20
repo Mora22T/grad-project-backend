@@ -13,7 +13,8 @@ Table: {tbl:e2e} End-to-end scenario on a copy of the real data
 | TC-05 | Default cutoff | GET /coordinator/terms after TC-04 | The default cutoff is a finalised term before the planning term | Summer 2026, which is finalised | Pass |
 | TC-06 | Run a forecast | POST /forecast-runs, target Fall 2026, cutoff Summer 2026 | HTTP 201 and status completed | Completed in 1,165 ms with 50 courses and 78 students without a sheet | Pass |
 | TC-07 | Read the course rows | GET /forecast-runs/:id/courses | HTTP 200 with rows | Total headcount 1,789.8 | Pass |
-| TC-08 | Compare with the registrations | The registrations of Fall 2026 for active CS students | Reported, not pass or fail | Forecast 1,790, registered 2,274, weighted error 0.496 | Measured |
+| TC-08 | Compare with the registrations | The registrations of Fall 2026 for active CS students | Reported, not pass or fail | Forecast 1,790, registered 2,274, weighted error 0.496 (first engine, 2026-12-05) | Measured |
+| TC-08a | Replay past terms through the code a real run uses | Copy of the real data, five terms Fall 2024 to Fall 2026, 1,000 draws | Reported against four targets | Judged terms: weighted error 0.296 and 0.264 (last year 0.841, 0.740), sections within one 96.1%, P80 coverage 0.780, bias -11.4% and -9.9% | Measured: 3 of 4 targets, bias not met |
 | TC-09 | Save an opening decision | PUT /offering-decisions for CSCI 311 with open flags | HTTP 200 and the saved decision | Saved | Pass |
 | TC-10 | Decision history | GET /coordinator/decision-history | At least one record | Present | Pass |
 | TC-11 | Course rules | GET /courses/:id/rules | HTTP 200 with requisite groups | HTTP 200 | Pass |

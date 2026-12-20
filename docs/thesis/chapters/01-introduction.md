@@ -37,11 +37,11 @@ Two further roles complete the system. The advisor supports a group of assigned 
 
 ## 1.5 Project Scope
 
-The project is limited to the Computer Science program. Its scope was fixed early as a two-phase plan. Phase 1, the subject of this thesis, delivers the offering forecast: demand from the official plan sheets, prerequisite and credit-cap checks, headcount as the sum of probabilities, implied sections, a separate coordinator decision, and read-only views for students and advisors. Phase 2 is designed but not built: dynamic offering blocks, an advising workspace, per-student custom plans and an advising assistant.
+The project is limited to the Computer Science program. Its scope was fixed early as a two-phase plan. Phase 1, the subject of this thesis, delivers the offering forecast: demand from the official plan sheets, prerequisite and credit-cap checks, headcount from per-student probabilities (the sum in the first engine, the mean of a seeded simulation in the delivered one; Section 4.10.1), implied sections, a separate coordinator decision, and read-only views for students and advisors. Phase 2 is designed but not built: dynamic offering blocks, an advising workspace, per-student custom plans and an advising assistant.
 
 The following are outside the scope of Phase 1: building a timetable or scheduling rooms, writing registrations back to a student information system, handling petitions and exceptions, and managing internships as a workflow. Students on irregular paths, such as those with a reduced load or special approvals, are not modelled individually; they are left to the Phase 2 advising module.
 
-The artificial-intelligence component of the original plan was an explanation service that retrieves passages from the bylaws and the forecast evidence and generates a short explanation. It is designed (Chapter 4) but not implemented in the delivered prototype. All forecasting in the delivered system is performed by the deterministic engine described in Chapter 4.
+The artificial-intelligence component of the original plan was an explanation service that retrieves passages from the bylaws and the forecast evidence and generates a short explanation. It is designed (Chapter 4) but not implemented in the delivered prototype. All forecasting in the delivered system is performed by the engine described in Chapter 4, which is repeatable: the same data and the same seed give the same numbers.
 
 ## 1.6 Proposed Solution Overview
 
@@ -49,7 +49,7 @@ The proposed solution is a web system with three layers: a React application for
 
 ![{fig:solution-overview} Proposed solution overview](figures/solution-overview.png)
 
-A design rule runs through the whole system: the forecast is computed only by the Node engine, and any explanation component may describe the forecast but never compute eligibility, probabilities, sections or approvals. This keeps the numbers deterministic and testable.
+A design rule runs through the whole system: the forecast is computed only by the Node engine, and any explanation component may describe the forecast but never compute eligibility, probabilities, sections or approvals. This keeps the numbers repeatable and testable.
 
 ## 1.7 Project Contributions
 

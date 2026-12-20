@@ -138,7 +138,7 @@ No user testing with coordinators, advisors or students has been carried out, so
 
 ## 5.12 Evaluation Results
 
-The evaluation has two parts. The forecast was measured against the registrations of Fall 2026 (Chapter 4): 1,790 forecast against 2,274 registered, a weighted error of 0.496, and the implied lecture sections equal to those required in 15 of 22 courses and within one section in 20. The system was validated by 274 automated tests, which all pass, and by the 25-step scenario on real data, which also passes. The requirements of Chapter 3 are met except FR-22, the explanation, which is not implemented, and FR-21, which is available through the API but not through a screen.
+The evaluation has two parts. The delivered forecast engine was replayed over past terms through the code real runs use (Chapter 4, Section 4.10.1): on the two judged terms, Spring 2026 and Fall 2026, its weighted error is 0.296 and 0.264 against 0.841 and 0.740 for last year's seats, the implied lecture sections are within one section for 96.1% of courses, and three of the four targets are met (the bias, about 10 to 11% low, is not). The first engine's single-term measurement on Fall 2026, 1,790 forecast against 2,274 registered with a weighted error of 0.496, is reported as the baseline. The system was validated by 274 automated tests, which all pass, and by the 25-step scenario on real data, which also passes. The requirements of Chapter 3 are met except FR-22, the explanation, which is not implemented, and FR-21, which is available through the API but not through a screen.
 
 ## 5.13 Summary
 
