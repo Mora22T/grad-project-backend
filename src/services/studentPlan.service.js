@@ -1,6 +1,7 @@
 import { query } from "../config/db.js";
 import { AppError } from "../utils/AppError.js";
 import { getAcademicRecord } from "./student.service.js";
+import { substituteSlots } from "./slotSubstitution.js";
 import {
   applyStudentCreditCap,
   planningPosition,
@@ -71,6 +72,10 @@ const decisionStatus = (decision, hasForecast) => {
   return hasForecast ? "not_decided" : "not_forecast";
 };
 
+// A stored run that was labelled as wrong (the blank-cutoff bug, fixed 2026-12-20) is never the newest run
+// for students and advisors; the coordinator still sees it in the run list with its label.
+const BAD_RUN_MARK = "AFFECTED BY THE BLANK-CUTOFF BUG";
+
 // The newest run for the term and, per course, its forecast row and decision.
 export async function loadOfferings(termId) {
   const runs = await query(
@@ -79,8 +84,10 @@ export async function loadOfferings(termId) {
             min(source_reference) AS method_label, count(*)::int AS course_count,
             count(*) FILTER (WHERE is_incomplete)::int AS incomplete_course_count
        FROM offering_forecast WHERE academic_term_id = $1
-      GROUP BY forecast_run_id ORDER BY min(created_at) DESC LIMIT 1`,
-    [termId],
+      GROUP BY forecast_run_id
+     HAVING NOT bool_or(source_reference LIKE '%' || $2 || '%')
+      ORDER BY min(created_at) DESC LIMIT 1`,
+    [termId, BAD_RUN_MARK],
   );
   const run = runs.rows[0]
     ? { ...runs.rows[0], academic_term_id: termId, status: "completed" }
@@ -163,7 +170,7 @@ export function bylawCache() {
 }
 
 async function loadBylaw(bylawId) {
-  const [courses, requisites, components, slots, pools, limits] =
+  const [courses, requisites, components, slots, pools, limits, accepted] =
     await Promise.all([
       query(
         `SELECT id::int AS id, code, title, credits, counts_toward_degree, counts_in_gpa,
@@ -220,6 +227,15 @@ async function loadBylaw(bylawId) {
          FROM credit_limit WHERE bylaw_id = $1 ORDER BY priority`,
         [bylawId],
       ),
+      query(
+        `SELECT sac.slot_course_id::int AS slot_course_id, sac.accepted_course_id::int AS accepted_course_id,
+                ac.code AS accepted_code
+           FROM slot_accepted_course sac
+           JOIN course sc ON sc.id = sac.slot_course_id
+           JOIN course ac ON ac.id = sac.accepted_course_id
+          WHERE sc.bylaw_id = $1 ORDER BY sac.slot_course_id, sac.position`,
+        [bylawId],
+      ),
     ]);
   const group = (rows, key) => {
     const map = new Map();
@@ -236,6 +252,7 @@ async function loadBylaw(bylawId) {
     slots: group(slots.rows, "plan_template_id"),
     pools: group(pools.rows, "elective_pool_id"),
     limits: limits.rows,
+    accepted: group(accepted.rows, "slot_course_id"),
   };
 }
 
@@ -384,6 +401,12 @@ export async function buildStudentPlan(
   const slots = student.plan_template_id
     ? (bylaw.slots.get(student.plan_template_id) ?? [])
     : [];
+  // Category slots (HUMA 103 ...) filled by another passed course of their list.
+  const covered = substituteSlots(
+    slots.filter((s) => s.elective_pool_id == null && s.course_id != null).map((s) => s.course_id),
+    passed,
+    bylaw.accepted,
+  );
   const seen = new Set();
   const items = [];
   let openElectiveSlots = 0;
@@ -410,6 +433,7 @@ export async function buildStudentPlan(
     if (
       slot.course_id == null ||
       passed.has(slot.course_id) ||
+      covered.has(slot.course_id) ||
       seen.has(slot.course_id)
     )
       return;
@@ -519,6 +543,7 @@ export async function buildStudentPlan(
       min_credits: cap.row?.min_credits ?? null,
     },
     evaluate,
+    covered,
     bylaw,
     offerings,
     passed,
