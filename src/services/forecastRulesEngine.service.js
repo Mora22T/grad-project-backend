@@ -1,6 +1,8 @@
 import { notify, termLabel, userIdsWithRole } from "./notification.service.js";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { transaction } from "../utils/transaction.js";
 import { intakeDemand, loadAdherence, validateIntake } from "./forecastIntake.service.js";
@@ -554,6 +556,18 @@ export const LEARNED_WEIGHT = 0.5;
 
 export const PREDICT_SOURCE = "prediction v5";
 export const NO_OUTSIDE_LABEL = "without students missing a prerequisite";
+export const NO_ABOVE_CAP_LABEL = "without registrations above the credit cap";
+
+// The code a run was made with, stored in its label so a second run can be compared with it (a seed reproduces a run
+// only within one version of the code). GIT_COMMIT wins; else the checkout's HEAD; else "unknown".
+let codeVersionCache;
+export function codeVersion() {
+  if (codeVersionCache === undefined) {
+    try { codeVersionCache = process.env.GIT_COMMIT?.slice(0, 12) || execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: path.dirname(fileURLToPath(import.meta.url)), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+    catch { codeVersionCache = "unknown"; }
+  }
+  return codeVersionCache;
+}
 
 // One course row from the prediction. Intake lines for starters before the target (adherence, forecastIntake) are not
 // in the prediction, so they are added on top. The rules' student lines stay stored as evidence; the number is the
@@ -574,7 +588,7 @@ function predictedRow(c, aggregate, lines, courseId) {
 
 export const FALLBACK_SOURCE = "phase1-baseline v1; last-season fallback (no student-level demand)";
 
-export async function createForecastRun({ targetTermId, informationCutoffTermId, expectedIntake = [], fallback = true, learnedWeight = LEARNED_WEIGHT, predict = true, includeOutsidePrerequisites = true }) {
+export async function createForecastRun({ targetTermId, informationCutoffTermId, expectedIntake = [], fallback = true, learnedWeight = LEARNED_WEIGHT, predict = true, includeOutsidePrerequisites = true, includeAboveCapExceptions = true }) {
   // Phase times of every run are logged: one run of 2026-12-20 took 90 s and could not be reproduced (15-26 s since).
   const started = Date.now();
   const phases = {};
@@ -614,6 +628,7 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
       cutoffOrder: Number(data.cutoff.term_order),
       intake: intake.filter(startsInTarget).reduce((sum, start) => sum + Number(start.count), 0),
       includeOutside: includeOutsidePrerequisites,
+      includeAboveCap: includeAboveCapExceptions,
     }) : null;
     lap("prediction_ms");
     const demand = await intakeDemand(client, prediction ? intake.filter((start) => !startsInTarget(start)) : intake, target, await loadAdherence(client, Number(data.cutoff.term_order)), perBylaw);
@@ -651,7 +666,7 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
     }
     if (prediction) for (const [id, c] of prediction.courses) if (c.mean >= 0.5 && courseById.has(id)) targetCourseIds.add(id);
     const sourceOf = (courseId) => {
-      if (prediction) return `${PREDICT_SOURCE}; seed ${prediction.seed}, ${prediction.draws} draws${prediction.includeOutside ? "" : `; ${NO_OUTSIDE_LABEL}`}`;
+      if (prediction) return `${PREDICT_SOURCE}; seed ${prediction.seed}, ${prediction.draws} draws${prediction.includeOutside ? "" : `; ${NO_OUTSIDE_LABEL}`}${prediction.includeAboveCap ? "" : `; ${NO_ABOVE_CAP_LABEL}`}; code ${codeVersion()}`;
       const base = fallbackIds.has(courseId) ? FALLBACK_SOURCE : "phase1-baseline v1";
       if (!learned) return base;
       return `${base}; ${Math.round(learnedWeight * 100)}% learned prediction (rules ${(rulesByCourse.get(courseId) ?? 0).toFixed(1)}, prediction ${(learned.get(courseId) ?? 0).toFixed(1)})`;

@@ -228,6 +228,19 @@ test("prediction (v5): the coordinator can leave out students missing a prerequi
   otherRunIds.push(res.json.forecast_run_id);
 });
 
+test("prediction (v5): the coordinator can leave out registrations above the credit cap, and the label names the code", async () => {
+  const { predictForRun } = await import("../src/services/forecastPredict.service.js");
+  const args = { target: { academic_year: 2026, term_type: "fall" }, cutoffOrder: 20261, draws: 100, minTrainingTerms: 0 };
+  const off = await predictForRun(pool, { ...args, includeAboveCap: false });
+  for (const c of off.courses.values()) assert.equal(c.bySource.above_cap_exceptions, 0);
+  assert.equal(off.includeAboveCap, false);
+  const res = await run({ targetTermId: target, informationCutoffTermId: cutoff, includeAboveCapExceptions: false });
+  assert.equal(res.status, 201);
+  otherRunIds.push(res.json.forecast_run_id);
+  const { codeVersion } = await import("../src/services/forecastRulesEngine.service.js");
+  assert.match(codeVersion(), /^[0-9a-f]{7,12}$|^unknown$/);
+});
+
 test("a target further ahead than the next term keeps the rules and learned mix (no prediction columns)", async () => {
   const later = await termId(2027, "fall");
   const res = await run({ targetTermId: later, informationCutoffTermId: cutoff });
