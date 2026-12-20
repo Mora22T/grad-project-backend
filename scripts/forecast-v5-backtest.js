@@ -4,6 +4,11 @@
 //
 //   BACKTEST_DATABASE_URL=postgres://.../grad_backtest node scripts/forecast-v5-backtest.js [--terms 2023-fall,...] [--draws 1000] [--out f.json]
 //
+// --production: instead of predictTerm, go through predictForRun, the code a real run uses. For each T it opens a
+// transaction, deletes every later term, blanks R's grades (as a coordinator sees the newest term) and rolls back.
+// This path caught a bug the default mode could not see (2026-12-20, a cutoff term with blank grades). The numbers
+// must match the default mode; if they do not, the shipped path and the tested path differ.
+//
 // Targets: (1) error at least 40% below "same season last year" on every registered course, (2) P80 sections within
 // one for 90% of courses, (3) actual <= P80 in 75-85% of courses, (4) bias within +-10% on the modelled population.
 import { writeFile } from "node:fs/promises";
@@ -28,6 +33,7 @@ const { values: args } = parseArgs({
     // before the term); actual = the same count in T itself (after the fact, an upper bound); none = history rule only.
     list: { type: "string", default: "none" }, // none matches a real run (no list is given); prior was worse (0.303 vs 0.287)
     "list-min": { type: "string", default: "5" },
+    production: { type: "boolean", default: false },
     "leak-check": { type: "boolean", default: false }, // also predict with T and later deleted; numbers must not change
     "no-cap": { type: "boolean", default: false },
     "no-calibrate": { type: "boolean", default: false },
@@ -39,7 +45,7 @@ const { values: args } = parseArgs({
   },
 });
 const { pool } = await import("../src/config/db.js");
-const { loadPredictData, predictTerm, quantile, withoutTermsFrom, PREDICT_SETTINGS, internals, setOfferedRule } = await import("../src/services/forecastPredict.service.js");
+const { loadPredictData, predictTerm, predictForRun, quantile, withoutTermsFrom, PREDICT_SETTINGS, internals, setOfferedRule } = await import("../src/services/forecastPredict.service.js");
 
 const data = await loadPredictData(pool);
 const codeOf = (id) => data.courses.get(id)?.code ?? id;
@@ -63,9 +69,26 @@ for (const label of args.terms.split(",")) {
   // run defaults to 0, so --no-intake gives the numbers a coordinator gets without entering an intake.
   const intake = args["no-intake"] ? 0 : [...data.byStudent.values()].filter((l) => l.length && l[0].term_order === target.order).length;
   const options = { target, gradesThrough, knownThrough: R.order, draws: args.draws ? Number(args.draws) : PREDICT_SETTINGS.draws, includeOutside: !args["no-outside"], includeAboveCap: !args["no-above-cap"], ...(args.decay ? { recencyDecay: Number(args.decay) } : {}), applyCap: !args["no-cap"], passShift: Number(args["pass-shift"]), calibrate: !args["no-calibrate"], ...(args.rounds ? { calibrationRounds: Number(args.rounds) } : {}), ...(args.floor ? { ratioFloor: Number(args.floor) } : {}), ...(args["small-floor"] ? { smallFloor: Number(args["small-floor"]) } : {}), offeringList: list, intake };
-  const p = predictTerm(data, options);
+  let p;
+  if (args.production) {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const later = data.terms.filter((x) => x.order > R.order).map((x) => x.id);
+      await client.query("DELETE FROM enrollment WHERE academic_term_id = ANY($1::bigint[])", [later]);
+      await client.query("UPDATE enrollment SET attempt_state = 'active', letter = NULL WHERE academic_term_id = $1", [R.id]);
+      p = await predictForRun(client, { target: { academic_year: target.academic_year, term_type: target.term_type }, cutoffOrder: R.order, intake, draws: options.draws, includeOutside: options.includeOutside, includeAboveCap: options.includeAboveCap });
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+    if (!p) {
+      console.log(`${label.padEnd(12)} not a prediction run: a real run keeps the rules and learned mix here (too little history); skipped`);
+      continue;
+    }
+  } else p = predictTerm(data, options);
   const seconds = (Date.now() - started) / 1000;
-  if (args["leak-check"]) {
+  if (args["leak-check"] && !args.production) {
     const blind = predictTerm(withoutTermsFrom(data, target.order), options);
     const diff = [...new Set([...p.courses.keys(), ...blind.courses.keys()])]
       .filter((id) => Math.abs((p.courses.get(id)?.mean ?? 0) - (blind.courses.get(id)?.mean ?? 0)) > 1e-9);
@@ -97,7 +120,7 @@ for (const label of args.terms.split(",")) {
   for (const id of ids) {
     const c = p.courses.get(id);
     const mean = c?.mean ?? 0;
-    const p80 = c ? quantile(c.widened ?? c.values, 0.8) : 0;
+    const p80 = c ? (args.production ? c.p80 : quantile(c.widened ?? c.values, 0.8)) : 0;
     const act = actualAll.get(id) ?? 0;
     abs += Math.abs(mean - act); absBase += Math.abs((lastYear.get(id) ?? 0) - act); sumAct += act; sumPredAll += mean;
     sumPred += mean; sumPop += actualPop.get(id) ?? 0;
@@ -127,7 +150,7 @@ for (const label of args.terms.split(",")) {
   };
   results.push(r);
   const f = (x) => x.toFixed(3);
-  console.log(`${label.padEnd(12)} WAPE ${f(r.wape)} base ${f(r.baseline)} gain ${(r.gain * 100).toFixed(0)}%  sec±1 P80 ${f(r.sectionsWithin1)} mid ${f(r.sectionsWithin1Mid)} exact ${f(r.sectionsExact)}  P80cov ${f(r.p80Coverage)} listed ${f(r.p80CoverageListed)}  bias pop ${f(r.biasPop)} all ${f(r.biasAll)}  pred ${r.predicted.toFixed(0)} pop ${r.actualPop} all ${r.actual}  n ${r.students} beta ${r.beta.toFixed(2)} train ${r.trainingTerms} ${r.seconds.toFixed(1)}s`);
+  console.log(`${label.padEnd(12)} WAPE ${f(r.wape)} base ${f(r.baseline)} gain ${(r.gain * 100).toFixed(0)}%  sec±1 P80 ${f(r.sectionsWithin1)} mid ${f(r.sectionsWithin1Mid)} exact ${f(r.sectionsExact)}  P80cov ${f(r.p80Coverage)} listed ${f(r.p80CoverageListed)}  bias pop ${f(r.biasPop)} all ${f(r.biasAll)}  pred ${r.predicted.toFixed(0)} pop ${r.actualPop} all ${r.actual}  n ${r.students} beta ${r.beta?.toFixed(2) ?? "-"} train ${r.trainingTerms ?? "-"} ${r.seconds.toFixed(1)}s`);
   for (const w of r.worst) console.log(`    ${w.code.padEnd(9)} pred ${w.mean.toFixed(0).padStart(4)} (P80 ${w.p80.toFixed(0)}) actual ${w.act} (pop ${w.pop}) last-year ${w.lastYear}`);
 }
 console.log(`\nSettings: list ${args.list}${args.list === "none" ? "" : ` (>= ${args["list-min"]} CS registrations)`}, intake ${args["no-intake"] ? "0 (as a real run without input)" : "actual starters of T"}. Every measure is on all courses with a CS registration in T or a forecast of at least 0.5; the baseline on the same courses and registrations.`);
