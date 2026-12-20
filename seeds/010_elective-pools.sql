@@ -104,7 +104,7 @@ FROM (VALUES
   ('old_cs', 'General education elective', 'SSCI 101'),
   ('old_cs', 'General education elective', 'SSCI 102'),
   ('old_cs', 'General education elective', 'SSCI 103'),
-  ('old_cs', 'General education elective', 'SSCI 105'),
+  ('old_cs', 'General education elective', 'SSCI 301'),
   ('bylaw_2025', 'CS Humanities elective', 'HUMA 103'),
   ('bylaw_2025', 'CS Humanities elective', 'HUMA 111'),
   ('bylaw_2025', 'CS Humanities elective', 'HUMA 203'),
@@ -151,7 +151,7 @@ ON CONFLICT (elective_pool_id, course_id) DO NOTHING;
 -- their sheet lists plus CSCI 459 / CSCI 469, "General track elective" is on track general with
 -- choose_count 1 and exactly its 15 courses (without CSCI 459 and CSCI 469), and "General education
 -- elective" has no track, choose_count 1 and exactly the old_cs NSCI / SSCI / HUMA courses of 3 credits
--- (HUMA 103, NSCI 102, SSCI 101, SSCI 102, SSCI 103, SSCI 105; HUMA 101 and HUMA 102 cannot fill a 3-credit box)
+-- (HUMA 103, NSCI 102, SSCI 101, SSCI 102, SSCI 103, SSCI 301; HUMA 101 and HUMA 102 cannot fill a 3-credit box)
 DO $$
 DECLARE
   old_pool_count integer;
@@ -277,9 +277,9 @@ BEGIN
     RAISE EXCEPTION 'Expected one old_cs pool "General education elective" with no track and choose_count 1, found %', gen_ed_pool_count;
   END IF;
 
-  IF gen_ed_member_codes IS DISTINCT FROM 'HUMA 103,NSCI 102,SSCI 101,SSCI 102,SSCI 103,SSCI 105'
-    OR gen_ed_course_codes IS DISTINCT FROM 'HUMA 103,NSCI 102,SSCI 101,SSCI 102,SSCI 103,SSCI 105' THEN
-    RAISE EXCEPTION 'General education elective members (%) and the 3-credit old_cs NSCI / SSCI / HUMA courses (%) must both be HUMA 103, NSCI 102, SSCI 101, SSCI 102, SSCI 103, SSCI 105',
+  IF gen_ed_member_codes IS DISTINCT FROM 'HUMA 103,NSCI 102,SSCI 101,SSCI 102,SSCI 103,SSCI 301'
+    OR gen_ed_course_codes IS DISTINCT FROM 'HUMA 103,NSCI 102,SSCI 101,SSCI 102,SSCI 103,SSCI 301' THEN
+    RAISE EXCEPTION 'General education elective members (%) and the 3-credit old_cs NSCI / SSCI / HUMA courses (%) must both be HUMA 103, NSCI 102, SSCI 101, SSCI 102, SSCI 103, SSCI 301',
       gen_ed_member_codes, gen_ed_course_codes;
   END IF;
 END $$;

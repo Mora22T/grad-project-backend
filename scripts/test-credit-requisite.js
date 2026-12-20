@@ -431,7 +431,7 @@ test("the 7 sheet-only old courses are true / true / true", async () => {
         "CSCI 305",
         "ECEN 101C",
         "PHYS 101C",
-        "SSCI 105",
+        "SSCI 301",
       ],
     ],
   );
@@ -917,7 +917,7 @@ test("old_cs gen-ed pool, its XXXX XXX boxes and one NSCI 102 slot on the Media 
     "SSCI 101",
     "SSCI 102",
     "SSCI 103",
-    "SSCI 105",
+    "SSCI 301",
   ]);
   assert.deepEqual(pools[0].credits, [3]);
 
