@@ -1,3 +1,4 @@
+import { latestStarterOrder } from "./forecastIntake.service.js";
 import { query } from "../config/db.js";
 import { allBylawRows, getBylaw } from "./adminBylaws.service.js";
 import { listCreditLimits } from "./adminCreditLimits.service.js";
@@ -67,9 +68,12 @@ export async function coordinatorTerms() {
       latest_completed_run_id: latestRun.get(t.id) ?? null,
       decision_count: t.decision_count,
     }));
+  // Where the registration data stops: nobody in it started later. A run for a later term needs expected intake.
+  const newest = await latestStarterOrder({ query });
   return {
     items,
     total: items.length,
+    latest_starter_term: newest == null ? null : { academic_year: Math.floor(newest / 10), term_type: ({ 1: "spring", 2: "summer", 3: "fall" })[newest % 10] },
     planning_term_id: planningId,
     planning_term_is_set: flagged.length > 0,
     default_cutoff_term_id: cutoff?.id ?? null,
