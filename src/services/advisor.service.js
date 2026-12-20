@@ -84,12 +84,18 @@ async function rosterPlans(advisorId, term) {
   const getBylaw = bylawCache();
   const offerings = await loadOfferings(term.id);
   const plans = [];
-  for (const student of students) {
-    const plan = await buildStudentPlan(student.id, term, {
-      getBylaw,
-      offerings,
-    });
-    if (plan) plans.push({ ...plan, full_name: student.full_name });
+  // A few plans at a time: one at a time waits on the database for every student.
+  for (let i = 0; i < students.length; i += 6) {
+    const batch = await Promise.all(
+      students.slice(i, i + 6).map(async (student) => {
+        const plan = await buildStudentPlan(student.id, term, {
+          getBylaw,
+          offerings,
+        });
+        return plan && { ...plan, full_name: student.full_name };
+      }),
+    );
+    plans.push(...batch.filter(Boolean));
   }
   return { plans, offerings };
 }
