@@ -1,17 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  FORECAST_CLASS_SIZES,
+  componentsForSizing,
   assertCutoffPrecedesTarget,
   applyStudentCreditCap,
   aggregateCourseForecast,
   evaluateForecastPair,
-  evaluateEmpiricalForecastPair,
   probabilityFromPrerequisiteGroups,
   calculateCgpa,
   calculateClassSizes,
   calculateImpliedSections,
   calculatePassedCredits,
   computeBehindPlanRates,
+  forecastRange,
   countRegularSemestersBeforeTarget,
   isWithinFirstYear,
   planningPosition,
@@ -332,48 +334,6 @@ test("an INC prerequisite is unresolved, not a failed prerequisite", () => {
 });
 
 
-test("empirical model uses historical probabilities instead of forcing eligible students to p=1", () => {
-  const firstAttempt = evaluateEmpiricalForecastPair({
-    studentId: 1, courseId: 100, eligibilityState: "satisfied",
-    previouslyAttempted: false, probability: 0.31, historicalOpportunityCount: 40,
-  });
-  assert.equal(firstAttempt.ruleNumber, 5);
-  assert.equal(firstAttempt.p, 0.31);
-  assert.equal(firstAttempt.method, "empirical_rates");
-
-  const repeat = evaluateEmpiricalForecastPair({
-    studentId: 2, courseId: 100, eligibilityState: "satisfied",
-    previouslyAttempted: true, latestAttemptState: "failed",
-    probability: 0.3, repeatProbability: 0.42,
-    historicalOpportunityCount: 40, repeatOpportunityCount: 20,
-  });
-  assert.equal(repeat.ruleNumber, 2);
-  assert.equal(repeat.p, 0.42);
-});
-
-test("empirical model excludes ineligible students and marks unknown prerequisites unresolved", () => {
-  const ineligible = evaluateEmpiricalForecastPair({
-    studentId: 1, courseId: 100, eligibilityState: "not_satisfied", probability: 0.8,
-  });
-  assert.equal(ineligible.ruleNumber, 1);
-  assert.equal(ineligible.p, 0);
-
-  const unknown = evaluateEmpiricalForecastPair({
-    studentId: 1, courseId: 100, eligibilityState: "unresolved", probability: 0.8,
-  });
-  assert.equal(unknown.isUnresolved, true);
-  assert.equal(unknown.p, null);
-});
-
-test("empirical model labels sparse course history and uses a smoothed probability", () => {
-  const result = evaluateEmpiricalForecastPair({
-    studentId: 1, courseId: 100, eligibilityState: "satisfied",
-    probability: 0.24, historicalOpportunityCount: 2,
-  });
-  assert.equal(result.ruleNumber, 6);
-  assert.equal(result.p, 0.24);
-});
-
 test("rule 5 with a behind-plan rate gives p = rate, not 1", () => {
   const base = { studentId: 1, courseId: 7, bylawCode: "old_cs", targetTermType: "fall", eligibleNow: true };
   const onSheet = evaluateForecastPair({ ...base, slot: { termType: "fall" } });
@@ -445,4 +405,25 @@ test("behind-plan rate counts only owed pairs the student was eligible for", () 
     return () => passed.has("5");
   };
   assert.equal(computeBehindPlanRates({ ...common, eligibilityFor }).get("10"), 0.8);
+});
+
+test("forecast range: widths from the backtest, never below zero, sections from the lecture size, none without a forecast", () => {
+  assert.deepEqual(forecastRange("100.00", 60), { headcount_low: 63, headcount_high: 142, lecture_sections_low: 2, lecture_sections_high: 3 });
+  // Small forecast: the low end stops at 0 seats and 0 sections.
+  assert.deepEqual(forecastRange(10, 60), { headcount_low: 0, headcount_high: 52, lecture_sections_low: 0, lecture_sections_high: 1 });
+  // No lecture class size: headcount range only.
+  assert.equal(forecastRange(50, null).lecture_sections_low, null);
+  assert.equal(forecastRange(50, null).headcount_high, 92);
+  // Nothing forecast: no range, so an empty course does not look like a possible section.
+  assert.deepEqual(forecastRange(0, 60), { headcount_low: null, headcount_high: null, lecture_sections_low: null, lecture_sections_high: null });
+});
+
+test("a course with no components but its own seat number is one group of that size", () => {
+  assert.deepEqual(componentsForSizing([], { lecture: 270 }), [{ component_type: "lecture" }]);
+  assert.deepEqual(componentsForSizing([], undefined), []);
+  const stored = [{ component_type: "lecture" }, { component_type: "tutorial" }];
+  assert.equal(componentsForSizing(stored, { lecture: 270 }), stored);
+  const sizes = calculateClassSizes(componentsForSizing([], { lecture: 270 }), { ...FORECAST_CLASS_SIZES, lecture: 270 });
+  assert.equal(sizes.lecture, 270);
+  assert.equal(calculateImpliedSections(222, sizes.lecture), 1);
 });

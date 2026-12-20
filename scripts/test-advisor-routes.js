@@ -39,6 +39,9 @@ async function cleanUp() {
   await pool.query(
     "DELETE FROM advisor_assignment WHERE student_id IN (SELECT id FROM student WHERE university_id LIKE 'SYN-%')",
   );
+  await pool.query(
+    "DELETE FROM student_course_intent WHERE student_id IN (SELECT id FROM student WHERE university_id LIKE 'SYN-%')",
+  );
   const names = [COORDINATOR, ADVISOR_A, ADVISOR_B];
   await pool.query("DELETE FROM audit_event WHERE actor_username = ANY($1)", [
     names,
@@ -264,4 +267,39 @@ test("rules panel: advisors read both bylaws' rules and the credit requirements"
   assert.ok(res.json.bylaws.every((b) => b.credit_limits.length > 0));
   const senior = res.json.credit_requirements.find((r) => r.code === "CSCI 495");
   assert.equal(senior?.min_credits_passed, 99);
+});
+
+test("advisor saves next-term intent for an assigned student; coordinator sees the counts", async () => {
+  const termId = (year, type) =>
+    pool
+      .query("SELECT id::int AS id FROM academic_term WHERE academic_year = $1 AND term_type = $2", [year, type])
+      .then((r) => r.rows[0].id);
+  const coming = await termId(2027, "spring");
+  const path = `/api/advisor/students/${studentId["SYN-0001"]}/intents`;
+  const read = await get(ADVISOR_A, `${path}?academic_term_id=${coming}`);
+  assert.equal(read.status, 200);
+  assert.equal(read.json.open, true);
+  assert.ok(read.json.options.length >= 2, "SYN-0001 has remaining plan courses");
+  const chosen = read.json.options.slice(0, 2).map((o) => o.course_id);
+
+  const put = (who, body, url = path) => call("PUT", url, { cookie: cookies[who], body });
+  const saved = await put(ADVISOR_A, { academic_term_id: coming, course_ids: [...chosen, chosen[0]] });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.json.selected.map((s) => s.course_id).sort(), [...chosen].sort());
+  assert.ok(saved.json.selected.every((s) => s.source === "advisor"));
+
+  assert.equal((await put(ADVISOR_B, { academic_term_id: coming, course_ids: chosen })).status, 403);
+  assert.equal((await put(ADVISOR_A, { academic_term_id: coming, course_ids: [999999] })).status, 400);
+  assert.equal((await put(ADVISOR_A, { academic_term_id: coming, course_ids: chosen, student_id: 1 })).status, 400);
+  const past = await termId(2025, "fall");
+  assert.equal((await put(ADVISOR_A, { academic_term_id: past, course_ids: chosen })).status, 400);
+
+  const counts = await get(COORDINATOR, `/api/coordinator/intents?academic_term_id=${coming}`);
+  assert.equal(counts.status, 200);
+  assert.equal(counts.json.students_with_intent, 1);
+  assert.deepEqual(counts.json.items.map((i) => [i.course_id, i.intent_count]).sort(), chosen.map((c) => [c, 1]).sort());
+  assert.equal((await get(ADVISOR_A, `/api/coordinator/intents?academic_term_id=${coming}`)).status, 403);
+
+  const cleared = await put(ADVISOR_A, { academic_term_id: coming, course_ids: [] });
+  assert.equal(cleared.json.selected.length, 0);
 });

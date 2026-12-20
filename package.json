@@ -25,7 +25,9 @@
     "user:reset-password": "node src/cli/reset-staff-password.js",
     "forecast:backtest": "node scripts/forecast-backtest.js",
     "test:forecast-utils": "node --test scripts/test-forecast-utils.js",
-    "test:forecast-api": "node --test scripts/test-forecast-api.js"
+    "test:forecast-api": "node --test scripts/test-forecast-api.js",
+    "forecast:intake-check": "node scripts/forecast-intake-check.js",
+    "forecast:v5-backtest": "node scripts/forecast-v5-backtest.js"
   },
   "repository": {
     "type": "git",
