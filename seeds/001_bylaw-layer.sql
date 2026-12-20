@@ -23,6 +23,16 @@ ON CONFLICT (code) DO UPDATE SET
   updated_at = now();
 
 -- credit_limit
+-- Rules edited in the app (admin or coordinator page, or a CSV import) are recorded in the audit
+-- log as credit_limit.* events. Once one exists the rule rows belong to the coordinator: this seed
+-- leaves credit_limit alone (no reorder, no upsert, no row-count check), so a re-seed does not undo
+-- an import or stop on an added or removed rule. A database with no such event is seeded as before.
+SELECT set_config(
+  'acops.credit_limits_edited',
+  EXISTS (SELECT 1 FROM audit_event WHERE action LIKE 'credit\_limit.%')::text,
+  false
+);
+
 -- old_cs summer: the graduating row (9) must come before the default row (7), because the
 -- first matching row in priority order wins. On a database seeded before this row existed,
 -- the summer default row sits at priority 4: move it to 5 first, so it keeps its id (and any
@@ -39,6 +49,7 @@ WHERE b.id = cl.bylaw_id
   AND cl.priority = 4
   AND cl.term_type = 'summer'
   AND cl.population = 'default'
+  AND current_setting('acops.credit_limits_edited') = 'false'
   AND NOT EXISTS (
     SELECT 1 FROM credit_limit x WHERE x.bylaw_id = b.id AND x.priority = 5
   );
@@ -47,6 +58,10 @@ WHERE b.id = cl.bylaw_id
 -- below would otherwise rewrite the summer default row into the graduating row in place.
 DO $$
 BEGIN
+  IF current_setting('acops.credit_limits_edited') = 'true' THEN
+    RETURN;
+  END IF;
+
   IF EXISTS (
     SELECT 1
     FROM credit_limit cl
@@ -71,6 +86,10 @@ DO $$
 DECLARE
   old_cs_id bigint;
 BEGIN
+  IF current_setting('acops.credit_limits_edited') = 'true' THEN
+    RETURN;
+  END IF;
+
   SELECT id INTO old_cs_id FROM bylaw WHERE code = 'old_cs';
 
   IF EXISTS (SELECT 1 FROM credit_limit WHERE bylaw_id = old_cs_id AND priority < 1) THEN
@@ -120,6 +139,10 @@ DECLARE
   low_id bigint;
   graduating_id bigint;
 BEGIN
+  IF current_setting('acops.credit_limits_edited') = 'true' THEN
+    RETURN;
+  END IF;
+
   SELECT id INTO bylaw_2025_id FROM bylaw WHERE code = 'bylaw_2025';
 
   IF EXISTS (SELECT 1 FROM credit_limit WHERE bylaw_id = bylaw_2025_id AND priority < 1) THEN
@@ -207,6 +230,7 @@ FROM (VALUES
   ('bylaw_2025', 10, 'summer', 'default', NULL, NULL, false, false, 6, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9')
 ) AS v (bylaw_code, priority, term_type, population, min_cgpa, max_cgpa, min_cgpa_inclusive, max_cgpa_inclusive, max_credits, min_credits, source_reference)
 JOIN bylaw b ON b.code = v.bylaw_code
+WHERE current_setting('acops.credit_limits_edited') = 'false'
 ON CONFLICT (bylaw_id, priority) DO UPDATE SET
   term_type = EXCLUDED.term_type,
   population = EXCLUDED.population,
@@ -356,6 +380,7 @@ DECLARE
   new_limit_count integer;
   old_band_count integer;
 BEGIN
+  IF current_setting('acops.credit_limits_edited') = 'false' THEN
   SELECT count(*) INTO old_limit_count
   FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
   WHERE b.code = 'old_cs';
@@ -415,6 +440,8 @@ BEGIN
       AND NOT cl.max_cgpa_inclusive AND cl.max_credits = 12
   ) THEN
     RAISE EXCEPTION 'Expected bylaw_2025 fall/spring graduating 21 at priority 2 before CGPA below 2.00 max 12 at priority 4';
+  END IF;
+
   END IF;
 
   SELECT count(*) INTO old_band_count
