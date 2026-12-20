@@ -9,10 +9,13 @@ if (!url || !/_test$/.test(new URL(url).pathname)) {
   );
 }
 process.env.DATABASE_URL = url;
+process.env.AUTH_RATE_LIMIT ||= "1000";
 process.env.JWT_SECRET ||= "test-secret-test-secret-test-secret-1234";
-// The shared student password is a deployment secret; tests use their own throwaway value.
-export const STUDENT_PASSWORD = "test-student-password-1234";
-process.env.STUDENT_PASSWORD = STUDENT_PASSWORD;
+// A student's first password is a deployment setting (prefix + last 4 characters of the ID); tests use their own prefix.
+export const STUDENT_PASSWORD_PREFIX = "Test@";
+process.env.STUDENT_PASSWORD_PREFIX = STUDENT_PASSWORD_PREFIX;
+export const studentPasswordFor = (universityId) =>
+  STUDENT_PASSWORD_PREFIX + String(universityId).trim().slice(-4);
 
 const { createApp } = await import("../src/app.js");
 export const { pool } = await import("../src/config/db.js");

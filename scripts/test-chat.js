@@ -37,7 +37,7 @@ before(async () => {
     cookies[key] = sessionCookie(await call("POST", "/api/auth/login", { body: { username: NAMES[key], password: PASSWORD } }));
   }
   studentId = (await pool.query("SELECT id::int AS id FROM student WHERE university_id = $1", [UNI])).rows[0].id;
-  cookies.student = sessionCookie(await call("POST", "/api/auth/student-login", { body: { university_id: UNI, password: helpers.STUDENT_PASSWORD } }));
+  cookies.student = sessionCookie(await call("POST", "/api/auth/student-login", { body: { university_id: UNI, password: helpers.studentPasswordFor(UNI) } }));
   ids.student = (await pool.query("SELECT id::int AS id FROM app_user WHERE student_id = $1", [studentId])).rows[0].id;
   await call("PUT", "/api/advisor-assignments", { cookie: cookies.coord, body: { advisor_id: ids.advA, student_ids: [studentId] } });
 });
