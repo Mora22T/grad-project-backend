@@ -59,11 +59,11 @@
     <div class="row">
       <div style="flex: 1.1" class="arch"><img src="../figures/architecture.png" alt="System architecture"><p class="caption">React app, Node.js API with the forecast engine, PostgreSQL. The AI explanation service is designed, not built (dashed).</p></div>
       <div style="flex: 1">
-        <p class="formula">headcount = Σ p</p>
-        <p class="formula accent">sections = ceil(headcount ÷ class size)</p>
+        <p class="formula">headcount = mean of 1,000 draws</p>
+        <p class="formula accent">sections = ceil(P80 ÷ class size)</p>
         <ul>
-          <li>Each student gets a probability p per course from eight ordered rules and a credit-cap walk.</li>
-          <li>Every probability is stored with the rule that set it, so each number can be questioned.</li>
+          <li>Each student's coming term is simulated 1,000 times (fixed seed): current courses pass or fail, prerequisites follow, each course is drawn from chances learned from past terms, then a credit-cap walk.</li>
+          <li>Every number is stored by source (on plan, behind plan, retake) with the rule lines as evidence, so each number can be questioned.</li>
           <li>The coordinator's decision is stored apart from the forecast, approved by a person and audited.</li>
           <li>Students, advisors, coordinators and administrators each see only their own views, in English and Arabic.</li>
         </ul>
@@ -78,14 +78,14 @@
       <p class="caption">Coordinator: one forecast run for Fall 2026, with headcount, implied sections and incomplete courses.</p>
     </div>
     <div class="box" style="flex: 1">
-      <h2>First measurement</h2>
+      <h2>Measured on past terms</h2>
       <div class="stats">
-        <div class="stat"><b>1,790</b><span>forecast vs 2,274 registered</span></div>
-        <div class="stat"><b>0.496</b><span>weighted error</span></div>
+        <div class="stat"><b style="font-size: 0.72em; white-space: nowrap">0.296 · 0.264</b><span>weighted error, Spring and Fall 2026 (last year's seats: 0.841 · 0.740)</span></div>
+        <div class="stat"><b>3 of 4</b><span>targets met; bias about 10 to 11% low</span></div>
       </div>
-      <p style="margin-top: 4mm"><b>15 of 22</b> courses imply the same lecture sections as the registrations; <b>20 of 22</b> are within one section.</p>
+      <p style="margin-top: 4mm"><b>96.1%</b> of courses are within one lecture section of what the registrations need. The two terms are held out by agreement, not untouched.</p>
       <div class="chart"><img src="../figures/chart-wape.png" alt="Error by rule variant"></div>
-      <p class="caption">Rule variants V0 to V4 on Fall 2026. The variant was chosen on the same term, so the error is optimistic.</p>
+      <p class="caption">First engine: rule variants V0 to V4 on Fall 2026 (1,790 forecast vs 2,274 registered, error 0.496). The variant was chosen on the same term, so the error is optimistic.</p>
     </div>
   </div>
 

@@ -35,7 +35,7 @@ Measured by the rolling backtest (§10) on every registered course. They are jud
 - For target 1, both conditions apply: the pooled 40% gain, and better than baseline in every term.
 - **Judged on the 2 held-out terms** (Spring 2026, Fall 2026), so "every term" means both. The 3 tuning terms are reported separately, and rule 5 applies there (2 of 3).
 - **Intake:** targets 1–3 are reported both "as run" (intake 0) and "intake supplied", and judged on "supplied", consistent with target 4. Supplied means the real counts, which flatters the model slightly, because a real input is an estimate. The held-out terms have no new starters in the data, so the two versions are identical there.
-- **Status on the judged terms, 2026-12-20 (held-out Spring 2026 and Fall 2026; team's pre-rule numbers, to be confirmed by the official re-score): 2 of 4 targets met.** Targets 1 and 2 are met. Target 3 is not (about 0.74 pooled, just under 75%). Target 4 is not (Spring 2026 at −14.0%). Both failures come from the same under-forecast centre. On the 3 tuning terms, Fall 2024 fails targets 1–3; that is reported, not judged.
+- **Status on the judged terms (held-out Spring 2026 and Fall 2026): 3 of 4 targets met, official re-score #3 through the production path (2026-12-20; table under "Re-score #3").** Targets 1, 2 and 3 are met; target 4 (bias) is not (Spring 2026 -11.4%, Fall 2026 -9.9%, pooled -10.7%). History: 2 of 4 in re-score #1 and 3 of 4 in #2, both from the older backtest mode, now superseded. On the 3 tuning terms, Fall 2024 fails targets 1–3 in the older mode; that is reported, not judged.
 
 ## 3. Data facts (ActiveStudentsAllProg_Anonymized.xlsx)
 - **Size and span:** 70,357 rows; 1,005 students; Fall 2016 – Fall 2026. 901 students are enrolled in Fall 2026 (all programs).
@@ -144,6 +144,7 @@ For every stream, missing data defaults to 0 and is flagged on the run page. Eac
 - **Scope limit:** the held-out terms contain no cohort the model never saw. The backtest therefore says nothing about how forecasts behave when a new cohort arrives.
 
 ### In-sample results, 2026-12-20 (v5 in the team engine; reported by the team; not used for judging)
+**Superseded (2026-12-20).** This section is the earlier 7-term, in-sample measurement. It mixes two methods (Fall 2023 and Spring 2024 are not prediction runs in a real run) and came from a backtest mode that did not use the code real runs use. Do not quote it: use "Re-score #3, production path" below. The figures stay here as history only.
 The headline table comes from the v5 backtest script, scored on all registrations. It uses only what a real run has: intake 0, no offering list, all courses, Fall 2023 – Fall 2026. An automated check deletes the target term and every later term and confirms the numbers are identical; it passed in all 7 terms. **No summer term was backtested**, although v5 also runs for summer targets.
 
 | Target | v5 result (7 terms, in-sample) | Under the old pooled reading (superseded) |
