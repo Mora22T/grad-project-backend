@@ -12,10 +12,11 @@
 --   course code: part before '/' (CSCI311/ECEN432 -> CSCI311), letters and digits only, matched to course.code the
 --   same way, in the STUDENT's bylaw only (no cross-bylaw link; e.g. CSC101 for an old_cs student is skipped);
 --   one course with two codes (exact code, old_cs students only; a bylaw_2025 student's PHYS101 and SSCI301 are
---   bylaw_2025 courses): SSCI301 -> SSCI105 (Omar); CSCI201 -> CSCI102, CSCI304 -> CSCI208, CSCI404 -> CSCI305,
+--   bylaw_2025 courses): CSCI201 -> CSCI102, CSCI304 -> CSCI208, CSCI404 -> CSCI305,
 --   PHYS101 -> PHYS101C, ECEN101 -> ECEN101C (the old course table's code -> the study-plan code, stored under the
 --   study-plan code: team decision (Omar, 2026-11-28); exact and old_cs only: team decision (Omar, 2026-12-05));
 --   MATH001 -> MATH100 (the same, team decision (Omar, 2026-11-29));
+--   SSCI301 is the old-bylaw course's own code since 2026-12-21 (Omar took it as SSCI 301), so it needs no alias;
 --   both codes of one pair in one term are one enrollment (best grade kept, reported as several grades);
 --   several grades for one course in one term: best one kept (rank below), reported;
 --   letter -> status / attempt_state:
@@ -58,7 +59,6 @@ DELETE FROM reg_raw WHERE trim(concat(c02, c07)) = '';
 -- never a substring: PHYS101 is a prefix of PHYS101C)
 CREATE TEMP TABLE code_alias (bylaw_code text, raw_code text, code_norm text) ON COMMIT DROP;
 INSERT INTO code_alias (bylaw_code, raw_code, code_norm) VALUES
-  ('old_cs', 'SSCI301', 'SSCI105'),   -- one course with two names (Omar)
   ('old_cs', 'CSCI201', 'CSCI102'),   -- team decision (Omar, 2026-11-28)
   ('old_cs', 'CSCI304', 'CSCI208'),
   ('old_cs', 'CSCI404', 'CSCI305'),

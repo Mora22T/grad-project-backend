@@ -8,7 +8,7 @@
 -- PHYS 101C, ECEN 101C, CSCI 102, CSCI 208 and CSCI 305, stored under the sheet code (team decision (Omar,
 -- 2026-11-28)): the hours the table prints for the table code are the sheet code's hours. So is MATH 001,
 -- stored as MATH 100 (team decision (Omar, 2026-11-29)). Workbook-only codes without a table twin (CSCI 112,
--- ENGL 001, SSCI 105) and the 5 extract-only codes of 008 get none.
+-- ENGL 001, SSCI 301) and the 5 extract-only codes of 008 get none.
 -- Repeated track listings agree; each (course, component) is seeded once.
 INSERT INTO course_component (
   course_id, component_type, weekly_contact_hours, lab_kind, source_reference
