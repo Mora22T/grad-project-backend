@@ -32,7 +32,7 @@ The limitations are stated plainly. The explanation service is not implemented. 
 
 ## 6.5 Summary of Achievements
 
-The project delivered a working prototype that runs the full scenario on real data: it imports the registration extract with recorded batches and snapshots, forecasts the demand of every course for a chosen term, derives implied sections, lets a coordinator record and audit opening decisions, and gives students, advisors and administrators their own views. It was built with versioned migrations, 274 automated tests that pass, and continuous integration, and it keeps an explicit register of the data gaps. It contributes a rule-driven, explainable forecast for a program whose own rules and data were not covered by the tools reviewed, and a measurement of that forecast against real registrations, including what did not work.
+The project delivered a working prototype that runs the full scenario on real data: it imports the registration extract with recorded batches and snapshots, forecasts the demand of every course for a chosen term, derives implied sections, lets a coordinator record and audit opening decisions, and gives students, advisors and administrators their own views. It was built with versioned migrations, 334 automated tests that pass, and continuous integration, and it keeps an explicit register of the data gaps. It contributes a rule-driven, explainable forecast for a program whose own rules and data were not covered by the tools reviewed, and a measurement of that forecast against real registrations, including what did not work.
 
 ## 6.6 Conclusion
 

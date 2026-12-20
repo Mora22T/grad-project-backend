@@ -40,7 +40,7 @@ The main business logic is the forecast engine. It loads the students, their att
 
 ## 5.6 Database Implementation
 
-The database has 31 tables created by 27 reversible migrations and filled by 18 seed files. The seeds hold the reference data transcribed from the bylaws and the study-plan sheets: 146 courses, 132 prerequisite rows, 16 plan templates with 732 slots, and the credit limits, grade scales and standing bands of both bylaws. A seed run ends with an audit of the reference data that checks, for example, that the expected plan templates exist with the expected number of slots and that each requisite points at a course of the same bylaw. Constraints and triggers protect the data, with more than 80 check clauses and triggers that refuse a link between courses of different bylaws. The registration extract is loaded by a command-line script with two loaders; it records each run as a batch with its row counts and issues, and creates a snapshot whose hash is that of the file. Open questions about the data are kept in a data-gap register of 68 entries, of which 60 are resolved and 8 are open, instead of being filled with guesses.
+The database has 39 tables created by 33 reversible migrations and filled by 21 seed files. The seeds hold the reference data transcribed from the bylaws and the study-plan sheets: 146 courses, 132 prerequisite rows, 16 plan templates with 732 slots, and the credit limits, grade scales and standing bands of both bylaws. A seed run ends with an audit of the reference data that checks, for example, that the expected plan templates exist with the expected number of slots and that each requisite points at a course of the same bylaw. Constraints and triggers protect the data, with more than 80 check clauses and triggers that refuse a link between courses of different bylaws. The registration extract is loaded by a command-line script with two loaders; it records each run as a batch with its row counts and issues, and creates a snapshot whose hash is that of the file. Open questions about the data are kept in a data-gap register of 68 entries, of which 60 are resolved and 8 are open, instead of being filled with guesses.
 
 ## 5.7 AI Module Implementation
 
@@ -95,14 +95,14 @@ Table: {tbl:suites} Automated tests
 | Suite | Tests | What it covers |
 |---|---|---|
 | Reference-data audit | 16 | The seeded bylaws, plans and requisites, including deliberate corruptions that the audit must catch |
-| Credit and requisite rules | 25 | Credit limits, requisite types and thresholds in the database |
+| Credit and requisite rules | 26 | Credit limits, requisite types and thresholds in the database |
 | Component hours | 11 | Contact hours of course components |
-| Forecast rule functions | 23 | The ordered rules, the credit cap walk, sections, positions and class sizes, with no database |
-| API tests (14 files) | 107 | Sign-in and roles, student, advisor, coordinator and administrator routes, forecast runs, decisions, notifications, imports, class sizes and student status |
-| Front end (24 files) | 92 | Sign-in, sign-out and ended sessions, errors, coordinator pages, advisor assignments and shared pages |
-| Total | 274 | |
+| Forecast rule functions | 26 | The ordered rules, the credit cap walk, sections, positions and class sizes, with no database |
+| API tests (18 files) | 146 | Sign-in and roles, student, advisor, coordinator and administrator routes, forecast runs, decisions, notifications, imports, class sizes and student status |
+| Front end (31 files) | 109 | Sign-in, sign-out and ended sessions, errors, coordinator pages, advisor assignments and shared pages |
+| Total | 334 | |
 
-{fig:chart-tests} shows how the 274 tests are spread over the suites.
+{fig:chart-tests} shows how the 334 tests are spread over the suites.
 
 ![{fig:chart-tests} Automated tests by suite](figures/chart-tests.png)
 
@@ -138,7 +138,7 @@ No user testing with coordinators, advisors or students has been carried out, so
 
 ## 5.12 Evaluation Results
 
-The evaluation has two parts. The delivered forecast engine was replayed over past terms through the code real runs use (Chapter 4, Section 4.10.1): on the two judged terms, Spring 2026 and Fall 2026, its weighted error is 0.296 and 0.264 against 0.841 and 0.740 for last year's seats, the implied lecture sections are within one section for 96.1% of courses, and three of the four targets are met (the bias, about 10 to 11% low, is not). The first engine's single-term measurement on Fall 2026, 1,790 forecast against 2,274 registered with a weighted error of 0.496, is reported as the baseline. The system was validated by 274 automated tests, which all pass, and by the 25-step scenario on real data, which also passes. The requirements of Chapter 3 are met except FR-22, the explanation, which is not implemented, and FR-21, which is available through the API but not through a screen.
+The evaluation has two parts. The delivered forecast engine was replayed over past terms through the code real runs use (Chapter 4, Section 4.10.1): on the two judged terms, Spring 2026 and Fall 2026, its weighted error is 0.296 and 0.264 against 0.841 and 0.740 for last year's seats, the implied lecture sections are within one section for 96.1% of courses, and three of the four targets are met (the bias, about 10 to 11% low, is not). The first engine's single-term measurement on Fall 2026, 1,790 forecast against 2,274 registered with a weighted error of 0.496, is reported as the baseline. The system was validated by 334 automated tests, which all pass, and by the 25-step scenario on real data, which also passes. The requirements of Chapter 3 are met except FR-22, the explanation, which is not implemented, and FR-21, which is available through the API but not through a screen.
 
 ## 5.13 Summary
 
