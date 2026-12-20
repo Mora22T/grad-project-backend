@@ -8,6 +8,14 @@
 -- decision (Omar, 2026-11-28); one course: team decision (Omar, 2026-11-29)); the table-code rows are deleted, team
 -- decision (Omar, 2026-12-05))
 
+-- Project Management (Omar, 2026-12-21, he took it as SSCI 301): the old-bylaw course is SSCI 301, not the workbook's
+-- SSCI 105. On a database seeded before, the course is renamed in place (id kept, so enrollments, plan slots and the
+-- pool entry follow). Skipped when an old_cs SSCI 301 already exists. On a fresh database it does nothing.
+UPDATE course c SET code = 'SSCI 301', updated_at = now()
+  FROM bylaw b
+ WHERE b.id = c.bylaw_id AND b.code = 'old_cs' AND c.code = 'SSCI 105'
+   AND NOT EXISTS (SELECT 1 FROM course x WHERE x.bylaw_id = c.bylaw_id AND x.code = 'SSCI 301');
+
 -- Same-course pairs. On a database seeded before, everything the seeds wrote on a table code moves to its sheet code
 -- (requisites and components keep their ids) and the table-code course is deleted. It runs here, before the course
 -- upsert, because 009 and 016 run after this file and a course cannot be deleted while a row points at it.
@@ -312,7 +320,7 @@ FROM (VALUES
   ('old_cs', 'ENGL 001', 'Intensive English', 0, false, false, true, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, B6:D6'),
   ('old_cs', 'MATH 100', 'Pre-calculus', 0, false, false, true, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, B7:D7; same course as the old course table''s MATH 001 (p.20; 0 credits: course descriptions p.33 "(O CH)"), stored under the sheet code: team decision (Omar, 2026-11-29; BRIEF.md:151); table code deleted: team decision (Omar, 2026-12-05)'),
   ('old_cs', 'PHYS 101C', 'Physics I', 4, true, true, true, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, H6:J6; counts_in_gpa: team decision (BRIEF.md §6, 2026-11-27); counts_toward_degree, counts_toward_registration_cap: team decision (Omar, 2026-11-28): workbook codes official, same course as table twin PHYS 101; one course with the old course table''s PHYS 101 (p.19), stored under the sheet code: team decision (Omar, 2026-11-28); table code deleted: team decision (Omar, 2026-12-05)'),
-  ('old_cs', 'SSCI 105', 'Selected Topics in Social Sciences-Project Managemen', 3, true, true, true, 'CS-StudyPlan_Sep 24.xlsx, sheet Science_Intensive_Media, H42:J42; counts_in_gpa: team decision (BRIEF.md §6, 2026-11-27); counts_toward_degree, counts_toward_registration_cap: team decision (Omar, 2026-11-28): workbook codes official, same course as table twin SSCI 301'),
+  ('old_cs', 'SSCI 301', 'Project Management', 3, true, true, true, 'Student extract and track images: old-bylaw students register SSCI 301 Project Management (Omar, 2026-12-21: he took it as SSCI 301); the study-plan workbook calls it SSCI 105 "Selected Topics in Social Sciences-Project Management" (sheet Science_Intensive_Media, H42:J42); counts_in_gpa: team decision (BRIEF.md §6, 2026-11-27); counts_toward_degree, counts_toward_registration_cap: team decision (Omar, 2026-11-28)'),
   ('old_cs', 'CSCI 205', 'Introduction to Computer Systems', 3, true, true, true, 'Old CS bylaw course tables, p.20'),
   ('old_cs', 'CSCI 207', 'Fundamentals of Data Structures & Algorithms', 3, true, true, true, 'Old CS bylaw course tables, p.20'),
   ('old_cs', 'CSCI 217', 'Advanced Computer Programming and Concepts', 3, true, true, true, 'Old CS bylaw course tables, p.20'),
@@ -420,7 +428,7 @@ BEGIN
   IF (
     SELECT count(*) FROM course c JOIN bylaw b ON b.id = c.bylaw_id
     WHERE b.code = 'old_cs'
-      AND c.code IN ('CSCI 102', 'CSCI 112', 'CSCI 208', 'CSCI 305', 'ECEN 101C', 'PHYS 101C', 'SSCI 105', 'COMM 401', 'CSCI 490')
+      AND c.code IN ('CSCI 102', 'CSCI 112', 'CSCI 208', 'CSCI 305', 'ECEN 101C', 'PHYS 101C', 'SSCI 301', 'COMM 401', 'CSCI 490')
       AND c.counts_toward_degree
       AND c.counts_in_gpa
       AND c.counts_toward_registration_cap
