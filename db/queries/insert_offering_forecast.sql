@@ -17,6 +17,10 @@
 --   $15 - first_year_undefined_student_count (integer)
 --   $16 - cap_flag_unknown_student_count (integer)
 --   $17 - source_reference (text)
+--   $18 - headcount_p80 (numeric, null when the run has no prediction)
+--   $19 - headcount_low (numeric, null likewise)
+--   $20 - headcount_high (numeric, null likewise)
+--   $21 - demand_by_source (jsonb, null likewise)
 -- Returns:
 --   id (bigint)
 -- Ordering: None (single row).
@@ -38,7 +42,11 @@ INSERT INTO offering_forecast (
   null_cap_student_count,
   first_year_undefined_student_count,
   cap_flag_unknown_student_count,
-  source_reference
+  source_reference,
+  headcount_p80,
+  headcount_low,
+  headcount_high,
+  demand_by_source
 ) VALUES (
   $1::uuid,
   $2::bigint,
@@ -56,6 +64,10 @@ INSERT INTO offering_forecast (
   $14::integer,
   $15::integer,
   $16::integer,
-  $17::text
+  $17::text,
+  $18::numeric,
+  $19::numeric,
+  $20::numeric,
+  $21::jsonb
 )
 RETURNING id;

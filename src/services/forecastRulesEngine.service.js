@@ -1,18 +1,25 @@
 import { notify, termLabel, userIdsWithRole } from "./notification.service.js";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { transaction } from "../utils/transaction.js";
+import { intakeDemand, loadAdherence, validateIntake } from "./forecastIntake.service.js";
 import { AppError } from "../utils/AppError.js";
-import { sortAndPage } from "../utils/list.js";
-import { csvCell } from "./adminAudit.service.js";
+import { findRun } from "./forecastRunReads.service.js";
+import { learnedDemand, loadModelData } from "./forecastModel.service.js";
+import { predictForRun } from "./forecastPredict.service.js";
+import { logger } from "../utils/logger.js";
 import {
   FORECAST_CLASS_SIZES,
+  calculateImpliedSections,
   aggregateCourseForecast,
   applyStudentCreditCap,
   assertCutoffPrecedesTarget,
   calculateCgpa,
   calculatePassedCredits,
+  componentsForSizing,
   computeBehindPlanRates,
   countRegularSemestersBeforeTarget,
   planningPosition,
@@ -113,10 +120,16 @@ function statsForHistory(rows) {
   return result;
 }
 
+// A term type counts as "offered" only with real seats: at least 5 and 5% of the course's seats.
+// A few stray registrations (late add, data noise) must not make a Fall course a Spring course.
 function historyOfferingMap(rows) {
+  const total = new Map();
+  for (const row of rows) total.set(asId(row.course_id), (total.get(asId(row.course_id)) ?? 0) + Number(row.seat_count ?? Infinity));
   const map = new Map();
   for (const row of rows) {
     const key = asId(row.course_id);
+    const seats = Number(row.seat_count ?? Infinity);
+    if (seats < 5 || seats < 0.05 * total.get(key)) continue;
     if (!map.has(key)) map.set(key, new Set());
     map.get(key).add(normalized(row.term_type));
   }
@@ -188,7 +201,26 @@ async function loadForecastData(client, targetTermId, cutoffTermId) {
   const targetPreviousOrder = numeric(previousTermResult.rows[0]?.term_order);
   // Student standing, eligibility, and active-course state may read through the cutoff term.
   // Historical rate calculations below are deliberately strict-before-cutoff.
-  const attempts = attemptsResult.rows;
+  // Courses still in progress (blank grade) in terms between the cutoff and the target are assumed passed,
+  // so a student mid-prerequisite counts as having it. shortcut: pass assumed for all, no per-course pass
+  // rate; upgrade if the backtest shows it overshoots.
+  const pendingResult = await client.query(
+    `SELECT e.student_id, e.course_id, e.academic_term_id, t.academic_year, t.term_type,
+            (t.academic_year * 10 + CASE t.term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 WHEN 'fall' THEN 3 END) AS term_order,
+            'passed' AS attempt_state, NULL::numeric AS percentage, NULL::numeric AS final_exam_percentage,
+            NULL::varchar AS letter, c.credits, c.counts_in_gpa, c.counts_toward_degree, c.counts_toward_registration_cap
+       FROM enrollment e JOIN academic_term t ON t.id = e.academic_term_id JOIN course c ON c.id = e.course_id
+      WHERE e.attempt_state = 'active'
+        AND (t.academic_year * 10 + CASE t.term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 WHEN 'fall' THEN 3 END) > $1
+        AND (t.academic_year * 10 + CASE t.term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 WHEN 'fall' THEN 3 END) < $2
+      ORDER BY e.student_id, term_order, e.course_id`,
+    [cutoffOrder, Number(target.term_order)],
+  );
+  // Same for blank-grade courses inside the cutoff term (cutoff chosen as the term still in progress).
+  const targetOrder = Number(target.term_order);
+  const inProgressAsPassed = attemptsResult.rows.map((row) =>
+    row.attempt_state === "active" && Number(row.term_order) < targetOrder ? { ...row, attempt_state: "passed" } : row);
+  const attempts = [...inProgressAsPassed, ...pendingResult.rows];
   const templateBylaws = await client.query(
     `SELECT DISTINCT pt.bylaw_id
        FROM plan_template pt JOIN program p ON p.id=pt.program_id
@@ -353,7 +385,12 @@ function buildStudentLines(student, context) {
   const lines = [];
   for (const [courseId, { slot, course }] of candidatesByCourse) {
     const requisites = requisitesByCourse.get(courseId) ?? [];
-    const eligibility = evaluateRequisites(requisites.flat(), { passedCourseIds, courseAttemptStates, passedCredits, student });
+    // CSCI 495 "or concurrent" (old bylaw wording): the credits of this term's other sheet courses count as passed for its
+    // credit requisite. Backtest 2026-12-20: held-out mean WAPE 0.343 -> 0.326, Fall 2026 0.355 -> 0.322. Omar to confirm.
+    const concurrent = course.code === "CSCI 495"
+      ? [...candidatesByCourse.values()].filter((c) => c.course.id !== course.id).reduce((t, c) => t + Number(c.course.credits ?? 0), 0)
+      : 0;
+    const eligibility = evaluateRequisites(requisites.flat(), { passedCourseIds, courseAttemptStates, passedCredits: passedCredits + concurrent, student });
     const latestStudentTermOrder = attempts.length ? Math.max(...attempts.map((attempt) => Number(attempt.term_order))) : null;
     const targetIsNextTerm = latestStudentTermOrder != null && targetPreviousOrder != null && latestStudentTermOrder === targetPreviousOrder;
     const prereqStates = prerequisiteStateMap(requisites, latestByCourse, passedCourseIds);
@@ -435,7 +472,8 @@ function buildStudentLines(student, context) {
     remainingGraduationCredits,
   }).map((line) => ({ ...line, matchedCreditLimitId: cap.row?.id == null ? null : Number(cap.row.id) }));
   const capped = cappedAll.filter((line) => !line.isElectiveReservation);
-  return { lines: capped, noSheetDemand, graduating, cap, passedCredits, cgpa, regularSemesters,
+  const poolPicks = cappedAll.filter((line) => line.isElectiveReservation && !line.trimmedByCap).map((line) => -Number(line.courseId));
+  return { lines: capped, poolPicks, noSheetDemand, graduating, cap, passedCredits, cgpa, regularSemesters,
     capFlagUnknownFromElective: poolReservations.some((reservation) => reservation.hasUnknownCapFlag) };
 }
 
@@ -471,17 +509,90 @@ function aggregateByCourse(allLines, courseIds, courseById, bylawData, classSize
     const course = courseById.get(asId(courseId));
     if (!course) continue;
     const lines = allLines.filter((line) => asId(line.courseId) === asId(courseId));
-    const components = bylawData.get(asId(course.bylaw_id))?.components.get(asId(courseId)) ?? [];
+    const override = classSizes.overrides.get(asId(courseId));
+    const components = componentsForSizing(bylawData.get(asId(course.bylaw_id))?.components.get(asId(courseId)) ?? [], override);
     const method = lines.some((line) => line.method === "rates") ? "rates" : "simple_count";
     result.set(asId(courseId), aggregateCourseForecast(lines, components, {
       method,
-      classSizes: { ...classSizes.defaults, ...classSizes.overrides.get(asId(courseId)) },
+      classSizes: { ...classSizes.defaults, ...override },
     }));
   }
   return result;
 }
 
-export async function createForecastRun({ targetTermId, informationCutoffTermId }) {
+const TERM_ORDER_SQL = "(t.academic_year * 10 + CASE t.term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 WHEN 'fall' THEN 3 END)";
+const CS_SEATS_SQL = `FROM enrollment e JOIN academic_term t ON t.id = e.academic_term_id
+  JOIN student s ON s.id = e.student_id JOIN program p ON p.id = s.program_id AND p.code = 'CS'`;
+
+// Fallback for a sheet course the student-level rules give no demand at all (too little history for a rate, e.g.
+// CSCI 495 and COMM 401 in a spring): last year's seats in the same season, scaled by CS students enrolled in the
+// regular term before the target against the one before last year's term. Only with at least 5 seats last year.
+// The row is labelled in source_reference. shortcut: course-level count, no per-student lines.
+// Backtest 2026-12-20 (8 terms, WP withdrawn): error on all registered courses 0.528 -> 0.504, better in every term.
+// Splitting pool-box demand over member courses by past same-season seats was also tried: 0.509 with the fallback,
+// worse than the fallback alone in 5 of 8 terms (the box total itself is too low), so it was removed.
+async function lastSeasonFallback(client, courseIds, target) {
+  if (!courseIds.length) return new Map();
+  const last = await client.query("SELECT id FROM academic_term WHERE academic_year = $1 AND term_type = $2", [Number(target.academic_year) - 1, target.term_type]);
+  if (!last.rows.length) return new Map();
+  const lastOrder = (Number(target.academic_year) - 1) * 10 + ({ spring: 1, summer: 2, fall: 3 }[normalized(target.term_type)]);
+  const enrolledBefore = async (order) => Number((await client.query(
+    `SELECT count(DISTINCT e.student_id)::int AS n ${CS_SEATS_SQL}
+      WHERE e.academic_term_id = (SELECT t.id FROM academic_term t WHERE t.term_type <> 'summer' AND ${TERM_ORDER_SQL} < $1
+                                   ORDER BY ${TERM_ORDER_SQL} DESC LIMIT 1)`, [order])).rows[0].n);
+  const then = await enrolledBefore(lastOrder);
+  const scale = then ? await enrolledBefore(Number(target.term_order)) / then : 1;
+  const { rows } = await client.query(
+    `SELECT e.course_id::text AS c, count(*)::int AS n ${CS_SEATS_SQL}
+      WHERE e.academic_term_id = $1 AND e.course_id = ANY($2::bigint[]) GROUP BY 1 HAVING count(*) >= 5`,
+    [last.rows[0].id, courseIds]);
+  return new Map(rows.map((r) => [r.c, r.n * scale]));
+}
+
+// Share of the learned prediction in each course's number (the rest comes from the sheet rules). Backtest 2026-12-20,
+// 8 terms, error on all registered courses: rules 0.504, prediction alone 0.510, 50/50 0.475 (better than rules in 6 of
+// 8 terms; sections within one 91% -> 93%). Same-season weighting gave 0.473 (noise), so it is not used.
+export const LEARNED_WEIGHT = 0.5;
+
+export const PREDICT_SOURCE = "prediction v5";
+export const NO_OUTSIDE_LABEL = "without students missing a prerequisite";
+export const NO_ABOVE_CAP_LABEL = "without registrations above the credit cap";
+
+// The code a run was made with, stored in its label so a second run can be compared with it (a seed reproduces a run
+// only within one version of the code). GIT_COMMIT wins; else the checkout's HEAD; else "unknown".
+let codeVersionCache;
+export function codeVersion() {
+  if (codeVersionCache === undefined) {
+    try { codeVersionCache = process.env.GIT_COMMIT?.slice(0, 12) || execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: path.dirname(fileURLToPath(import.meta.url)), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+    catch { codeVersionCache = "unknown"; }
+  }
+  return codeVersionCache;
+}
+
+// One course row from the prediction. Intake lines for starters before the target (adherence, forecastIntake) are not
+// in the prediction, so they are added on top. The rules' student lines stay stored as evidence; the number is the
+// prediction's. Sections are sized on P80.
+function predictedRow(c, aggregate, lines, courseId) {
+  const extra = lines.filter((line) => line.intake && asId(line.courseId) === courseId).reduce((sum, line) => sum + Number(line.p), 0);
+  const round = (v) => Number(Math.max(0, v).toFixed(2));
+  const bySource = Object.fromEntries(Object.entries(c?.bySource ?? {}).filter(([, v]) => v >= 0.005).map(([k, v]) => [k, round(v)]));
+  if (extra > 0) bySource.new_intake = round((bySource.new_intake ?? 0) + extra);
+  return {
+    headcount: round((c?.mean ?? 0) + extra),
+    p80: round((c?.p80 ?? 0) + extra),
+    low: round((c?.low ?? 0) + extra),
+    high: round(Math.max((c?.high ?? 0) + extra, (c?.low ?? 0) + extra)),
+    bySource,
+  };
+}
+
+export const FALLBACK_SOURCE = "phase1-baseline v1; last-season fallback (no student-level demand)";
+
+export async function createForecastRun({ targetTermId, informationCutoffTermId, expectedIntake = [], fallback = true, learnedWeight = LEARNED_WEIGHT, predict = true, includeOutsidePrerequisites = true, includeAboveCapExceptions = true }) {
+  // Phase times of every run are logged: one run of 2026-12-20 took 90 s and could not be reproduced (15-26 s since).
+  const started = Date.now();
+  const phases = {};
+  const lap = (name) => { phases[name] = Date.now() - started - Object.values(phases).reduce((a, b) => a + b, 0); };
   const result = await transaction(async (client) => {
     const data = await loadForecastData(client, targetTermId, informationCutoffTermId);
     const { target, students, attemptsByStudent, perBylaw, historicalByBylaw, courseById, targetPreviousOrder, behindRates } = data;
@@ -495,6 +606,7 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
     const allLines = [];
     let noSheetDemandStudentCount = 0;
     let electiveCapFlagUnknownStudentCount = 0;
+    const poolHeadcount = new Map();
     for (const student of students) {
       const studentAttempts = (attemptsByStudent.get(asId(student.student_id)) ?? []).filter((attempt) => asId(attempt.course_id) && asId(attempt.course_id) !== "null");
       const bylawData = perBylaw.get(asId(student.bylaw_id));
@@ -504,10 +616,63 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
       if (built.noSheetDemand) noSheetDemandStudentCount += 1;
       if (built.capFlagUnknownFromElective) electiveCapFlagUnknownStudentCount += 1;
       allLines.push(...built.lines);
+      for (const poolId of built.poolPicks) poolHeadcount.set(String(poolId), (poolHeadcount.get(String(poolId)) ?? 0) + 1);
     }
+    lap("rules_ms");
+    const intake = await validateIntake(client, expectedIntake, target);
+    // Prediction (core logic v5, forecastPredict.service.js) when the target is the term right after the newest
+    // registrations; null otherwise (further ahead), and the run keeps the rules-and-learned mix below.
+    const startsInTarget = (start) => String(start.id) === String(target.id) && start.bylaw === "old_cs";
+    const prediction = predict ? await predictForRun(client, {
+      target: { academic_year: Number(target.academic_year), term_type: normalized(target.term_type) },
+      cutoffOrder: Number(data.cutoff.term_order),
+      intake: intake.filter(startsInTarget).reduce((sum, start) => sum + Number(start.count), 0),
+      includeOutside: includeOutsidePrerequisites,
+      includeAboveCap: includeAboveCapExceptions,
+    }) : null;
+    lap("prediction_ms");
+    const demand = await intakeDemand(client, prediction ? intake.filter((start) => !startsInTarget(start)) : intake, target, await loadAdherence(client, Number(data.cutoff.term_order)), perBylaw);
+    allLines.push(...demand.lines);
+    for (const [poolId, count] of demand.pools) poolHeadcount.set(poolId, (poolHeadcount.get(poolId) ?? 0) + count);
 
+    // A course owed from another season's sheet slot (behind plan) that history shows offered in this season gets a row
+    // too: students take CSCI 495 (a Fall sheet course) in Spring. Without this its demand was computed and dropped.
+    for (const line of allLines) if (!line.synthetic && line.p > 0) targetCourseIds.add(asId(line.courseId));
+    const fallbackIds = new Set();
+    if (fallback && !prediction) {
+      const withDemand = new Set(allLines.filter((line) => line.p > 0).map((line) => asId(line.courseId)));
+      const sheetIds = new Set([...perBylaw.values()].flatMap((d) => d.slots.filter((s) => s.course_id != null).map((s) => asId(s.course_id))));
+      const counts = await lastSeasonFallback(client, [...sheetIds].filter((id) => !withDemand.has(id)), target);
+      for (const [courseId, p] of counts) {
+        allLines.push({ courseId: Number(courseId), p, isUnresolved: false, method: "simple_count", synthetic: true });
+        targetCourseIds.add(courseId);
+        fallbackIds.add(courseId);
+      }
+    }
+    // Prediction: the sheet rules above give one number per course; the learned model (forecastModel.service.js: the
+    // same hard rules, then each student's chance learned from past terms) gives another; the row is the weighted mix.
+    // Stored student lines stay the rules' lines (evidence); hand-entered intake is added in full, not mixed.
+    const rulesByCourse = new Map();
+    for (const line of allLines) if (!line.isUnresolved && line.p > 0) rulesByCourse.set(asId(line.courseId), (rulesByCourse.get(asId(line.courseId)) ?? 0) + Number(line.p));
+    let learned = null;
+    let sizingLines = allLines;
+    if (learnedWeight > 0 && !prediction) {
+      learned = learnedDemand(await loadModelData(client), target, data.cutoff).byCourse;
+      for (const [id, h] of learned) if (h > 0 && courseById.has(id)) targetCourseIds.add(id);
+      sizingLines = [
+        ...allLines.map((line) => (line.intake || line.p == null ? line : { ...line, p: Number(line.p) * (1 - learnedWeight) })),
+        ...[...learned].map(([id, h]) => ({ courseId: Number(id), p: h * learnedWeight, isUnresolved: false, method: "rates", synthetic: true })),
+      ];
+    }
+    if (prediction) for (const [id, c] of prediction.courses) if (c.mean >= 0.5 && courseById.has(id)) targetCourseIds.add(id);
+    const sourceOf = (courseId) => {
+      if (prediction) return `${PREDICT_SOURCE}; seed ${prediction.seed}, ${prediction.draws} draws${prediction.includeOutside ? "" : `; ${NO_OUTSIDE_LABEL}`}${prediction.includeAboveCap ? "" : `; ${NO_ABOVE_CAP_LABEL}`}; code ${codeVersion()}`;
+      const base = fallbackIds.has(courseId) ? FALLBACK_SOURCE : "phase1-baseline v1";
+      if (!learned) return base;
+      return `${base}; ${Math.round(learnedWeight * 100)}% learned prediction (rules ${(rulesByCourse.get(courseId) ?? 0).toFixed(1)}, prediction ${(learned.get(courseId) ?? 0).toFixed(1)})`;
+    };
     const classSizes = await loadClassSizes(client);
-    const aggregates = aggregateByCourse(allLines, targetCourseIds, courseById, perBylaw, classSizes);
+    const aggregates = aggregateByCourse(sizingLines, targetCourseIds, courseById, perBylaw, classSizes);
     const forecastRunId = randomUUID();
     const forecastIds = new Map();
     const insertForecastSql = await sql("insert_offering_forecast.sql");
@@ -516,30 +681,35 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
       const course = courseById.get(courseId);
       if (!course) continue;
       const aggregate = aggregates.get(courseId);
+      const predicted = prediction ? predictedRow(prediction.courses.get(courseId), aggregate, sizingLines, courseId) : null;
       const inserted = await client.query(insertForecastSql, [
         forecastRunId,
         targetTermId,
         course.id,
         informationCutoffTermId,
-        aggregate.method,
-        aggregate.predicted_headcount,
+        predicted ? "rates" : aggregate.method,
+        predicted?.headcount ?? aggregate.predicted_headcount,
         aggregate.lecture_class_size,
         aggregate.tutorial_class_size,
         aggregate.lab_class_size,
-        aggregate.implied_lecture_sections,
-        aggregate.implied_tutorial_sections,
-        aggregate.implied_lab_sections,
+        predicted ? calculateImpliedSections(predicted.p80, aggregate.lecture_class_size) : aggregate.implied_lecture_sections,
+        predicted ? calculateImpliedSections(predicted.p80, aggregate.tutorial_class_size) : aggregate.implied_tutorial_sections,
+        predicted ? calculateImpliedSections(predicted.p80, aggregate.lab_class_size) : aggregate.implied_lab_sections,
         aggregate.unresolved_pair_count,
         aggregate.null_cap_student_count,
         aggregate.first_year_undefined_student_count,
         aggregate.cap_flag_unknown_student_count,
-        "phase1-baseline v1",
+        sourceOf(courseId),
+        predicted?.p80 ?? null,
+        predicted?.low ?? null,
+        predicted?.high ?? null,
+        predicted ? JSON.stringify(predicted.bySource) : null,
       ]);
       forecastIds.set(courseId, Number(inserted.rows[0].id));
     }
     for (const line of allLines) {
       const forecastId = forecastIds.get(asId(line.courseId));
-      if (!forecastId) continue;
+      if (!forecastId || line.synthetic) continue;
       await client.query(insertLineSql, [
         forecastId,
         line.studentId,
@@ -551,6 +721,13 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
         line.matchedCreditLimitId,
       ]);
     }
+    for (const start of intake) {
+      await client.query("INSERT INTO forecast_run_intake (forecast_run_id, start_term_id, student_count, bylaw_code) VALUES ($1, $2, $3, $4)", [forecastRunId, start.id, start.count, start.bylaw]);
+    }
+    for (const [poolId, count] of poolHeadcount) {
+      await client.query("INSERT INTO forecast_pool_line (forecast_run_id, elective_pool_id, predicted_headcount) VALUES ($1, $2, $3)", [forecastRunId, poolId, Number(count.toFixed(2))]);
+    }
+    lap("store_ms");
     const when = target;
     await notify(client, await userIdsWithRole(client, "coordinator"), {
       type: "forecast_ready",
@@ -566,6 +743,8 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
       electiveCapFlagUnknownStudentCount,
     };
   });
+  lap("commit_ms");
+  logger.info({ forecastRunId: result.forecast_run_id, ms: Date.now() - started, ...phases }, "forecast run timing");
   // Read back after the commit, in the same shape as the run list.
   const run = await findRun(result.forecast_run_id);
   return {
@@ -585,233 +764,3 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId 
 
 // One row per run. A run exists only once its transaction committed, so its status is
 // always "completed". Who started it and the no-template count are not stored (null).
-const RUN_ROWS = `
-  SELECT f.forecast_run_id AS id, f.forecast_run_id, f.academic_term_id::int AS academic_term_id,
-         f.information_cutoff_term_id::int AS information_cutoff_term_id,
-         'completed' AS status, min(f.source_reference) AS method_label,
-         NULL::text AS started_by_name, min(f.created_at) AS started_at,
-         max(f.created_at) AS finished_at, count(*)::int AS course_count,
-         count(*) FILTER (WHERE f.is_incomplete)::int AS incomplete_course_count,
-         NULL::int AS students_without_template, NULL::text AS error_message,
-         t.term_type, t.academic_year, ct.term_type AS cutoff_term_type,
-         ct.academic_year AS cutoff_academic_year
-    FROM offering_forecast f
-    JOIN academic_term t ON t.id = f.academic_term_id
-    JOIN academic_term ct ON ct.id = f.information_cutoff_term_id`;
-const RUN_GROUP = `
-   GROUP BY f.forecast_run_id, f.academic_term_id, f.information_cutoff_term_id,
-            t.term_type, t.academic_year, ct.term_type, ct.academic_year`;
-
-async function db() {
-  return (await import("../config/db.js")).pool;
-}
-
-async function findRun(runId) {
-  const { rows } = await (await db()).query(
-    `${RUN_ROWS} WHERE f.forecast_run_id = $1::uuid ${RUN_GROUP}`,
-    [runId],
-  );
-  return rows[0] ?? null;
-}
-
-// GET /api/forecast-runs?termId=: the target term's runs, newest first, one page.
-export async function listForecastRuns({ termId, page, page_size }) {
-  const { rows } = await (await db()).query(
-    `${RUN_ROWS} WHERE f.academic_term_id = $1 ${RUN_GROUP} ORDER BY min(f.created_at) DESC`,
-    [termId],
-  );
-  const start = (page - 1) * page_size;
-  return { items: rows.slice(start, start + page_size), total: rows.length, page, page_size };
-}
-
-// The latest decision for each course of the term, keyed by course id.
-async function decisionsFor(termId) {
-  const { rows } = await (await db()).query(
-    `SELECT id::int AS id, course_id::int AS course_id, lecture_open, tutorial_open, lab_open,
-            decision_notes, approved_by_name, approved_at
-       FROM offering_decision WHERE academic_term_id = $1`,
-    [termId],
-  );
-  return new Map(rows.map((row) => [row.course_id, row]));
-}
-
-const decided = (decision) =>
-  decision != null &&
-  [decision.lecture_open, decision.tutorial_open, decision.lab_open].some((flag) => flag !== null);
-
-const COURSE_ROWS = `
-  SELECT f.id::int AS offering_forecast_id, f.forecast_run_id,
-         f.academic_term_id::int AS academic_term_id,
-         f.information_cutoff_term_id::int AS information_cutoff_term_id,
-         f.course_id::int AS course_id, c.code AS course_code, c.title AS course_title,
-         c.credits, b.code AS bylaw_code, f.method, f.predicted_headcount,
-         f.lecture_class_size, f.tutorial_class_size, f.lab_class_size,
-         f.implied_lecture_sections, f.implied_tutorial_sections, f.implied_lab_sections,
-         f.unresolved_pair_count, f.null_cap_student_count,
-         f.first_year_undefined_student_count, f.cap_flag_unknown_student_count,
-         f.is_incomplete, f.source_reference, f.created_at,
-         COALESCE((SELECT array_agg(DISTINCT l.rule_number ORDER BY l.rule_number)
-                     FROM forecast_line l
-                    WHERE l.offering_forecast_id = f.id AND l.rule_number IS NOT NULL), '{}') AS rule_numbers
-    FROM offering_forecast f
-    JOIN course c ON c.id = f.course_id
-    JOIN bylaw b ON b.id = c.bylaw_id`;
-
-export const COURSE_SORT_FIELDS = [
-  "course_code",
-  "course_title",
-  "bylaw_code",
-  "predicted_headcount",
-  "unresolved_pair_count",
-];
-
-// GET /api/forecast-runs/:runId/courses: one page of the run's course rows, with the
-// coordinator's decision for the same course and term. Null when the run does not exist.
-export async function listForecastCourses(runId, filters) {
-  const { rows } = await (await db()).query(
-    `${COURSE_ROWS} WHERE f.forecast_run_id = $1::uuid ORDER BY b.code, c.code`,
-    [runId],
-  );
-  if (!rows.length) return null;
-  const decisions = await decisionsFor(rows[0].academic_term_id);
-  const text = (filters.q ?? "").toLowerCase();
-  const items = rows
-    .map((row) => {
-      const decision = decisions.get(row.course_id) ?? null;
-      return {
-        ...row,
-        predicted_headcount_number: Number(row.predicted_headcount),
-        decision_status: decided(decision) ? "decided" : "pending",
-        decision,
-      };
-    })
-    .filter(
-      (row) =>
-        (!text ||
-          row.course_code.toLowerCase().includes(text) ||
-          row.course_title.toLowerCase().includes(text)) &&
-        (!filters.bylaw_code || row.bylaw_code === filters.bylaw_code) &&
-        (!filters.method || row.method === filters.method) &&
-        (filters.is_incomplete === undefined || row.is_incomplete === filters.is_incomplete) &&
-        (!filters.decision_status || row.decision_status === filters.decision_status) &&
-        (filters.has_unresolved === undefined ||
-          row.unresolved_pair_count > 0 === filters.has_unresolved),
-    );
-  // Headcount is numeric text from pg; sort it as a number.
-  const sortField = filters.sort.replace(/^-/, "");
-  const sortable = items.map((row) =>
-    sortField === "predicted_headcount"
-      ? { ...row, predicted_headcount: row.predicted_headcount_number }
-      : row,
-  );
-  const sorted = sortAndPage(sortable, filters, COURSE_SORT_FIELDS);
-  const byId = new Map(items.map((row) => [row.offering_forecast_id, row]));
-  return {
-    ...sorted,
-    items: sorted.items.map((row) => {
-      const { predicted_headcount_number: _n, ...original } = byId.get(row.offering_forecast_id);
-      return original;
-    }),
-  };
-}
-
-// GET /api/forecast-runs/:runId/courses/:courseId: one course's aggregates by rule, with
-// no student ids (evidence-format.md). Null when the course is not in the run.
-export async function getForecastCourseDetail(runId, courseId) {
-  const pool = await db();
-  const { rows } = await pool.query(
-    `${COURSE_ROWS} WHERE f.forecast_run_id = $1::uuid AND f.course_id = $2`,
-    [runId, courseId],
-  );
-  const row = rows[0];
-  if (!row) return null;
-  const [rules, unresolved, components, decisions] = await Promise.all([
-    pool.query(
-      `SELECT rule_number, count(*)::int AS line_count,
-              count(*) FILTER (WHERE trimmed_by_cap)::int AS trimmed_by_cap_count
-         FROM forecast_line WHERE offering_forecast_id = $1 AND NOT is_unresolved
-        GROUP BY rule_number ORDER BY rule_number`,
-      [row.offering_forecast_id],
-    ),
-    pool.query(
-      `SELECT unresolved_reason, count(*)::int AS line_count FROM forecast_line
-        WHERE offering_forecast_id = $1 AND is_unresolved
-        GROUP BY unresolved_reason ORDER BY unresolved_reason`,
-      [row.offering_forecast_id],
-    ),
-    pool.query(
-      `SELECT component_type, weekly_contact_hours, lab_kind FROM course_component
-        WHERE course_id = $1 ORDER BY component_type`,
-      [courseId],
-    ),
-    decisionsFor(row.academic_term_id),
-  ]);
-  const { rule_numbers: _ruleNumbers, ...forecast } = row;
-  return {
-    ...forecast,
-    course: {
-      id: row.course_id,
-      code: row.course_code,
-      title: row.course_title,
-      credits: row.credits,
-      bylaw_code: row.bylaw_code,
-    },
-    components: components.rows,
-    by_rule: rules.rows,
-    unresolved_reasons: unresolved.rows,
-    line_count_total:
-      rules.rows.reduce((sum, r) => sum + r.line_count, 0) +
-      unresolved.rows.reduce((sum, r) => sum + r.line_count, 0),
-    trimmed_by_cap_total: rules.rows.reduce((sum, r) => sum + r.trimmed_by_cap_count, 0),
-    decision: decisions.get(row.course_id) ?? null,
-  };
-}
-
-const EXPORT_COLUMNS = [
-  "run_id", "run_created_at", "target_term_year", "target_term_type", "cutoff_term_year",
-  "cutoff_term_type", "course_code", "course_title", "credits", "bylaw_code", "method",
-  "predicted_headcount", "lecture_class_size", "tutorial_class_size", "lab_class_size",
-  "implied_lecture_sections", "implied_tutorial_sections", "implied_lab_sections",
-  "unresolved_pair_count", "null_cap_student_count", "first_year_undefined_student_count",
-  "cap_flag_unknown_student_count", "is_incomplete", "lines_rule_1", "lines_rule_2",
-  "lines_rule_3", "lines_rule_4", "lines_rule_5", "lines_rule_6", "lines_unresolved",
-  "lines_trimmed_by_cap", "source_reference",
-];
-
-// GET /api/forecast-runs/export: every course row of the term's runs (or one run), newest run
-// first, all result columns plus the pair-line counts per rule. No student ids (evidence-format.md).
-export async function exportForecastCsv({ termId, runId }) {
-  const { rows } = await (await db()).query(
-    `SELECT f.forecast_run_id AS run_id, f.created_at AS run_created_at,
-            t.academic_year AS target_term_year, t.term_type AS target_term_type,
-            ct.academic_year AS cutoff_term_year, ct.term_type AS cutoff_term_type,
-            c.code AS course_code, c.title AS course_title, c.credits, b.code AS bylaw_code,
-            f.method, f.predicted_headcount, f.lecture_class_size, f.tutorial_class_size,
-            f.lab_class_size, f.implied_lecture_sections, f.implied_tutorial_sections,
-            f.implied_lab_sections, f.unresolved_pair_count, f.null_cap_student_count,
-            f.first_year_undefined_student_count, f.cap_flag_unknown_student_count,
-            f.is_incomplete,
-            count(*) FILTER (WHERE l.rule_number = 1) AS lines_rule_1,
-            count(*) FILTER (WHERE l.rule_number = 2) AS lines_rule_2,
-            count(*) FILTER (WHERE l.rule_number = 3) AS lines_rule_3,
-            count(*) FILTER (WHERE l.rule_number = 4) AS lines_rule_4,
-            count(*) FILTER (WHERE l.rule_number = 5) AS lines_rule_5,
-            count(*) FILTER (WHERE l.rule_number = 6) AS lines_rule_6,
-            count(*) FILTER (WHERE l.is_unresolved) AS lines_unresolved,
-            count(*) FILTER (WHERE l.trimmed_by_cap) AS lines_trimmed_by_cap,
-            f.source_reference
-       FROM offering_forecast f
-       JOIN academic_term t ON t.id = f.academic_term_id
-       JOIN academic_term ct ON ct.id = f.information_cutoff_term_id
-       JOIN course c ON c.id = f.course_id
-       JOIN bylaw b ON b.id = c.bylaw_id
-       LEFT JOIN forecast_line l ON l.offering_forecast_id = f.id
-      WHERE f.academic_term_id = $1 AND ($2::uuid IS NULL OR f.forecast_run_id = $2::uuid)
-      GROUP BY f.id, t.id, ct.id, c.id, b.id
-      ORDER BY f.created_at DESC, f.forecast_run_id, b.code, c.code`,
-    [termId, runId ?? null],
-  );
-  const lines = [EXPORT_COLUMNS.join(",")];
-  for (const row of rows) lines.push(EXPORT_COLUMNS.map((c) => csvCell(row[c])).join(","));
-  return `${lines.join("\n")}\n`;
-}

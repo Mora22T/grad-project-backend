@@ -1,3 +1,13 @@
+import {
+  getAdvisorIntent,
+  getIntentCounts,
+  getStudentIntent,
+  intentBodySchema,
+  intentCountsQuerySchema,
+  intentQuerySchema,
+  putAdvisorIntent,
+  putStudentIntent,
+} from "../controllers/courseIntent.controller.js";
 import { Router } from "express";
 import {
   advisorSignup,
@@ -196,6 +206,8 @@ import {
   forecastExportQuerySchema,
   getForecastRunCourseDetail,
   getForecastRunCourses,
+  getForecastRunPools,
+  getForecastRunAccuracy,
   getForecastRuns,
   getForecastExport,
   postForecastRun,
@@ -368,6 +380,12 @@ apiRouter.get(
   getAdvisorStudents,
 );
 apiRouter.get("/advisor/students/:studentId", ...advisor, getAdvisorStudent);
+// Next-term intent (2026-12-20): the student, or their assigned advisor, says which courses they will take.
+apiRouter.get("/advisor/students/:studentId/intents", ...advisor, validate({ query: intentQuerySchema }), getAdvisorIntent);
+apiRouter.put("/advisor/students/:studentId/intents", ...advisor, validate({ body: intentBodySchema }), putAdvisorIntent);
+apiRouter.get("/student/intents", ...student, validate({ query: intentQuerySchema }), getStudentIntent);
+apiRouter.put("/student/intents", ...student, validate({ body: intentBodySchema }), putStudentIntent);
+apiRouter.get("/coordinator/intents", ...coordinator, validate({ query: intentCountsQuerySchema }), getIntentCounts);
 apiRouter.get(
   "/advisor/students/:studentId/courses",
   ...advisor,
@@ -465,6 +483,18 @@ apiRouter.get(
   requireRole("coordinator"),
   validate({ query: forecastCoursesQuerySchema }),
   getForecastRunCourses,
+);
+apiRouter.get(
+  "/forecast-runs/:runId/pools",
+  authenticate,
+  requireRole("coordinator"),
+  getForecastRunPools,
+);
+apiRouter.get(
+  "/forecast-runs/:runId/accuracy",
+  authenticate,
+  requireRole("coordinator"),
+  getForecastRunAccuracy,
 );
 apiRouter.get(
   "/forecast-runs/:runId/courses/:courseId",

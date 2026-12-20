@@ -34,7 +34,7 @@ These team and doctor decisions replace older text in this document. Where a see
 
 A forecast run is a deterministic snapshot for one target term. Demand comes from the official study-plan sheets (`plan_template` / `plan_slot`), not from every course whose prerequisites a student happens to meet. The same inputs and the same ordered rules produce the same `offering_forecast` and `forecast_line` rows, aside from ids and timestamps. The run does not approve anything. A person records opening flags on `offering_decision` afterward.
 
-Headcount is an unrounded sum of remaining `p` values. Implied section counts are `ceil` of that headcount divided by the team class size stored on the row. They are not official capacity. The formula does not read `course_component.max_students` (that column stays null).
+Headcount is an unrounded sum of remaining `p` values. Implied section counts are `ceil` of that headcount divided by the team class size stored on the row. A prediction run (below, 2026-12-20) defines both differently: see "Prediction runs (core logic v5)". They are not official capacity. The formula does not read `course_component.max_students` (that column stays null).
 
 `is_evaluation_replay` exists so a later hidden-semester replay (UC4) can mark a run. Phase 1 leaves it false. No phase in this design publishes an MAE. Accuracy waits on Nile registration history that has not arrived.
 
@@ -101,7 +101,7 @@ From the Phase 1 report, section 3.9.4. For one student, one course and one targ
 
 - Carry-over (proposal by Claude, 2026-12-05, accepted by Omar; **needs Ayman's review**): besides this term's slot, a student's candidates include course slots of the same term type from the **previous** study year that the student failed or withdrew from and has not passed. They run through rules 1-6 like any slot course (rule 5 gives p = 1 when eligible). A course never attempted is not carried over (mostly a data gap), and neither are older years. Measured on Fall 2026 against the registrations in the extract (CS students, cutoff Summer 2026): forecast 1,535 vs 2,274 registered, weighted error 0.561 without it; 1,796 and 0.495 with it. Two wider variants were worse (0.511 with two years, 0.551 with all earlier years that were attempted). The registrations are the ground truth only for students on a plan, so this is not an accuracy claim.
 - Behind-plan rate (proposal by Claude, 2026-12-05; **needs Ayman's review and Omar's decision**, it changes what rule 7 excludes): an eligible course on the student's sheet in an **earlier** study year, in **any** term type (round 2, 2026-12-05: students take such courses in the other term too), that the student **never attempted**, is a candidate with p = the past rate at which such students registered. The rate is per course: over past terms of the target's type up to the cutoff, among students enrolled in the previous regular term, owed pairs that registered / owed pairs, where a pair is owed only if the student met the course's requisites at that time; no rate (no demand) under 30 owed pairs. It is stored as rule 5 with reason `behind_plan_rate` and method `rates`. Behind-plan courses walk the credit cap after the sheet courses (the cap counts full credits, not p). Courses placed through elective or general-education pools have no slot course and get no rate. Replay of four past terms on a copy of the real data (weighted error over forecast courses, mean): 0.527 -> 0.518; bias -0.278 -> -0.252; every term improved (Fall 2026 0.496 -> 0.487, Spring 2026 0.738 -> 0.730). Small: most missing demand is elective/general-education pools and the 99-credit rule on CSCI 495. Track and paths were inferred from the whole history, so past-term replays are slightly optimistic; not an accuracy claim. Round 2 (any term type, rate conditioned on eligibility) was measured together with the ENGL102 path rule and WP as passed, not alone: replays tune mean 0.319 -> 0.281, held-out 0.443 -> 0.385 (see the backtest section once `forecast:backtest` is merged).
-- Rule 3 fires only on a known failure. A withdrawal (`W`, `WF`) is not a failure and an incomplete is unresolved, so neither fires it. There is no maximum number of attempts.
+- Rule 3 fires only on a known failure. A withdrawal (`W`, `WP`, `WF`) is not a failure and an incomplete is unresolved, so neither fires it. There is no maximum number of attempts.
 - Rule 6: a passed, finished prerequisite contributes 1; a failed one contributes 0 (rule 3 has already fired). Treating OR groups as independent is an assumption.
 - Rates (old bylaw only): passes ÷ attempts for the same course code and bylaw, over attempts strictly before the information cutoff. Withdrawn and incomplete attempts count as attempts, not failures. Fewer than 30 attempts: no rate, `simple_count`, history marked thin. The 30 is a project choice, not a Nile rule.
 - Under the 2025 bylaw no rate is computed, so rules 4 and 6 do not apply and p is 0 or 1, apart from an unresolved repeat.
@@ -139,7 +139,7 @@ The explanation service writes none of these tables.
 | Course | `course` | Code and title for that bylaw |
 | Bylaw | `bylaw.code` | `old_cs` or `bylaw_2025`. Never add the two headcounts together |
 | `method` | `offering_forecast.method` | `rates` or `simple_count` |
-| Headcount | `predicted_headcount` | Unrounded sum of remaining `p`, two decimal places (`numeric(10,2)`) |
+| Headcount | `predicted_headcount` | Unrounded sum of remaining `p`, two decimal places (`numeric(10,2)`). On a prediction run: the expected seats defined in "Prediction runs (core logic v5)" |
 | Implied lecture / tutorial / lab | `implied_*_sections` | Integer, or "—" when null. Old courses have no `course_component` rows, so all three are null and the headcount still shows |
 | Incomplete | `is_incomplete` plus the four counts | Badge when `is_incomplete` is true, with every count that is greater than 0 |
 | Decision status | `offering_decision` for that course and term | Separate from the forecast row. Empty until a coordinator saves flags |
@@ -181,6 +181,30 @@ The table stores three yes/no flags. It does not store section counts, and the c
 | MAE | Not computed and not displayed. The Table 11 evaluation row is blocked on Nile ask 1. `is_evaluation_replay` stays false |
 | 2025 sheet demand | Seed 015 now provides four track templates and 180 slots for the printed english_1/calculus_1 path, including summer training. Two compulsory positions per track and unprinted entry paths remain unresolved; never guess those mappings (see features/db-seed-reference-data.md). 2025 courses still use `simple_count` if a run reaches them. Their headcount is never added to an old-bylaw headcount |
 | Other nulls that stay null | `max_attempts` (no limit), `min_students_to_open` (no minimum), `course_equivalence` (empty: the bylaws are never mapped). Old senior minimum (106), the old first-semester rule and training/internship counting toward the cap are now decided (see Locked decisions) |
+
+### Prediction runs (core logic v5, 2026-12-20; proposed, Ayman to review, Omar to confirm)
+
+**When.** A run is a prediction run when its target is the term right after the newest registrations (the next regular term after the last regular term with registrations, or the summer after a spring) and the history has at least 2 same-season terms with 20 or more students. Other runs keep the rules-and-learned mix. The label is `prediction v5; seed <seed>, <draws> draws`, plus `; without students missing a prerequisite` when the coordinator switched that source off.
+
+**Population.** Active old-bylaw CS students enrolled in that last regular term, plus new starters the coordinator enters for the target term (default 0).
+
+**Simulation.** One draw is one possible target term, 1,000 draws with a fixed seed (same inputs, same numbers). In each draw:
+1. Each in-progress course (registered after the cutoff, grade not read) is drawn passed or not, from the course's past pass rate adjusted by the student's CGPA.
+2. Each student continues (registers at all) with the past rate of their CGPA band and standing.
+3. Each candidate course is taken with its past rate (same season, newer years weigh more, smoothed toward the course's rate in the other season and then toward all courses), per kind: on plan, behind, ahead, retake, grade improvement, prerequisite not met, prerequisite withdrawn with WP. Rates are scaled by a level check on the last known term (capped at 0.99).
+4. The credit cap is walked in sheet order (graduating allowance kept). Students do register above it (council exceptions, or a course swapped after a withdrawal: 12% of registrants on the tuning terms), so a student whose chosen courses exceed the cap gets, per cap value (13, 19, 21), a few credits above it drawn from what students who filled that cap registered in past terms; the courses that only fit because of it are the source `above_cap_exceptions`. The coordinator can leave it out (`includeAboveCapExceptions`, default true; the run label says when it is off). The cap itself stays the rule. Open elective and general-education boxes are filled and split over member courses by past picks.
+5. Registrations outside the plan are added per course from their past rate per continuing student; new starters add the count times what the last starters of that season took.
+
+**Headcount (`predicted_headcount`).** The mean seats of a course over the draws:
+
+    headcount(c) = (1 / D) * sum over draws d of seats(c, d)
+                 = sum over students s of P(s takes c) + off-plan seats(c) + new-starter seats(c)
+
+where `P(s takes c)` is the share of draws in which student s takes c *after* the pass/fail draw and the credit cap. So it is still a sum of per-student probabilities, but they are the simulation's probabilities, not the Table 8 `p` of the stored `forecast_line` rows (those stay stored as evidence and no longer add up to the headcount). It is the mean, not the median. `demand_by_source` splits this mean by source and adds up to it.
+
+**Range and sections.** The draws carry the grade and choice randomness only, so each course's draws are widened by this method's own errors on the last two known terms, by size group. `headcount_p80` is the 80th percentile of the widened draws (never below the mean); `headcount_low` and `headcount_high` are the 10th and 90th percentiles (never above / below the mean). **Implied sections are `ceil(headcount_p80 / class size)`**: planned so demand fits in about 8 of 10 cases. The coordinator still decides what opens; there is no minimum to open.
+
+**No look-ahead.** A forecast reads nothing from its target term: `scripts/test-forecast-runs.js` deletes the target term and every later term and requires identical numbers, and `npm run forecast:v5-backtest -- --leak-check` does the same on the real data (passed in all 7 terms, 2026-12-20).
 
 ### Backtest (2026-12-05)
 
