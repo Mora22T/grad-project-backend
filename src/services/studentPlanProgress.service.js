@@ -1,6 +1,8 @@
 import { getAcademicRecord } from "./student.service.js";
 import { getStudyPlan } from "./adminStudyPlans.service.js";
 import { loadStudent } from "./studentPlan.service.js";
+import { substituteSlots } from "./slotSubstitution.js";
+import { query } from "../config/db.js";
 
 // The student's plan sheet as the admin plan grid shows it (same shape), with each slot marked by what the
 // student did: passed, registered (in the current term, no grade yet), failed, withdrawn, unresolved or not_taken
@@ -33,12 +35,40 @@ export async function studentPlanProgress(studentId) {
       byCourse.get(c.course_id).push(c);
     }
   }
+  const passedIds = new Set(
+    [...byCourse].filter(([, list]) => list.some((a) => a.attempt_state === "passed")).map(([id]) => id),
+  );
+  const acceptedRows = student.bylaw_id
+    ? (
+        await query(
+          `SELECT sac.slot_course_id::int AS slot_course_id, sac.accepted_course_id::int AS accepted_course_id
+             FROM slot_accepted_course sac JOIN course sc ON sc.id = sac.slot_course_id
+            WHERE sc.bylaw_id = $1 ORDER BY sac.slot_course_id, sac.position`,
+          [student.bylaw_id],
+        )
+      ).rows
+    : [];
+  const accepted = new Map();
+  for (const row of acceptedRows) accepted.set(row.slot_course_id, [...(accepted.get(row.slot_course_id) ?? []), row]);
+  const allSlots = [...(plan?.terms ?? []).flatMap((x) => x.slots), ...(plan?.extra_slots ?? [])];
+  const covered = substituteSlots(
+    allSlots.filter((s) => s.slot_kind === "course").map((s) => s.course_id),
+    passedIds,
+    accepted,
+  );
+  const lastOf = (id) => byCourse.get(id)?.find((a) => a.attempt_state === "passed");
   const totals = Object.fromEntries(Object.keys(RANK).map((k) => [k, 0]));
   const credits = { passed: 0, registered: 0 };
   const mark = (slot) => {
     let progress;
     if (slot.slot_kind === "course") {
       progress = courseProgress(byCourse.get(slot.course_id));
+      const by = covered.get(slot.course_id);
+      // Filled by another passed course of the slot's category: shown as passed, naming that course.
+      if (by != null && progress.status !== "passed") {
+        const a = lastOf(by);
+        progress = { status: "passed", attempts: progress.attempts, letter: a.letter ?? null, via: { course_id: by, code: a.code } };
+      }
     } else {
       const taken = slot.pool_courses
         .map((c) => ({ code: c.code, ...courseProgress(byCourse.get(c.id)) }))
@@ -59,6 +89,18 @@ export async function studentPlanProgress(studentId) {
   };
   const terms = (plan?.terms ?? []).map((t) => ({ ...t, slots: t.slots.map(mark) }));
   const extra_slots = (plan?.extra_slots ?? []).map(mark);
+  // Passed courses that fill no slot: not on the sheet, not in a pool of the sheet, not used to fill a category slot.
+  const onSheet = new Set();
+  for (const s of allSlots) {
+    if (s.slot_kind === "course") onSheet.add(s.course_id);
+    else for (const c of s.pool_courses ?? []) onSheet.add(c.id);
+  }
+  const usedAsFill = new Set(covered.values());
+  const unmatched_passed = [...passedIds]
+    .filter((id) => !onSheet.has(id) && !usedAsFill.has(id) && Number(lastOf(id).credits) > 0)
+    .map((id) => lastOf(id))
+    .map((a) => ({ course_id: a.course_id, code: a.code, title: a.title, credits: a.credits, letter: a.letter ?? null }))
+    .sort((a, b) => String(a.code).localeCompare(String(b.code)));
   return {
     has_template: Boolean(plan),
     source_sheet: student.source_sheet ?? null,
@@ -69,5 +111,6 @@ export async function studentPlanProgress(studentId) {
     counts: totals,
     terms,
     extra_slots,
+    unmatched_passed,
   };
 }

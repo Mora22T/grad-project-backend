@@ -1,6 +1,7 @@
 import { query } from "../config/db.js";
 import { AppError } from "../utils/AppError.js";
 import { getAcademicRecord } from "./student.service.js";
+import { substituteSlots } from "./slotSubstitution.js";
 import {
   applyStudentCreditCap,
   planningPosition,
@@ -169,7 +170,7 @@ export function bylawCache() {
 }
 
 async function loadBylaw(bylawId) {
-  const [courses, requisites, components, slots, pools, limits] =
+  const [courses, requisites, components, slots, pools, limits, accepted] =
     await Promise.all([
       query(
         `SELECT id::int AS id, code, title, credits, counts_toward_degree, counts_in_gpa,
@@ -226,6 +227,15 @@ async function loadBylaw(bylawId) {
          FROM credit_limit WHERE bylaw_id = $1 ORDER BY priority`,
         [bylawId],
       ),
+      query(
+        `SELECT sac.slot_course_id::int AS slot_course_id, sac.accepted_course_id::int AS accepted_course_id,
+                ac.code AS accepted_code
+           FROM slot_accepted_course sac
+           JOIN course sc ON sc.id = sac.slot_course_id
+           JOIN course ac ON ac.id = sac.accepted_course_id
+          WHERE sc.bylaw_id = $1 ORDER BY sac.slot_course_id, sac.position`,
+        [bylawId],
+      ),
     ]);
   const group = (rows, key) => {
     const map = new Map();
@@ -242,6 +252,7 @@ async function loadBylaw(bylawId) {
     slots: group(slots.rows, "plan_template_id"),
     pools: group(pools.rows, "elective_pool_id"),
     limits: limits.rows,
+    accepted: group(accepted.rows, "slot_course_id"),
   };
 }
 
@@ -390,6 +401,12 @@ export async function buildStudentPlan(
   const slots = student.plan_template_id
     ? (bylaw.slots.get(student.plan_template_id) ?? [])
     : [];
+  // Category slots (HUMA 103 ...) filled by another passed course of their list.
+  const covered = substituteSlots(
+    slots.filter((s) => s.elective_pool_id == null && s.course_id != null).map((s) => s.course_id),
+    passed,
+    bylaw.accepted,
+  );
   const seen = new Set();
   const items = [];
   let openElectiveSlots = 0;
@@ -416,6 +433,7 @@ export async function buildStudentPlan(
     if (
       slot.course_id == null ||
       passed.has(slot.course_id) ||
+      covered.has(slot.course_id) ||
       seen.has(slot.course_id)
     )
       return;
@@ -525,6 +543,7 @@ export async function buildStudentPlan(
       min_credits: cap.row?.min_credits ?? null,
     },
     evaluate,
+    covered,
     bylaw,
     offerings,
     passed,
