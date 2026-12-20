@@ -37,6 +37,8 @@ export const createForecastRunSchema = z.strictObject({
   includeAboveCapExceptions: z.boolean().default(true),
   // Courses the coordinator marks as offered in the target season, on top of what history says (prediction runs only).
   offeredCourseIds: z.array(positiveId).max(50).default([]),
+  // The coordinator's own headcount for a marked course; it replaces the model's number for that course.
+  offeredEstimates: z.array(z.object({ courseId: positiveId, headcount: z.number().min(0).max(5000) }).strict()).max(50).default([]),
 });
 
 export const forecastRunsQuerySchema = z.strictObject({

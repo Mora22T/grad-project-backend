@@ -601,7 +601,7 @@ function predictedRow(c, aggregate, lines, courseId) {
 
 export const FALLBACK_SOURCE = "phase1-baseline v1; last-season fallback (no student-level demand)";
 
-export async function createForecastRun({ targetTermId, informationCutoffTermId, expectedIntake = [], fallback = true, learnedWeight = LEARNED_WEIGHT, predict = true, includeOutsidePrerequisites = true, includeAboveCapExceptions = true, offeredCourseIds = [] }) {
+export async function createForecastRun({ targetTermId, informationCutoffTermId, expectedIntake = [], fallback = true, learnedWeight = LEARNED_WEIGHT, predict = true, includeOutsidePrerequisites = true, includeAboveCapExceptions = true, offeredCourseIds = [], offeredEstimates = [] }) {
   // Phase times of every run are logged: one run of 2026-12-20 took 90 s and could not be reproduced (15-26 s since).
   const started = Date.now();
   const phases = {};
@@ -635,6 +635,13 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
     const intake = await validateIntake(client, expectedIntake, target);
     // Courses the coordinator marks as offered in the target season (they may have no history there).
     const marked = await validateOfferedCourses(client, offeredCourseIds);
+    // A coordinator estimate only makes sense for a marked course, once per course.
+    const estimates = new Map();
+    for (const e of offeredEstimates) {
+      const id = String(e.courseId);
+      if (!marked.some((course) => String(course.id) === id) || estimates.has(id)) throw new AppError(400, "INVALID_OFFERED_ESTIMATE", "An estimate needs a marked course, once per course.");
+      estimates.set(id, Number(e.headcount));
+    }
     // Prediction (core logic v5, forecastPredict.service.js) when the target is the term right after the newest
     // registrations; null otherwise (further ahead), and the run keeps the rules-and-learned mix below.
     const startsInTarget = (start) => String(start.id) === String(target.id) && start.bylaw === "old_cs";
@@ -681,10 +688,13 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
       ];
     }
     if (prediction) for (const [id, c] of prediction.courses) if (c.mean >= 0.5 && courseById.has(id)) targetCourseIds.add(id);
+    if (prediction) for (const id of estimates.keys()) if (courseById.has(id)) targetCourseIds.add(id);
+    // Per course: a marked course with a typed number says so; one without says its number is the model's rough guess.
+    const markNote = (courseId) => (estimates.has(String(courseId)) ? `; coordinator estimate ${estimates.get(String(courseId))}` : marked.some((course) => String(course.id) === String(courseId)) ? "; marked offered, no estimate (low confidence)" : "");
     const sourceOf = (courseId) => {
-      if (prediction) return `${PREDICT_SOURCE}; seed ${prediction.seed}, ${prediction.draws} draws${prediction.includeOutside ? "" : `; ${NO_OUTSIDE_LABEL}`}${prediction.includeAboveCap ? "" : `; ${NO_ABOVE_CAP_LABEL}`}${marked.length ? `; marked offered: ${marked.map((course) => course.code).join(", ")}` : ""}; code ${codeVersion()}`;
+      if (prediction) return `${PREDICT_SOURCE}; seed ${prediction.seed}, ${prediction.draws} draws${prediction.includeOutside ? "" : `; ${NO_OUTSIDE_LABEL}`}${prediction.includeAboveCap ? "" : `; ${NO_ABOVE_CAP_LABEL}`}${marked.length ? `; marked offered: ${marked.map((course) => course.code).join(", ")}` : ""}${markNote(courseId)}; code ${codeVersion()}`;
       let base = fallbackIds.has(courseId) ? FALLBACK_SOURCE : "phase1-baseline v1";
-      if (marked.length) base += "; marked offered courses not used (not a prediction run)";
+      if (marked.length) base += "; marked offered courses and estimates not used (not a prediction run)";
       if (!learned) return base;
       return `${base}; ${Math.round(learnedWeight * 100)}% learned prediction (rules ${(rulesByCourse.get(courseId) ?? 0).toFixed(1)}, prediction ${(learned.get(courseId) ?? 0).toFixed(1)})`;
     };
@@ -698,7 +708,8 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
       const course = courseById.get(courseId);
       if (!course) continue;
       const aggregate = aggregates.get(courseId);
-      const predicted = prediction ? predictedRow(prediction.courses.get(courseId), aggregate, sizingLines, courseId) : null;
+      const typed = prediction ? estimates.get(String(courseId)) : undefined;
+      const predicted = typed !== undefined ? { headcount: typed, p80: typed, low: typed, high: typed, bySource: typed > 0 ? { coordinator_estimate: typed } : {} } : prediction ? predictedRow(prediction.courses.get(courseId), aggregate, sizingLines, courseId) : null;
       const inserted = await client.query(insertForecastSql, [
         forecastRunId,
         targetTermId,
