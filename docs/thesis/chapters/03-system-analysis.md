@@ -40,7 +40,7 @@ Table: {tbl:fr} Functional requirements
 | FR-03 | Let a coordinator start a forecast run for a chosen target term and information-cutoff term, the cutoff being earlier than the target | Implemented |
 | FR-04 | Assign each student a probability of taking each course in the target term by applying the ordered rules 0 to 7 to the plan sheet, the prerequisites and the attempt history | Implemented |
 | FR-05 | Limit each student's candidate courses by the credit cap of their bylaw, CGPA and term, including the allowance for a graduating student | Implemented |
-| FR-06 | Compute each course's headcount as the unrounded sum of the probabilities and its implied lecture, tutorial and lab sections from configured class sizes | Implemented |
+| FR-06 | Compute each course's headcount as the unrounded sum of the probabilities and its implied lecture, tutorial and lab sections from configured class sizes | Implemented in the first engine; changed in core logic v5 (mean over simulated draws, sections on the 80th percentile, Section 4.10.1) |
 | FR-07 | Store, for every student-course pair that contributes, the rule that set the probability, so a run can be inspected and reproduced | Implemented |
 | FR-08 | Mark a course forecast as incomplete when unresolved pairs or missing cap information affect it, and show missing values as empty, never as zero | Implemented |
 | FR-09 | Let a coordinator save an opening decision per course and term with notes, taking the approver from the session, and require notes when the decision contradicts the implied sections | Implemented |
