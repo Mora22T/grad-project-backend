@@ -10,7 +10,7 @@ import {
 } from "./test-api-helpers.js";
 
 const { hashPassword } = await import("../src/services/user.service.js");
-const { buildStudentPlan, whatIfLoad } =
+const { buildStudentPlan, loadOfferings, resolvePlanningTerm, whatIfLoad } =
   await import("../src/services/studentPlan.service.js");
 
 // The student's plan views on the SYN fixtures: my courses, expected offerings, one
@@ -499,4 +499,29 @@ test("custom plan: terms in order, inside the credit cap, requisites respected, 
   const owed = new Set(mine.json.items.map((i) => i.course_id));
   for (const id of seen) assert.ok(owed.has(id), `course ${id} is on the remaining list`);
   assert.equal((await call("GET", "/api/student/custom-plan", { cookie: coordCookie })).status, 403);
+});
+
+test("custom plan: a student with no registration starts at the planning term, not after it", async () => {
+  const res = await call("GET", "/api/student/custom-plan", { cookie: cookies.sheet });
+  assert.equal(res.status, 200);
+  if (res.json.registered_now.length > 0) return; // the fixture student is registered: nothing to check
+  const planning = await resolvePlanningTerm(null);
+  if (planning.term_type === "summer") return; // summers are not planned, the fall after it is first
+  const after = res.json.starts_after;
+  const next =
+    after.term_type === "fall"
+      ? { academic_year: after.academic_year + 1, term_type: "spring" }
+      : { academic_year: after.academic_year, term_type: "fall" };
+  assert.deepEqual(next, { academic_year: planning.academic_year, term_type: planning.term_type });
+});
+
+test("a run labelled as affected by the blank-cutoff bug is never the newest run students read", async () => {
+  const mark = "AFFECTED BY THE BLANK-CUTOFF BUG";
+  assert.equal((await loadOfferings(target)).run?.id, runId);
+  await pool.query("UPDATE offering_forecast SET source_reference = source_reference || $2 WHERE forecast_run_id = $1", [runId, `; ${mark}`]);
+  try {
+    assert.notEqual((await loadOfferings(target)).run?.id, runId);
+  } finally {
+    await pool.query("UPDATE offering_forecast SET source_reference = replace(source_reference, $2, '') WHERE forecast_run_id = $1", [runId, `; ${mark}`]);
+  }
 });

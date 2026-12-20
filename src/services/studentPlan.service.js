@@ -71,6 +71,10 @@ const decisionStatus = (decision, hasForecast) => {
   return hasForecast ? "not_decided" : "not_forecast";
 };
 
+// A stored run that was labelled as wrong (the blank-cutoff bug, fixed 2026-12-20) is never the newest run
+// for students and advisors; the coordinator still sees it in the run list with its label.
+const BAD_RUN_MARK = "AFFECTED BY THE BLANK-CUTOFF BUG";
+
 // The newest run for the term and, per course, its forecast row and decision.
 export async function loadOfferings(termId) {
   const runs = await query(
@@ -79,8 +83,10 @@ export async function loadOfferings(termId) {
             min(source_reference) AS method_label, count(*)::int AS course_count,
             count(*) FILTER (WHERE is_incomplete)::int AS incomplete_course_count
        FROM offering_forecast WHERE academic_term_id = $1
-      GROUP BY forecast_run_id ORDER BY min(created_at) DESC LIMIT 1`,
-    [termId],
+      GROUP BY forecast_run_id
+     HAVING NOT bool_or(source_reference LIKE '%' || $2 || '%')
+      ORDER BY min(created_at) DESC LIMIT 1`,
+    [termId, BAD_RUN_MARK],
   );
   const run = runs.rows[0]
     ? { ...runs.rows[0], academic_term_id: termId, status: "completed" }

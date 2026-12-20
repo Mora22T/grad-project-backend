@@ -35,15 +35,30 @@ const ASSUMPTIONS = [
   "no graduating allowance above the normal cap",
 ];
 
+// The term the student is registered in (blank grades), else the planning term. `registered`
+// says which: a student with no registration has not started that term, so the plan must
+// start AT it, not after it.
 async function currentTerm(record) {
   const current = record.terms.find((t) => t.courses.some((c) => c.attempt_state === "active"));
-  if (!current) return resolvePlanningTerm(null);
+  if (!current) {
+    const planning = await resolvePlanningTerm(null);
+    return planning && { ...planning, registered: false };
+  }
   const { rows } = await query(
     "SELECT id::int AS id, academic_year, term_type FROM academic_term WHERE id = $1",
     [current.term.id],
   );
-  return rows[0];
+  return { ...rows[0], registered: true };
 }
+
+// The regular term before this one, so that nextRegular(previousRegular(t)) is t. A summer is
+// not planned (no summer terms), so the plan starts at the fall after it and needs no step back.
+const previousRegular = (t) =>
+  t.term_type === "fall"
+    ? { academic_year: t.academic_year, term_type: "spring" }
+    : t.term_type === "spring"
+      ? { academic_year: t.academic_year - 1, term_type: "fall" }
+      : { academic_year: t.academic_year, term_type: t.term_type };
 
 export async function customPlan(studentId) {
   const record = await getAcademicRecord(studentId);
@@ -110,7 +125,11 @@ export async function customPlan(studentId) {
 
   const terms = [];
   const warnings = [];
-  let at = { academic_year: term.academic_year, term_type: term.term_type };
+  // Not registered in `term`: the first planned term is `term` itself (one regular semester earlier in the count).
+  const startsAtTerm = !term.registered && term.term_type !== "summer";
+  let at = startsAtTerm ? previousRegular(term) : { academic_year: term.academic_year, term_type: term.term_type };
+  const stepBack = startsAtTerm ? 1 : 0;
+  const at0 = { ...at };
   let capUnknown = false;
   for (let k = 1; queue.length && k <= MAX_TERMS && !capUnknown; k += 1) {
     at = nextRegular(at);
@@ -119,7 +138,7 @@ export async function customPlan(studentId) {
       bylawCode: student.bylaw_code,
       termType: at.term_type,
       cgpa,
-      regularSemesters: plan.planning_position.regular + k,
+      regularSemesters: plan.planning_position.regular + k - stepBack,
       firstSemester: false,
       graduating: false,
     });
@@ -163,7 +182,8 @@ export async function customPlan(studentId) {
     credits_passed: passedCredits,
     credits_expected_by_sheet: sheetBefore,
     cgpa,
-    starts_after: { academic_year: term.academic_year, term_type: term.term_type },
+    // The term before the first planned one: the registered term, or the one before the planning term.
+    starts_after: { academic_year: at0.academic_year, term_type: at0.term_type },
     registered_now: registered.map((c) => ({ course_id: c.course_id, code: bylaw.courses.get(c.course_id)?.code ?? null })),
     terms: terms.filter((t) => t.courses.length > 0),
     projected_graduation: last && { academic_year: last.academic_year, term_type: last.term_type },
