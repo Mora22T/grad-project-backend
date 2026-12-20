@@ -122,17 +122,17 @@ s.addNotes("Walk the diagram top to bottom: the browser talks only to the Node A
 
 // ---------- 5. Intelligence ----------
 s = pres.addSlide({ masterName: "CONTENT" });
-title(s, "Every number is a sum of traceable probabilities");
+title(s, "Every number traces to named groups of students");
 image(s, fig("activity-forecast.png"), 0.6, 1.45, 3.4, 5.4);
-s.addText("headcount = Σ p", { x: 4.5, y: 1.6, w: 8.2, h: 0.8, fontFace: "Courier New", fontSize: 36, bold: true, color: NAVY, margin: 0, isTextBox: true });
-s.addText("sections = ⌈ headcount ÷ class size ⌉", { x: 4.5, y: 2.45, w: 8.2, h: 0.8, fontFace: "Courier New", fontSize: 24, bold: true, color: ACCENT, margin: 0, isTextBox: true });
+s.addText("headcount = mean of 1,000 draws", { x: 4.5, y: 1.6, w: 8.2, h: 0.8, fontFace: "Courier New", fontSize: 26, bold: true, color: NAVY, margin: 0, isTextBox: true });
+s.addText("sections = ⌈ P80 ÷ class size ⌉", { x: 4.5, y: 2.45, w: 8.2, h: 0.8, fontFace: "Courier New", fontSize: 24, bold: true, color: ACCENT, margin: 0, isTextBox: true });
 bullets(s, [
-  "p comes from eight ordered rules: exclusions, history checks, then probability.",
+  "Each student's coming term is simulated 1,000 times with a fixed seed.",
+  "Current courses pass or fail, prerequisites follow, each course is drawn from chances learned from past terms.",
   "A credit-cap walk trims what a student could not register.",
-  "Rates from the program's own history only where the rules leave real doubt.",
-  "Every stored line says which rule set it; a second run reproduces every number.",
+  "Seats are stored by source (on plan, behind, retake); a second run reproduces every number.",
 ], 4.5, 3.55, 8.2, 3.2, 16);
-s.addNotes("This is the intelligent part and it is implemented. It is deliberately not a trained model: only one extract was available, the bylaws are exact rules that a model would only approximate, and the coordinator must be able to say why a number is what it is. Rates are used for the share of students who fail a course they are taking now, and for courses that become available if prerequisites in progress are passed. The explanation layer may describe a number but never compute one.");
+s.addNotes("This is the intelligent part and it is implemented. The bylaws stay exact rules (prerequisites, credit caps, the study plans); what is estimated from history is the chance that an eligible student registers and the chance that a course in progress is passed. Each student's term is simulated 1,000 times with a fixed seed; the headcount is the mean, the likely range is the 10th to 90th percentile, and sections are sized on the 80th percentile so that a bad draw does not leave students without a seat. Every number is stored by source, so the coordinator can say why it is what it is. The first engine summed probabilities from eight ordered rules; those lines are still stored as evidence. The explanation layer may describe a number but never compute one.");
 
 // ---------- 6. Live scenario ----------
 s = pres.addSlide({ masterName: "CONTENT" });
@@ -146,22 +146,22 @@ s.addNotes("Demo live here. Sign in as the coordinator, open Forecast runs, star
 
 // ---------- 7. Results ----------
 s = pres.addSlide({ masterName: "CONTENT" });
-title(s, "First measurement on real registrations");
+title(s, "Measured on past terms, with the limits");
 s.addChart(pres.charts.BAR, [{ name: "WAPE", labels: ["V0 none", "V1 all, any", "V2 all, tried", "V3 two years", "V4 previous year"], values: [0.561, 0.919, 0.551, 0.511, 0.495] }], {
   x: 0.6, y: 1.5, w: 6.6, h: 5.2, barDir: "col", chartColors: [NAVY],
-  showTitle: true, title: "Weighted error by rule variant, Fall 2026 (lower is better)", titleFontSize: 14, titleColor: INK, titleFontFace: BODY,
+  showTitle: true, title: "First engine: weighted error by rule variant, Fall 2026", titleFontSize: 14, titleColor: INK, titleFontFace: BODY,
   showValue: true, dataLabelPosition: "outEnd", dataLabelFontSize: 12, dataLabelColor: INK, dataLabelFormatCode: "0.000",
   catAxisLabelFontSize: 11, catAxisLabelColor: INK, valAxisLabelFontSize: 11, valAxisLabelColor: MUTED,
   valAxisMaxVal: 1, valAxisMinVal: 0, valGridLine: { color: RULE, size: 0.5 }, catGridLine: { style: "none" }, showLegend: false,
 });
-stat(s, 7.5, 1.5, 5.2, "1,790", "forecast against 2,274 registered; weighted error 0.496");
-stat(s, 7.5, 3.4, 5.2, "15 / 22", "courses imply the same lecture sections as the registrations (20 of 22 within one)", GREEN);
-s.addText("Variant chosen on the same term it is measured on, so the error is optimistic.", { x: 7.5, y: 5.4, w: 5.2, h: 0.9, fontFace: BODY, fontSize: 14, italic: true, color: MUTED, margin: 0, isTextBox: true });
-s.addNotes("The measurement: the engine reads only data up to Summer 2026; the reference is the Fall 2026 registrations in the same extract. V0 is before carry-over; V1 over-counted by more than 40 percent and is a negative result worth reporting; V4, carrying over courses failed or withdrawn in the previous year, was best. This is not an accuracy claim: the registrations include students off their plan, and the variant was chosen on the same term. For a coordinator the sections matter most, and the forecast gives the same lecture sections in 15 of 22 courses and within one in 20.");
+stat(s, 7.5, 1.5, 5.2, "0.296 · 0.264", "delivered engine, weighted error on Spring and Fall 2026 (last year's seats: 0.841 · 0.740)");
+stat(s, 7.5, 3.4, 5.2, "3 of 4", "targets met; sections within one for 96.1% of courses; bias about 10 to 11% low", GREEN);
+s.addText("Judged terms are held out by agreement, not untouched. Chart: the first engine, one term, variant chosen on it.", { x: 7.5, y: 5.4, w: 5.2, h: 0.9, fontFace: BODY, fontSize: 14, italic: true, color: MUTED, margin: 0, isTextBox: true });
+s.addNotes("Right: the delivered engine, replayed through the code a real run uses on past terms. On the judged terms Spring 2026 and Fall 2026 its weighted error is 0.296 and 0.264 against 0.841 and 0.740 for the same term's seats a year earlier; sections are within one for 96.1% of courses; the 80th percentile covers 78% of courses. Three of four targets are met. The fourth, bias, is not: the forecast is about 10 to 11% low. Say it that way. These terms were used when tuning, so they are held out by agreement, not untouched; no new-student cohort and no summer term were tested. Left: the first engine on Fall 2026, with the rule variants. V1 over-counted by more than 40 percent and is a negative result worth reporting; V4 was best but was chosen on the same term. Also say: a bug the first backtest could not see inflated a Spring 2027 run by about 21 percent; it is fixed and the backtest now uses the same code.");
 
 // ---------- 8. Gaps ----------
 s = pres.addSlide({ masterName: "CONTENT" });
-title(s, "Where it is right, and why it is wrong elsewhere");
+title(s, "First engine: where it was right, and why it was wrong elsewhere");
 const hdr = (t) => ({ text: t, options: { bold: true, color: WHITE, fill: { color: NAVY }, fontFace: BODY, fontSize: 14 } });
 const cell = (t, o = {}) => ({ text: t, options: { fontFace: BODY, fontSize: 14, color: INK, ...o } });
 s.addTable(
@@ -227,7 +227,7 @@ title(s, "What we would do with three more months");
 const steps = [
   ["1", "Build the explanation service", "Bylaw corpus, retrieval, generation from evidence only."],
   ["2", "Settle the open rules", "Senior-project credits, unmatched codes, class sizes."],
-  ["3", "Measure on history", "Several terms, a held-out semester, calibrated probabilities."],
+  ["3", "Measure on more history", "A summer term, a new-student cohort, the doctors' Spring 2027 numbers."],
   ["4", "Test with users", "A coordinator and an advisor, with consent."],
   ["5", "Deploy", "Production database, HTTPS, upload of the extract."],
 ];
