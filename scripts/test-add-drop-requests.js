@@ -38,7 +38,7 @@ before(async () => {
     cookies[key] = sessionCookie(await call("POST", "/api/auth/login", { body: { username: NAMES[key], password: PASSWORD } }));
   }
   studentId = (await pool.query("SELECT id::int AS id FROM student WHERE university_id = $1", [UNI])).rows[0].id;
-  cookies.student = sessionCookie(await call("POST", "/api/auth/student-login", { body: { university_id: UNI, password: helpers.STUDENT_PASSWORD } }));
+  cookies.student = sessionCookie(await call("POST", "/api/auth/student-login", { body: { university_id: UNI, password: helpers.studentPasswordFor(UNI) } }));
   // Two courses registered now (blank grade) in the student's newest term, so one can be dropped.
   await pool.query(
     `INSERT INTO enrollment (student_id, course_id, academic_term_id, status, attempt_state)

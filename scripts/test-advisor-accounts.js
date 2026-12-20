@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import {
-  STUDENT_PASSWORD,
+  studentPasswordFor,
   call,
   pool,
   sessionCookie,
@@ -10,6 +10,7 @@ import {
 } from "./test-api-helpers.js";
 
 const { hashPassword } = await import("../src/services/user.service.js");
+const { env } = await import("../src/config/env.js");
 
 // Student sign-in with the university ID, advisor signup, and advisor assignment by
 // coordinators and admins (Omar, 2026-11-29). Runs on the SYN fixtures.
@@ -76,11 +77,11 @@ after(async () => {
   await stopServer();
 });
 
-test("a student signs in with the university ID and the shared password", async () => {
+test("a student signs in with the university ID and the first password (prefix + last 4 of the ID)", async () => {
   const login = (body) => call("POST", "/api/auth/student-login", { body });
   const unknown = await login({
     university_id: "SYN-9999",
-    password: STUDENT_PASSWORD,
+    password: studentPasswordFor(LOGIN_ID),
   });
   assert.equal(unknown.status, 401);
   // A wrong or missing password gets the same answer as an unknown ID.
@@ -89,14 +90,14 @@ test("a student signs in with the university ID and the shared password", async 
   assert.equal(wrong.json.error.message, unknown.json.error.message);
   assert.equal((await login({ university_id: LOGIN_ID })).status, 400);
   assert.equal(
-    (await login({ university_id: LOGIN_ID, password: STUDENT_PASSWORD, role: "admin" }))
+    (await login({ university_id: LOGIN_ID, password: studentPasswordFor(LOGIN_ID), role: "admin" }))
       .status,
     400,
   );
 
   const first = await login({
     university_id: ` ${LOGIN_ID.toLowerCase()} `,
-    password: STUDENT_PASSWORD,
+    password: studentPasswordFor(LOGIN_ID),
   });
   assert.equal(first.status, 200);
   assert.equal(first.json.user.role, "student");
@@ -107,11 +108,11 @@ test("a student signs in with the university ID and the shared password", async 
   // The second sign-in reuses the account; the account has no password of its own.
   const second = await login({
     university_id: LOGIN_ID,
-    password: STUDENT_PASSWORD,
+    password: studentPasswordFor(LOGIN_ID),
   });
   assert.equal(second.json.user.id, first.json.user.id);
   const byPassword = await call("POST", "/api/auth/login", {
-    body: { username: first.json.user.username, password: STUDENT_PASSWORD },
+    body: { username: first.json.user.username, password: studentPasswordFor(LOGIN_ID) },
   });
   assert.equal(byPassword.status, 401);
 
@@ -120,9 +121,62 @@ test("a student signs in with the university ID and the shared password", async 
   ]);
   const inactive = await login({
     university_id: LOGIN_ID,
-    password: STUDENT_PASSWORD,
+    password: studentPasswordFor(LOGIN_ID),
   });
   assert.equal(inactive.status, 403);
+});
+
+test("each ID has its own first password; after a change only the student's own password works", async () => {
+  const login = (id, password) =>
+    call("POST", "/api/auth/student-login", { body: { university_id: id, password } });
+  const other = "SYN-0011";
+  // The last 4 characters are the whole difference between two students' passwords.
+  assert.equal(studentPasswordFor(LOGIN_ID), "Test@0010");
+  assert.equal((await login(LOGIN_ID, studentPasswordFor(other))).status, 401);
+  assert.equal((await login(other, studentPasswordFor(LOGIN_ID))).status, 401);
+  assert.equal((await login(LOGIN_ID, "test@0010")).status, 401, "case matters");
+
+  await pool.query("UPDATE app_user SET is_active = true WHERE student_id IN (SELECT id FROM student WHERE university_id = $1)", [LOGIN_ID]);
+  const first = await login(LOGIN_ID, studentPasswordFor(LOGIN_ID));
+  assert.equal(first.status, 200);
+  const cookie = sessionCookie(first);
+
+  // Changing it needs the first password as the current one; a wrong one is refused.
+  const refused = await call("PATCH", "/api/me/password", {
+    cookie,
+    body: { current_password: "Test@9999", new_password: "My-Own-Password-1" },
+  });
+  assert.equal(refused.status, 400);
+  const changed = await call("PATCH", "/api/me/password", {
+    cookie,
+    body: { current_password: studentPasswordFor(LOGIN_ID), new_password: "My-Own-Password-1" },
+  });
+  assert.equal(changed.status, 200);
+
+  assert.equal((await login(LOGIN_ID, studentPasswordFor(LOGIN_ID))).status, 401, "the first password stops working");
+  const own = await login(LOGIN_ID, "My-Own-Password-1");
+  assert.equal(own.status, 200);
+  assert.equal(own.json.user.id, first.json.user.id);
+  // Changing again uses the student's own password as the current one.
+  const again = await call("PATCH", "/api/me/password", {
+    cookie: sessionCookie(own),
+    body: { current_password: "My-Own-Password-1", new_password: "Another-Password-2" },
+  });
+  assert.equal(again.status, 200);
+  assert.equal((await login(LOGIN_ID, "Another-Password-2")).status, 200);
+});
+
+test("student sign-in answers 503 when no prefix is configured", async () => {
+  const saved = env.studentPasswordPrefix;
+  env.studentPasswordPrefix = "";
+  try {
+    const res = await call("POST", "/api/auth/student-login", {
+      body: { university_id: LOGIN_ID, password: "Test@0010" },
+    });
+    assert.equal(res.status, 503);
+  } finally {
+    env.studentPasswordPrefix = saved;
+  }
 });
 
 test("an advisor signs up, and the body cannot pick another role", async () => {
