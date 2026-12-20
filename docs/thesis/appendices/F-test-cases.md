@@ -1,6 +1,6 @@
 # Appendix F: Test Cases
 
-This appendix gives the test cases of the end-to-end scenario and a selection of the automated security and validation cases. The scenario was run on 5 December 2026 on a copy of the real database, after the registration extract had been loaded through the import pipeline, with the final code. It has 25 steps: 24 checks and one measurement of the forecast against the registrations. {tbl:e2e} lists them with the scenario, the input, the expected output, the actual output and the status. The summary of all automated suites, 274 tests, is in {tbl:suites} in Chapter 5.
+This appendix gives the test cases of the end-to-end scenario and a selection of the automated security and validation cases. The scenario was run on 5 December 2026 on a copy of the real database, after the registration extract had been loaded through the import pipeline, with the final code. It has 25 steps: 24 checks and one measurement of the forecast against the registrations. {tbl:e2e} lists them with the scenario, the input, the expected output, the actual output and the status. The summary of all automated suites, 334 tests, is in {tbl:suites} in Chapter 5.
 
 Table: {tbl:e2e} End-to-end scenario on a copy of the real data
 

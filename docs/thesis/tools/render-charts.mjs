@@ -113,7 +113,7 @@ charts["chart-tracks"] = hbars("Inferred track of the 726 Computer Science stude
 // 5 tests (Table 5.2)
 {
   const rows = table("chapters/05-implementation.md", "suites").filter((r) => r[0] !== "Total");
-  charts["chart-tests"] = hbars("Automated tests by suite", "274 tests in total; all pass on a fresh database", rows.map((r) => ({ label: r[0].replace(/ \(\d+ files\)/, ""), value: num(r[1]), color: C.navy })));
+  charts["chart-tests"] = hbars("Automated tests by suite", "334 tests in total; all pass on a fresh database", rows.map((r) => ({ label: r[0].replace(/ \(\d+ files\)/, ""), value: num(r[1]), color: C.navy })));
 }
 // 6 request times (Table 5.3)
 {

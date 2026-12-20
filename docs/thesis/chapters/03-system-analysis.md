@@ -161,7 +161,7 @@ Table: {tbl:uc09} UC-09 Assign students to an advisor
 
 ### 3.7.5 Entity Relationship Diagram
 
-The database has 31 tables, which are shown in three diagrams so that each stays readable. {fig:erd-reference} shows the reference data: a bylaw owns courses and credit limits, programs have tracks and plan templates, a plan template contains plan slots that point at courses, and courses have components (lecture, tutorial, lab) and requisites. {fig:erd-record} shows the student record and the forecast: a student has enrollments, a forecast row belongs to a course and a target term, forecast lines record the evidence per student, and an opening decision informs from a forecast row. {fig:erd-operations} shows accounts and operations: a student may have an account, an advisor may be assigned many students, and accounts receive notifications and appear in the audit log.
+The database delivered on 2026-12-05 had 31 tables, which are shown in three diagrams so that each stays readable; eight tables were added afterwards (chat messages, add/drop requests and their items, saved student plans and their slots, next-term intents, expected intake, and pool lines of a forecast run), so it now has 39, and the diagrams show the first 31. {fig:erd-reference} shows the reference data: a bylaw owns courses and credit limits, programs have tracks and plan templates, a plan template contains plan slots that point at courses, and courses have components (lecture, tutorial, lab) and requisites. {fig:erd-record} shows the student record and the forecast: a student has enrollments, a forecast row belongs to a course and a target term, forecast lines record the evidence per student, and an opening decision informs from a forecast row. {fig:erd-operations} shows accounts and operations: a student may have an account, an advisor may be assigned many students, and accounts receive notifications and appear in the audit log.
 
 ![{fig:erd-reference} Entity relationship diagram: reference data](figures/erd-reference.png)
 
@@ -171,7 +171,7 @@ The database has 31 tables, which are shown in three diagrams so that each stays
 
 ## 3.8 Database Design
 
-{tbl:tables} groups the 31 tables by purpose. The design keeps the official sources as data, not code: bylaw rules, credit limits, grade scales, study plans and requisites are rows that an administrator can inspect and that the seeds can re-create, and the engine reads them at run time [@postgresql].
+{tbl:tables} groups the 31 tables of the first delivery by purpose; the eight later tables are listed in Section 3.7.5. The design keeps the official sources as data, not code: bylaw rules, credit limits, grade scales, study plans and requisites are rows that an administrator can inspect and that the seeds can re-create, and the engine reads them at run time [@postgresql].
 
 Table: {tbl:tables} Database tables by purpose
 

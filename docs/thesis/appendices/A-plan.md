@@ -6,7 +6,7 @@ Table: {tbl:gantt} Project plan: tasks, owners, weeks and status
 | ID | Task | Owner role | Weeks | Deliverable | Status |
 |---|---|---|---|---|---|
 | M1-01 | Team setup, repo, roles, Nile asks tracker | Fullstack | 1-1 | Repository + responsibilities + data-asks tracker | Done |
-| M1-02 | Architecture + DB schema design | Backend | 1-2 | ERD + agreed 22-table schema | Done (31 tables, not 22) |
+| M1-02 | Architecture + DB schema design | Backend | 1-2 | ERD + agreed 22-table schema | Done (39 tables now, 31 at the first delivery, not 22) |
 | M1-03 | PostgreSQL implementation + migrations + CHECKs | Backend | 2-3 | Migrated PostgreSQL database | Done |
 | M1-04 | Reference data: bylaws, courses, plans, requisites | Backend | 3-4 | Seeded reference data + data_gap records | Done |
 | M1-05 | Backend foundation + auth/API shell | Fullstack | 2-4 | Backend service + authentication shell | Done |
