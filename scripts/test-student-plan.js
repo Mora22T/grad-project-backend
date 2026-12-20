@@ -11,6 +11,7 @@ import {
 
 const { hashPassword } = await import("../src/services/user.service.js");
 const { substituteSlots } = await import("../src/services/slotSubstitution.js");
+const { scheduleTerms } = await import("../src/services/customPlan.service.js");
 const { buildStudentPlan, loadOfferings, resolvePlanningTerm, whatIfLoad } =
   await import("../src/services/studentPlan.service.js");
 
@@ -542,4 +543,55 @@ test("category slots: filled by a passed accepted course, each course once, own 
   assert.deepEqual([...substituteSlots([103, 201], new Set([201]), accepted)], []);
   // Nothing passed, nothing filled.
   assert.equal(substituteSlots([103], new Set(), accepted).size, 0);
+});
+
+// The custom plan's schedule on made-up courses: seasons, summer and the credit cap.
+const course = (id, credits, season) => ({ kind: "course", course_id: id, code: `C ${id}`, title: null, credits, order: id, season });
+const plan = (queue, term, { offered = new Map(), cap = () => 19 } = {}) =>
+  scheduleTerms({
+    queue, done: new Set(), doneCredits: 0, term, startsAtTerm: false, regularBase: 4,
+    capFor: cap, eligible: () => ({ ok: true, unresolved: false }), countsToCap: () => true, offered,
+  });
+const where = (r, id) => r.terms.find((x) => x.courses.some((c) => c.course_id === id));
+
+test("schedule: a course that ran in the other season is placed there, not held for its sheet season", () => {
+  const term = { academic_year: 2026, term_type: "fall", registered: true }; // next regular term: spring 2027
+  const held = plan([course(1, 3, "fall")], term);
+  assert.deepEqual([where(held, 1).academic_year, where(held, 1).term_type], [2027, "fall"]);
+  const moved = plan([course(1, 3, "fall")], term, { offered: new Map([[1, new Set(["spring"])]]) });
+  assert.deepEqual([where(moved, 1).academic_year, where(moved, 1).term_type], [2027, "spring"]);
+});
+
+test("schedule: a summer term is used only when it finishes the plan, and is flagged if offered", () => {
+  const term = { academic_year: 2027, term_type: "spring", registered: true };
+  const offered = new Map([[1, new Set(["summer"])], [2, new Set(["summer"])], [3, new Set(["summer"])]]);
+  const cap = (at, _r, graduating) => (at.term_type === "summer" ? (graduating ? 7 : 0) : 19);
+  const finishes = plan([course(1, 3, "fall"), course(2, 3, "fall")], term, { offered, cap });
+  assert.equal(finishes.terms.length, 1);
+  assert.deepEqual([finishes.terms[0].term_type, finishes.terms[0].if_offered], ["summer", true]);
+  // More than the summer cap: nothing goes in the summer, the fall takes it all.
+  const tooMuch = plan([course(1, 3, "fall"), course(2, 3, "fall"), course(3, 3, "fall")], term, { offered, cap });
+  assert.ok(!tooMuch.terms.some((x) => x.term_type === "summer"));
+  assert.equal(tooMuch.terms.at(-1).term_type, "fall");
+  // One course that cannot run in the summer: no summer term at all.
+  const notOffered = plan([course(1, 3, "fall"), course(2, 3, "fall")], term, { offered: new Map([[1, new Set(["summer"])]]), cap });
+  assert.ok(!notOffered.terms.some((x) => x.term_type === "summer"));
+});
+
+test("schedule: summer credits stay inside the graduating cap read from the limits, every term inside its own cap", () => {
+  const term = { academic_year: 2027, term_type: "spring", registered: true };
+  const asked = [];
+  const cap = (at, regular, graduating) => {
+    asked.push({ type: at.term_type, graduating });
+    return at.term_type === "summer" ? 7 : 19;
+  };
+  const offered = new Map([[1, new Set(["summer"])], [2, new Set(["summer"])]]);
+  const r = plan([course(1, 3, "fall"), course(2, 4, "fall")], term, { offered, cap });
+  const summer = r.terms.find((x) => x.term_type === "summer");
+  assert.ok(summer && summer.credits <= summer.max_credits && summer.max_credits === 7);
+  assert.ok(asked.some((x) => x.type === "summer" && x.graduating === true), "the graduating row is asked for the summer");
+  for (const x of r.terms) assert.ok(x.credits <= x.max_credits);
+  // 3 + 5 credits do not fit a 7-credit summer: no summer term.
+  const over = plan([course(1, 3, "fall"), course(2, 5, "fall")], term, { offered, cap });
+  assert.ok(!over.terms.some((x) => x.term_type === "summer"));
 });
