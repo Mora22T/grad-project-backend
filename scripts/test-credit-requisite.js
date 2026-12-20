@@ -1011,3 +1011,68 @@ test("the 15 data gaps answered by the gen-ed and no-change decisions are resolv
     );
   }
 });
+
+// Re-running seed 001 must not undo or block rules that were edited in the app. The seed runs inside a
+// transaction that is rolled back, so the database is left as it was.
+const seed001 = await readFile(new URL("../seeds/001_bylaw-layer.sql", import.meta.url), "utf8");
+const oldDefaultCap = async () =>
+  (
+    await client.query(
+      `SELECT cl.max_credits FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
+        WHERE b.code = 'old_cs' AND cl.priority = 4`,
+    )
+  ).rows[0].max_credits;
+
+async function inRolledBackTransaction(body) {
+  await client.query("BEGIN");
+  try {
+    await body();
+  } finally {
+    await client.query("ROLLBACK");
+  }
+}
+
+test("seed 001 restores the seeded rules when no rule was ever edited in the app", async () => {
+  await inRolledBackTransaction(async () => {
+    await client.query("DELETE FROM audit_event WHERE action LIKE 'credit\\_limit.%'");
+    await client.query(
+      `UPDATE credit_limit SET max_credits = 12
+        WHERE bylaw_id = (SELECT id FROM bylaw WHERE code = 'old_cs') AND priority = 4`,
+    );
+    await client.query(seed001);
+    assert.equal(await oldDefaultCap(), 19);
+  });
+});
+
+test("seed 001 leaves edited, added and removed rules alone once a rule edit is in the audit log", async () => {
+  await inRolledBackTransaction(async () => {
+    await client.query(
+      `INSERT INTO audit_event (action, category, summary)
+       VALUES ('credit_limit.imported', 'catalog', 'seed test')`,
+    );
+    await client.query(
+      `UPDATE credit_limit SET max_credits = 12
+        WHERE bylaw_id = (SELECT id FROM bylaw WHERE code = 'old_cs') AND priority = 4`,
+    );
+    await client.query(
+      `INSERT INTO credit_limit (bylaw_id, priority, term_type, population, min_cgpa, max_cgpa,
+                                 min_cgpa_inclusive, max_cgpa_inclusive, max_credits, source_reference)
+       SELECT id, 9, 'fall_spring', 'default', 3.5, 4.0, true, true, 24, 'seed test'
+         FROM bylaw WHERE code = 'old_cs'`,
+    );
+    await client.query(
+      `DELETE FROM credit_limit
+        WHERE bylaw_id = (SELECT id FROM bylaw WHERE code = 'bylaw_2025') AND priority = 10`,
+    );
+    await client.query(seed001);
+    assert.equal(await oldDefaultCap(), 12);
+    const { rows } = await client.query(
+      `SELECT b.code, count(*)::int AS n FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
+        GROUP BY b.code ORDER BY b.code`,
+    );
+    assert.deepEqual(rows, [
+      { code: "bylaw_2025", n: 9 },
+      { code: "old_cs", n: 7 },
+    ]);
+  });
+});
