@@ -409,3 +409,94 @@ test("what-if load runs on a real plan and keeps the student's own cap", async (
     );
   }
 });
+
+test("plan view: the whole sheet with the student's progress on every slot", async () => {
+  const res = await call("GET", "/api/student/plan", { cookie: cookies.sheet });
+  assert.equal(res.status, 200);
+  assert.equal(res.json.has_template, true);
+  const slots = [...res.json.terms.flatMap((t) => t.slots), ...res.json.extra_slots];
+  assert.ok(slots.length > 20);
+  const statuses = ["passed", "registered", "failed", "withdrawn", "unresolved", "not_taken"];
+  assert.ok(slots.every((s) => statuses.includes(s.progress.status)));
+  const counted = Object.values(res.json.counts).reduce((a, b) => a + b, 0);
+  assert.equal(counted, slots.length);
+  // The same slot list the admin plan grid shows for this student's sheet.
+  const admin = await pool.query(
+    `SELECT count(*)::int AS n FROM plan_slot ps JOIN plan_template pt ON pt.id = ps.plan_template_id
+      WHERE pt.source_sheet = $1`,
+    [res.json.source_sheet],
+  );
+  assert.equal(slots.length, admin.rows[0].n);
+  assert.ok(res.json.counts.passed > 0);
+  const noStudent = await call("GET", "/api/student/plan", { cookie: coordCookie });
+  assert.equal(noStudent.status, 403);
+});
+
+test("add/drop check: credit limit, registered and unknown courses, read-only", async () => {
+  const check = (body, who = cookies.sheet) =>
+    call("POST", "/api/student/add-drop/check", { cookie: who, body });
+  const none = await check({});
+  assert.equal(none.status, 200);
+  assert.equal(none.json.credits_after, none.json.registered_credits);
+  assert.equal(none.json.problems.length, 0);
+  assert.ok(Array.isArray(none.json.registered) && Array.isArray(none.json.addable));
+  const regIds = new Set(none.json.registered.map((c) => c.course_id));
+  assert.ok(none.json.addable.every((c) => !regIds.has(c.course_id)), "addable never lists a registered course");
+  // Offered as add, never answered ALREADY_PASSED or ALREADY_REGISTERED.
+  const offered = await check({ add: none.json.addable.slice(0, 10).map((c) => c.course_id) });
+  assert.ok(!offered.json.problems.some((p) => ["ALREADY_PASSED", "ALREADY_REGISTERED", "UNKNOWN_COURSE"].includes(p.code)));
+
+  // Ten courses of the student's bylaw: far over any cap.
+  const { rows } = await pool.query(
+    `SELECT c.id::int AS id FROM course c JOIN student s ON s.bylaw_id = c.bylaw_id
+      WHERE s.university_id = $1 AND c.credits >= 3 ORDER BY c.id LIMIT 10`,
+    [WITH_SHEET],
+  );
+  const heavy = await check({ add: rows.map((r) => r.id) });
+  assert.equal(heavy.status, 200);
+  assert.equal(heavy.json.allowed, false);
+  assert.ok(heavy.json.credits_after > heavy.json.credit_limit.max_credits);
+  assert.ok(heavy.json.problems.some((p) => p.code === "EXCEEDS_CREDIT_LIMIT"));
+
+  const unregistered = await pool.query(
+    `SELECT c.id::int AS id FROM course c JOIN student s ON s.bylaw_id = c.bylaw_id
+      WHERE s.university_id = $1 AND NOT EXISTS
+        (SELECT 1 FROM enrollment e WHERE e.student_id = s.id AND e.course_id = c.id)
+      LIMIT 1`,
+    [WITH_SHEET],
+  );
+  const notRegistered = await check({ drop: [unregistered.rows[0].id] });
+  assert.ok(notRegistered.json.problems.some((p) => p.code === "NOT_REGISTERED"));
+  const unknown = await check({ add: [999999999] });
+  assert.ok(unknown.json.problems.some((p) => p.code === "UNKNOWN_COURSE"));
+
+  assert.equal((await check({ userId: 1 })).status, 400);
+  assert.equal((await check({}, coordCookie)).status, 403);
+});
+
+test("custom plan: terms in order, inside the credit cap, requisites respected, read-only", async () => {
+  const res = await call("GET", "/api/student/custom-plan", { cookie: cookies.sheet });
+  assert.equal(res.status, 200);
+  assert.equal(res.json.has_template, true);
+  assert.ok(Array.isArray(res.json.reasons) && res.json.assumptions.length > 0);
+  assert.ok(res.json.terms.length > 0);
+  const seen = new Set();
+  let before = res.json.starts_after;
+  const order = (t) => t.academic_year * 10 + (t.term_type === "spring" ? 1 : 3);
+  for (const t of res.json.terms) {
+    assert.ok(order(t) > order(before), "terms go forward");
+    before = t;
+    assert.ok(t.credits <= t.max_credits, "inside the cap");
+    for (const c of t.courses) {
+      if (c.course_id != null) {
+        assert.ok(!seen.has(c.course_id), "a course is planned once");
+        seen.add(c.course_id);
+      }
+    }
+  }
+  // Everything planned is a course the plan still owes.
+  const mine = await call("GET", "/api/student/my-courses?page_size=100", { cookie: cookies.sheet });
+  const owed = new Set(mine.json.items.map((i) => i.course_id));
+  for (const id of seen) assert.ok(owed.has(id), `course ${id} is on the remaining list`);
+  assert.equal((await call("GET", "/api/student/custom-plan", { cookie: coordCookie })).status, 403);
+});

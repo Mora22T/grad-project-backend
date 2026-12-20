@@ -1,4 +1,9 @@
+import { getSavedPlan } from "../services/studentPlanStore.service.js";
+import { createRequest, listMine, cancelMine } from "../services/addDropRequest.service.js";
 import { z } from "zod";
+import { customPlan } from "../services/customPlan.service.js";
+import { checkAddDrop } from "../services/addDropCheck.service.js";
+import { studentPlanProgress } from "../services/studentPlanProgress.service.js";
 import { getAcademicRecord } from "../services/student.service.js";
 import {
   MY_COURSE_SORTS,
@@ -79,6 +84,46 @@ export async function getMyCourses(req, res) {
   res.json(
     (await myCourses(studentOf(req), req.validatedQuery)) ?? throwIt(noTerm()),
   );
+}
+
+export const addDropSchema = z.strictObject({
+  add: z.array(id).max(10).default([]),
+  drop: z.array(id).max(10).default([]),
+});
+
+// POST /api/student/add-drop/check: read-only credit-limit check of a proposed add/drop.
+export async function checkMyAddDrop(req, res) {
+  res.json(await checkAddDrop(studentOf(req), req.body));
+}
+
+export const addDropRequestSchema = z.strictObject({
+  add: z.array(id).max(10).default([]),
+  drop: z.array(id).max(10).default([]),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const postAddDropRequest = async (req, res) =>
+  res.status(201).json(await createRequest(req, studentOf(req), req.body));
+export const getMyAddDropRequests = async (req, res) => res.json(await listMine(studentOf(req)));
+export const cancelAddDropRequest = async (req, res) => {
+  const requestId = id.safeParse(req.params.id);
+  if (!requestId.success) throw new AppError(404, "NOT_FOUND", "Unknown request.");
+  res.json(await cancelMine(req, studentOf(req), requestId.data));
+};
+
+// GET /api/student/saved-plan: the plan the advisor saved, or { saved: false }.
+export async function getMySavedPlan(req, res) {
+  res.json((await getSavedPlan(studentOf(req))) ?? { saved: false });
+}
+
+// GET /api/student/custom-plan: the student's own term-by-term plan.
+export async function getMyCustomPlan(req, res) {
+  res.json((await customPlan(studentOf(req))) ?? throwIt(noTerm()));
+}
+
+// GET /api/student/plan: the plan sheet with the student's own progress.
+export async function getMyPlan(req, res) {
+  res.json(await studentPlanProgress(studentOf(req)));
 }
 
 // GET /api/student/expected-offerings

@@ -187,6 +187,32 @@ test("another advisor's student is 403; own student has transcript and plan", as
     ).status,
     403,
   );
+  assert.equal(
+    (await get(ADVISOR_A, `/api/advisor/students/${studentId["SYN-0007"]}/plan`)).status,
+    403,
+  );
+  const sheet = await get(ADVISOR_A, `/api/advisor/students/${studentId["SYN-0005"]}/plan`);
+  assert.equal(sheet.status, 200);
+  assert.equal(sheet.json.has_template, true);
+  assert.ok(sheet.json.terms.some((t) => t.slots.some((s) => s.progress.status === "passed")));
+  const grad = (id) => get(ADVISOR_A, `/api/advisor/students/${id}/expected-graduation`);
+  assert.equal((await grad(studentId["SYN-0007"])).status, 403);
+  const eg = await grad(studentId["SYN-0005"]);
+  assert.equal(eg.status, 200);
+  assert.ok(["PROJECTED", "COURSES_UNPLACED", "CREDIT_LIMIT_UNKNOWN", "NO_PLAN"].includes(eg.json.status));
+  if (eg.json.status === "PROJECTED") {
+    assert.equal(eg.json.expected.graduation_year, eg.json.expected.academic_year);
+    assert.ok(eg.json.terms_remaining > 0 && eg.json.credits_remaining > 0);
+  }
+  const check = (id) =>
+    call("POST", `/api/advisor/students/${id}/add-drop/check`, {
+      cookie: cookies[ADVISOR_A],
+      body: {},
+    });
+  assert.equal((await check(studentId["SYN-0007"])).status, 403);
+  const ok = await check(studentId["SYN-0005"]);
+  assert.equal(ok.status, 200);
+  assert.equal(typeof ok.json.credits_after, "number");
   const own = await get(
     ADVISOR_A,
     `/api/advisor/students/${studentId["SYN-0005"]}`,

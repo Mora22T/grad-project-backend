@@ -177,10 +177,24 @@ import {
   putDecision,
 } from "../controllers/offeringDecision.controller.js";
 import {
+  getRulesTemplate,
+  postRulesImport,
+  rulesImportSchema,
+} from "../controllers/rulesImport.controller.js";
+import {
   academicData,
   expectedOfferingsQuerySchema,
   getExpectedOffering,
   getExpectedOfferings,
+  addDropSchema,
+  checkMyAddDrop,
+  getMySavedPlan,
+  addDropRequestSchema,
+  postAddDropRequest,
+  getMyAddDropRequests,
+  cancelAddDropRequest,
+  getMyCustomPlan,
+  getMyPlan,
   getMyCourses,
   getStudentDashboard,
   myCoursesQuerySchema,
@@ -223,6 +237,19 @@ import {
   getAdvisorOffering,
   getAdvisorOfferings,
   getAdvisorStudent,
+  checkAdvisorStudentAddDrop,
+  savedPlanSchema,
+  getAdvisorSavedPlan,
+  postAdvisorSavedPlan,
+  putAdvisorSavedPlan,
+  deleteAdvisorSavedPlan,
+  addDropRequestsQuerySchema,
+  addDropDecisionSchema,
+  getAddDropRequests,
+  decideAddDropRequest,
+  getAdvisorStudentCustomPlan,
+  getAdvisorStudentExpectedGraduation,
+  getAdvisorStudentPlan,
   getAdvisorStudentCourses,
   getAdvisorStudents,
 } from "../controllers/advisor.controller.js";
@@ -241,6 +268,17 @@ import {
   postNotificationRead,
   postNotificationsReadAll,
 } from "../controllers/notification.controller.js";
+import {
+  getChatContacts,
+  getChatConversations,
+  getChatMessages,
+  messagesQuerySchema,
+  postChatMessage,
+  postChatRead,
+  readSchema,
+  sendMessageSchema,
+} from "../controllers/chat.controller.js";
+import { openStream } from "../services/realtime.service.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import { authRateLimit } from "../middleware/rateLimit.js";
 import { validate } from "../middleware/validate.js";
@@ -295,6 +333,14 @@ apiRouter.get(
 apiRouter.post("/notifications/read-all", authenticate, postNotificationsReadAll);
 apiRouter.post("/notifications/:id/read", authenticate, postNotificationRead);
 apiRouter.post("/notifications/:id/dismiss", authenticate, postNotificationDismiss);
+
+// Chat: direct messages; who may write to whom is checked in the service.
+apiRouter.get("/chat/stream", authenticate, (req, res) => openStream(req.user.id, req, res));
+apiRouter.get("/chat/contacts", authenticate, getChatContacts);
+apiRouter.get("/chat/conversations", authenticate, getChatConversations);
+apiRouter.get("/chat/messages", authenticate, validate({ query: messagesQuerySchema }), getChatMessages);
+apiRouter.post("/chat/messages", authenticate, validate({ body: sendMessageSchema }), postChatMessage);
+apiRouter.post("/chat/read", authenticate, validate({ body: readSchema }), postChatRead);
 apiRouter.patch(
   "/me/onboarding",
   authenticate,
@@ -329,6 +375,23 @@ apiRouter.get(
   validate({ query: myCoursesQuerySchema }),
   getMyCourses,
 );
+apiRouter.get("/student/plan", ...student, getMyPlan);
+apiRouter.get("/student/custom-plan", ...student, getMyCustomPlan);
+apiRouter.get("/student/saved-plan", ...student, getMySavedPlan);
+apiRouter.post(
+  "/student/add-drop/check",
+  ...student,
+  validate({ body: addDropSchema }),
+  checkMyAddDrop,
+);
+apiRouter.get("/student/add-drop/requests", ...student, getMyAddDropRequests);
+apiRouter.post(
+  "/student/add-drop/requests",
+  ...student,
+  validate({ body: addDropRequestSchema }),
+  postAddDropRequest,
+);
+apiRouter.post("/student/add-drop/requests/:id/cancel", ...student, cancelAddDropRequest);
 apiRouter.get(
   "/student/expected-offerings",
   ...student,
@@ -381,6 +444,36 @@ apiRouter.get(
   getAdvisorStudents,
 );
 apiRouter.get("/advisor/students/:studentId", ...advisor, getAdvisorStudent);
+apiRouter.get("/advisor/students/:studentId/plan", ...advisor, getAdvisorStudentPlan);
+apiRouter.get("/advisor/students/:studentId/custom-plan", ...advisor, getAdvisorStudentCustomPlan);
+apiRouter.get("/advisor/students/:studentId/saved-plan", ...advisor, getAdvisorSavedPlan);
+apiRouter.post("/advisor/students/:studentId/saved-plan", ...advisor, postAdvisorSavedPlan);
+apiRouter.put(
+  "/advisor/students/:studentId/saved-plan",
+  ...advisor,
+  validate({ body: savedPlanSchema }),
+  putAdvisorSavedPlan,
+);
+apiRouter.delete("/advisor/students/:studentId/saved-plan", ...advisor, deleteAdvisorSavedPlan);
+apiRouter.get("/advisor/students/:studentId/expected-graduation", ...advisor, getAdvisorStudentExpectedGraduation);
+apiRouter.post(
+  "/advisor/students/:studentId/add-drop/check",
+  ...advisor,
+  validate({ body: addDropSchema }),
+  checkAdvisorStudentAddDrop,
+);
+apiRouter.get(
+  "/advisor/add-drop/requests",
+  ...advisor,
+  validate({ query: addDropRequestsQuerySchema }),
+  getAddDropRequests,
+);
+apiRouter.post(
+  "/advisor/add-drop/requests/:id/decision",
+  ...advisor,
+  validate({ body: addDropDecisionSchema }),
+  decideAddDropRequest,
+);
 // Next-term intent (2026-12-20): the student, or their assigned advisor, says which courses they will take.
 apiRouter.get("/advisor/students/:studentId/intents", ...advisor, validate({ query: intentQuerySchema }), getAdvisorIntent);
 apiRouter.put("/advisor/students/:studentId/intents", ...advisor, validate({ body: intentBodySchema }), putAdvisorIntent);
@@ -512,6 +605,8 @@ apiRouter.get(
 
 // Admin only
 const admin = [authenticate, requireRole("admin")];
+// Credit-limit rules are shared with coordinators, who may also write them (Omar, 2026-12-07).
+const ruleEditors = [authenticate, requireRole("coordinator", "admin")];
 // The study-plan reads are shared: coordinators see the same sheets as admins (doctor, 2026-12-07).
 // Edits stay admin only.
 const planReaders = [authenticate, requireRole("coordinator", "admin")];
@@ -540,32 +635,39 @@ apiRouter.patch(
   validate({ body: studentStatusSchema }),
   patchStudentStatus,
 );
-apiRouter.get("/admin/credit-limits/summary", ...admin, getCreditLimitsSummary);
+apiRouter.get("/rules/credit-limits/template", ...assigners, getRulesTemplate);
+apiRouter.post(
+  "/rules/credit-limits/import",
+  ...assigners,
+  validate({ body: rulesImportSchema }),
+  postRulesImport,
+);
+apiRouter.get("/admin/credit-limits/summary", ...ruleEditors, getCreditLimitsSummary);
 apiRouter.get(
   "/admin/credit-limits",
-  ...admin,
+  ...ruleEditors,
   validate({ query: creditLimitsQuerySchema }),
   getCreditLimits,
 );
 apiRouter.post(
   "/admin/credit-limits/reorder",
-  ...admin,
+  ...ruleEditors,
   validate({ body: reorderCreditLimitsSchema }),
   postCreditLimitOrder,
 );
 apiRouter.post(
   "/admin/credit-limits",
-  ...admin,
+  ...ruleEditors,
   validate({ body: createCreditLimitSchema }),
   postCreditLimit,
 );
 apiRouter.patch(
   "/admin/credit-limits/:id",
-  ...admin,
+  ...ruleEditors,
   validate({ body: updateCreditLimitSchema }),
   patchCreditLimit,
 );
-apiRouter.delete("/admin/credit-limits/:id", ...admin, deleteCreditLimit);
+apiRouter.delete("/admin/credit-limits/:id", ...ruleEditors, deleteCreditLimit);
 apiRouter.get("/admin/data-gaps/summary", ...admin, getDataGapsSummary);
 apiRouter.get(
   "/admin/data-gaps",
