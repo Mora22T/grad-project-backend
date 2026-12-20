@@ -2,6 +2,7 @@ import { evaluateRequisites, matchCreditLimit } from "./forecastRulesEngine.util
 import { getAcademicRecord } from "./student.service.js";
 import { buildStudentPlan, resolvePlanningTerm } from "./studentPlan.service.js";
 import { query } from "../config/db.js";
+import { PREDICT_SETTINGS } from "./forecastPredict.service.js";
 
 // Custom plan engine (doctor meeting 2026-12-07, item 13). The official sheets are for
 // normal-load students; a student who is ahead of the sheet or on probation needs their
@@ -18,6 +19,33 @@ import { query } from "../config/db.js";
 // stays where it is, no summer terms, no graduating allowance.
 
 const RANK = { fall: 1, spring: 2, summer: 3 };
+
+// Seasons in which each course ran, by the forecast's own rule (PREDICT_SETTINGS): at least 2 seats and 2% of its
+// seats in that season, or at least 2 seats there in the last two years. Map(courseId -> Set(term_type)).
+async function offeredSeasons(courseIds) {
+  const out = new Map(courseIds.map((id) => [id, new Set()]));
+  if (!courseIds.length) return out;
+  const { rows } = await query(
+    `SELECT e.course_id::int AS course_id, t.term_type, t.academic_year, count(*)::int AS seats
+       FROM enrollment e JOIN academic_term t ON t.id = e.academic_term_id
+      WHERE e.course_id = ANY($1::bigint[]) AND e.attempt_state <> 'active'
+      GROUP BY 1, 2, 3`,
+    [courseIds],
+  );
+  const newest = rows.reduce((m, r) => Math.max(m, r.academic_year), 0);
+  const byCourse = new Map();
+  for (const r of rows) byCourse.set(r.course_id, [...(byCourse.get(r.course_id) ?? []), r]);
+  for (const [id, list] of byCourse) {
+    const total = list.reduce((s, r) => s + r.seats, 0);
+    for (const type of ["fall", "spring", "summer"]) {
+      const inType = list.filter((r) => r.term_type === type).reduce((s, r) => s + r.seats, 0);
+      const recent = list.filter((r) => r.term_type === type && r.academic_year >= newest - 1).reduce((s, r) => s + r.seats, 0);
+      if ((inType >= PREDICT_SETTINGS.minOfferedSeats && inType / total >= PREDICT_SETTINGS.minOfferedShare) || recent >= PREDICT_SETTINGS.recentSeasonSeats)
+        out.get(id).add(type);
+    }
+  }
+  return out;
+}
 const ELECTIVE_BOX = 3;
 const MAX_TERMS = 16;
 
@@ -30,20 +58,35 @@ const nextRegular = (t) =>
 const ASSUMPTIONS = [
   "courses registered now are counted as passed",
   "CGPA stays at its current value",
-  "no summer terms are used",
-  "a course is planned only in the season of its official sheet term",
-  "no graduating allowance above the normal cap",
+  "a course is planned in its sheet season or in any season where past terms show it ran",
+  "a summer term is used only when it finishes the plan, with the graduating cap of the limits table, and may not be offered",
+  "a category slot (for example HUMA 103) is filled by a passed course of its accepted list, each course once",
 ];
 
+// The term the student is registered in (blank grades), else the planning term. `registered`
+// says which: a student with no registration has not started that term, so the plan must
+// start AT it, not after it.
 async function currentTerm(record) {
   const current = record.terms.find((t) => t.courses.some((c) => c.attempt_state === "active"));
-  if (!current) return resolvePlanningTerm(null);
+  if (!current) {
+    const planning = await resolvePlanningTerm(null);
+    return planning && { ...planning, registered: false };
+  }
   const { rows } = await query(
     "SELECT id::int AS id, academic_year, term_type FROM academic_term WHERE id = $1",
     [current.term.id],
   );
-  return rows[0];
+  return { ...rows[0], registered: true };
 }
+
+// The regular term before this one, so that nextRegular(previousRegular(t)) is t. A summer is
+// not planned (no summer terms), so the plan starts at the fall after it and needs no step back.
+const previousRegular = (t) =>
+  t.term_type === "fall"
+    ? { academic_year: t.academic_year, term_type: "spring" }
+    : t.term_type === "spring"
+      ? { academic_year: t.academic_year - 1, term_type: "fall" }
+      : { academic_year: t.academic_year, term_type: t.term_type };
 
 export async function customPlan(studentId) {
   const record = await getAcademicRecord(studentId);
@@ -110,29 +153,16 @@ export async function customPlan(studentId) {
 
   const terms = [];
   const warnings = [];
-  let at = { academic_year: term.academic_year, term_type: term.term_type };
-  let capUnknown = false;
-  for (let k = 1; queue.length && k <= MAX_TERMS && !capUnknown; k += 1) {
-    at = nextRegular(at);
-    const cap = matchCreditLimit({
-      limits: bylaw.limits,
-      bylawCode: student.bylaw_code,
-      termType: at.term_type,
-      cgpa,
-      regularSemesters: plan.planning_position.regular + k,
-      firstSemester: false,
-      graduating: false,
-    });
-    const max = cap.maximum;
-    if (max == null) {
-      capUnknown = true;
-      warnings.push({ code: "CREDIT_LIMIT_UNKNOWN", ...at });
-      break;
-    }
+  const offered = await offeredSeasons(queue.filter((c) => c.course_id != null).map((c) => c.course_id));
+  // A course may go in its sheet season, or in any season where history shows it ran (an assumption, returned below).
+  const seasonOk = (course, type) =>
+    course.kind === "elective" || course.season == null || course.season === type || offered.get(course.course_id)?.has(type);
+  // One term's picks, without changing anything: sheet order, season, credit cap, requisites met by what came before.
+  const pickFor = (list, type, max) => {
     const picked = [];
     let used = 0;
-    for (const course of [...queue]) {
-      if (course.season && course.season !== at.term_type) continue;
+    for (const course of list) {
+      if (!seasonOk(course, type)) continue;
       const counted = course.kind === "elective" || countsToCap(course.course_id) ? course.credits : 0;
       if (used + counted > Number(max)) continue;
       const check = eligible(course);
@@ -140,10 +170,14 @@ export async function customPlan(studentId) {
       if (check.unresolved) warnings.push({ code: "REQUISITES_UNRESOLVED", course_id: course.course_id, course_code: course.code });
       picked.push(course);
       used += counted;
-      queue.splice(queue.indexOf(course), 1);
-      // A course picked in this term does not unlock others in the same term.
     }
+    return picked;
+  };
+  const capFor = (at, regularSemesters, graduating) =>
+    matchCreditLimit({ limits: bylaw.limits, bylawCode: student.bylaw_code, termType: at.term_type, cgpa, regularSemesters, firstSemester: false, graduating }).maximum;
+  const commit = (at, max, picked, extra = {}) => {
     for (const c of picked) {
+      queue.splice(queue.indexOf(c), 1);
       if (c.course_id != null) done.add(c.course_id);
       doneCredits += c.credits;
     }
@@ -152,10 +186,45 @@ export async function customPlan(studentId) {
       max_credits: Number(max),
       credits: picked.reduce((s, c) => s + c.credits, 0),
       courses: picked.map(({ kind, course_id, code, title, credits }) => ({ kind, course_id, code, title, credits })),
+      ...extra,
     });
+  };
+
+  // Not registered in `term`: the first planned term is `term` itself (one regular semester earlier in the count).
+  const startsAtTerm = !term.registered && term.term_type !== "summer";
+  let at = startsAtTerm ? previousRegular(term) : { academic_year: term.academic_year, term_type: term.term_type };
+  const at0 = { ...at };
+  const stepBack = startsAtTerm ? 1 : 0;
+  let capUnknown = false;
+  for (let k = 1; queue.length && k <= MAX_TERMS && !capUnknown; k += 1) {
+    at = nextRegular(at);
+    const regularSemesters = plan.planning_position.regular + k - stepBack;
+    const max = capFor(at, regularSemesters, false);
+    if (max == null) {
+      capUnknown = true;
+      warnings.push({ code: "CREDIT_LIMIT_UNKNOWN", ...at });
+      break;
+    }
+    // The summer before this fall is used only when it finishes the plan (earliest end): the graduating cap of the
+    // limits table applies, and the term is shown as "if offered" because summer offerings vary from year to year.
+    // It is not used when the plan starts at this very fall (that summer is already over).
+    if (at.term_type === "fall" && (terms.length > 0 || term.registered)) {
+      const summer = { academic_year: at.academic_year, term_type: "summer" };
+      const summerMax = capFor(summer, regularSemesters, true);
+      const all = summerMax == null ? [] : pickFor([...queue], "summer", summerMax);
+      if (all.length === queue.length) {
+        commit(summer, summerMax, all, { if_offered: true });
+        break;
+      }
+    }
+    commit(at, max, pickFor([...queue], at.term_type, max));
   }
 
-  const last = queue.length || capUnknown ? null : terms.at(-1) ?? { ...term };
+  // Second graduation check: the credits. A plan that completes every slot but stays under the bylaw's total says so.
+  const graduationCredits = Number(student.graduation_credits);
+  const creditsShort = !queue.length && !capUnknown && doneCredits < graduationCredits ? graduationCredits - doneCredits : 0;
+  if (creditsShort > 0) warnings.push({ code: "CREDITS_BELOW_GRADUATION", missing_credits: creditsShort });
+  const last = queue.length || capUnknown || creditsShort > 0 ? null : terms.at(-1) ?? { ...term };
   return {
     has_template: true,
     needs_custom_plan: reasons.length > 0,
@@ -163,7 +232,9 @@ export async function customPlan(studentId) {
     credits_passed: passedCredits,
     credits_expected_by_sheet: sheetBefore,
     cgpa,
-    starts_after: { academic_year: term.academic_year, term_type: term.term_type },
+    // The term before the first planned one: the registered term, or the one before the planning term.
+    starts_after: { academic_year: at0.academic_year, term_type: at0.term_type },
+    credits_planned_total: doneCredits,
     registered_now: registered.map((c) => ({ course_id: c.course_id, code: bylaw.courses.get(c.course_id)?.code ?? null })),
     terms: terms.filter((t) => t.courses.length > 0),
     projected_graduation: last && { academic_year: last.academic_year, term_type: last.term_type },
