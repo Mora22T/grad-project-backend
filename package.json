@@ -20,12 +20,14 @@
     "test:db-hours": "node --test scripts/test-component-hours.js",
     "db:seed": "node scripts/db-seed.js",
     "db:import": "node scripts/db-import.js",
-    "test:app": "node --test --test-concurrency=1 scripts/test-app-layer.js scripts/test-student-workflow.js scripts/test-offering-decisions.js scripts/test-admin.js scripts/test-coordinator-reads.js scripts/test-forecast-api.js scripts/test-forecast-runs.js scripts/test-advisor-accounts.js scripts/test-student-plan.js scripts/test-advisor-routes.js scripts/test-student-status.js scripts/test-notifications.js scripts/test-chat.js scripts/test-add-drop-requests.js scripts/test-imports.js scripts/test-class-sizes.js scripts/test-rules-import.js",
+    "test:app": "node --test --test-concurrency=1 scripts/test-app-layer.js scripts/test-student-workflow.js scripts/test-offering-decisions.js scripts/test-admin.js scripts/test-coordinator-reads.js scripts/test-forecast-api.js scripts/test-forecast-runs.js scripts/test-advisor-accounts.js scripts/test-student-plan.js scripts/test-advisor-routes.js scripts/test-student-status.js scripts/test-notifications.js scripts/test-chat.js scripts/test-add-drop-requests.js scripts/test-imports.js scripts/test-class-sizes.js scripts/test-rules-import.js scripts/test-mail.js",
     "user:create": "node src/cli/create-staff-user.js",
     "user:reset-password": "node src/cli/reset-staff-password.js",
     "forecast:backtest": "node scripts/forecast-backtest.js",
     "test:forecast-utils": "node --test scripts/test-forecast-utils.js",
-    "test:forecast-api": "node --test scripts/test-forecast-api.js"
+    "test:forecast-api": "node --test scripts/test-forecast-api.js",
+    "forecast:intake-check": "node scripts/forecast-intake-check.js",
+    "forecast:v5-backtest": "node scripts/forecast-v5-backtest.js"
   },
   "repository": {
     "type": "git",
@@ -47,6 +49,7 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.5",
     "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^10.6.4",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",

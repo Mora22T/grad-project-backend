@@ -10,6 +10,9 @@ if (!url || !/_test$/.test(new URL(url).pathname)) {
 }
 process.env.DATABASE_URL = url;
 process.env.JWT_SECRET ||= "test-secret-test-secret-test-secret-1234";
+// The shared student password is a deployment secret; tests use their own throwaway value.
+export const STUDENT_PASSWORD = "test-student-password-1234";
+process.env.STUDENT_PASSWORD = STUDENT_PASSWORD;
 
 const { createApp } = await import("../src/app.js");
 export const { pool } = await import("../src/config/db.js");

@@ -1,6 +1,7 @@
 // Captures the thesis screenshots from the running system and measures request times.
-// The backend and the frontend must be running on a COPY of the database that has the demo
-// accounts (never the real database). Run:
+// The backend and the frontend must be running on a database made only of the SYN-#### demo
+// fixtures (db/fixtures/test), never on real student data: the repository is public and the
+// figures are committed. Run:
 //   APP_URL=http://localhost:5173 API_URL=http://localhost:3000/api SHOTS_PASSWORD=... \
 //   STUDENT_ID=<university id> node capture-screenshots.mjs
 // Writes PNGs to ../figures and the timings to ../figures/timings.json.

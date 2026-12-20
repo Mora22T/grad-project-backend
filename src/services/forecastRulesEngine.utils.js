@@ -150,9 +150,10 @@ export function assertCutoffPrecedesTarget(cutoff, target) {
 export function deriveAttemptState(letter, isLatestTerm = false) {
   const normalized = typeof letter === "string" ? letter.trim().toUpperCase() : "";
   if (/^(A\+?|A-|B\+?|B-|C\+?|C-|D\+?|D)$/.test(normalized)) return "passed";
-  if (normalized === "P" || normalized === "TR" || normalized === "WP") return "passed";
+  if (normalized === "P" || normalized === "TR") return "passed";
   if (normalized === "F") return "failed";
-  if (["W", "WF"].includes(normalized)) return "withdrawn";
+  // WP is withdrawn, not passed (doctor, 2026-12-07).
+  if (["W", "WP", "WF"].includes(normalized)) return "withdrawn";
   if (normalized === "I" || normalized === "INC") return "unresolved";
   return isLatestTerm ? "active" : "unresolved";
 }
@@ -277,6 +278,12 @@ export function calculateClassSizes(components, config = FORECAST_CLASS_SIZES) {
   return sizes;
 }
 
+// A course with no stored component but its own seat number (senior project, internship: class_size override for
+// 'lecture') is one group of that size; otherwise the stored components decide.
+export function componentsForSizing(stored, override) {
+  return stored.length || override?.lecture == null ? stored : [{ component_type: "lecture" }];
+}
+
 /** Null remains null: a missing component/configuration is not zero sections. */
 export function calculateImpliedSections(headcount, classSize) {
   if (classSize == null) return null;
@@ -390,84 +397,6 @@ function clampProbability(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) throw new TypeError("Probability/rate must be finite.");
   return Math.max(0, Math.min(1, n));
-}
-
-/**
- * Empirical forecast model (custom model v1).
- * Eligibility is decided before probabilities are assigned. Probabilities are
- * smoothed course/term/category registration rates supplied by the service.
- */
-export function evaluateEmpiricalForecastPair(input) {
-  const {
-    studentId,
-    courseId,
-    eligibilityState = "satisfied",
-    latestAttemptState = null,
-    previouslyAttempted = false,
-    alreadyPassed = false,
-    isElective = false,
-    offeredInTargetTerm = true,
-    probability = null,
-    repeatProbability = null,
-    historicalOpportunityCount = 0,
-    repeatOpportunityCount = 0,
-  } = input;
-
-  const resolved = (ruleNumber, p, reason, method = "empirical_rates") => ({
-    studentId,
-    courseId,
-    ruleNumber,
-    p: clampProbability(p),
-    isUnresolved: false,
-    unresolvedReason: null,
-    trimmedByCap: false,
-    method,
-    reason,
-  });
-  const unresolved = (reason) => ({
-    studentId,
-    courseId,
-    ruleNumber: null,
-    p: null,
-    isUnresolved: true,
-    unresolvedReason: reason,
-    trimmedByCap: false,
-    method: "empirical_rates",
-  });
-
-  // Rule 7: do not invent eligibility when prerequisite facts are unknown.
-  if (eligibilityState === "unresolved") return unresolved("prerequisite_unknown");
-
-  // Rule 1: the student cannot take this course in the target term.
-  // Database constraint permits resolved rule numbers 1-6 only.
-  if (eligibilityState !== "satisfied") {
-    return resolved(1, 0, "prerequisites_not_satisfied");
-  }
-  if (alreadyPassed) return resolved(0, 0, "course_already_passed");
-  if (!offeredInTargetTerm) return resolved(0, 0, "course_not_offered_in_target_term");
-
-  const nonPassStates = new Set(["failed", "withdrawn", "unresolved"]);
-  const isRepeat = previouslyAttempted && nonPassStates.has(latestAttemptState);
-  if (isRepeat) {
-    const p = repeatProbability ?? probability ?? 0.25;
-    const sparse = Number(repeatOpportunityCount) < 5;
-    return resolved(sparse ? 6 : 2, p, sparse ? "smoothed_repeat_rate_sparse_history" : "historical_repeat_registration_rate");
-  }
-
-  // Rule 3: a course currently in progress may be taken again next term.
-  if (latestAttemptState === "active") {
-    const p = repeatProbability ?? probability ?? 0.25;
-    const sparse = Number(repeatOpportunityCount) < 5;
-    return resolved(sparse ? 6 : 3, p, sparse ? "smoothed_active_course_rate_sparse_history" : "historical_active_course_followup_rate");
-  }
-
-  // Rule 4: elective uptake; Rule 2: required course, first attempt.
-  // Rule 6 is also used when course-specific history is sparse; the probability
-  // itself is smoothed toward the bylaw/term/category baseline by the service.
-  const sparse = Number(historicalOpportunityCount) < 5;
-  const ruleNumber = sparse ? 6 : (isElective ? 4 : 5);
-  return resolved(ruleNumber, probability ?? 0.25,
-    sparse ? "smoothed_registration_rate_sparse_history" : (isElective ? "historical_elective_uptake_rate" : (!previouslyAttempted ? "historical_first_attempt_registration_rate" : "historical_eligible_registration_rate")));
 }
 
 /** AND within each group, OR across groups. */
@@ -593,3 +522,30 @@ export function matchCreditLimit({ limits, bylawCode, termType, cgpa, regularSem
   return { row: row ?? null, maximum: toNumberOrNull(row?.max_credits), graduating: false };
 }
 
+
+// Range around a forecast headcount (2026-12-20). Seats registered minus seats forecast, over the five replayed terms
+// (Fall 2024 to Fall 2026, every course with a forecast or registrations): 10th percentile -37, 90th percentile +42.
+// Leave one term out, the band covered 61-88% of headcounts (77% on average) and 76-93% of lecture-section counts (89%).
+// It is a width from past errors, not a promise. Re-measure with `npm run forecast:backtest` after an engine change.
+export const FORECAST_RANGE = Object.freeze({ low: -37, high: 42 });
+
+/**
+ * headcount_low/high and lecture_sections_low/high for one course row; null when nothing is forecast. A row of a
+ * prediction run carries its own range (10th/90th percentile, stored); older rows get the fixed width above.
+ */
+export function forecastRange(predictedHeadcount, lectureClassSize, stored = null) {
+  const forecast = Number(predictedHeadcount);
+  const hasStored = stored?.low != null && stored?.high != null;
+  if (!hasStored && !(forecast >= 1)) {
+    return { headcount_low: null, headcount_high: null, lecture_sections_low: null, lecture_sections_high: null };
+  }
+  const low = hasStored ? Number(stored.low) : Math.max(0, forecast + FORECAST_RANGE.low);
+  const high = hasStored ? Number(stored.high) : forecast + FORECAST_RANGE.high;
+  const size = Number(lectureClassSize) > 0 ? Number(lectureClassSize) : null;
+  return {
+    headcount_low: Number(low.toFixed(2)),
+    headcount_high: Number(high.toFixed(2)),
+    lecture_sections_low: size ? Math.ceil(low / size) : null,
+    lecture_sections_high: size ? Math.ceil(high / size) : null,
+  };
+}
