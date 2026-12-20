@@ -7,6 +7,7 @@ import {
   listForecastCourses,
   listForecastPools,
   listForecastRuns,
+  listOfferableCourses,
 } from "../services/forecastRunReads.service.js";
 import { createForecastRun } from "../services/forecastRulesEngine.service.js";
 import { AppError } from "../utils/AppError.js";
@@ -34,6 +35,8 @@ export const createForecastRunSchema = z.strictObject({
   // Registrations above the credit cap (council exceptions, swaps after a withdrawal), learned from past terms; a separate
   // source in the run. The coordinator can leave it out; stored in the run's label. Prediction runs only.
   includeAboveCapExceptions: z.boolean().default(true),
+  // Courses the coordinator marks as offered in the target season, on top of what history says (prediction runs only).
+  offeredCourseIds: z.array(positiveId).max(50).default([]),
 });
 
 export const forecastRunsQuerySchema = z.strictObject({
@@ -133,4 +136,8 @@ export async function getForecastExport(req, res) {
     .type("text/csv; charset=utf-8")
     .set("Content-Disposition", 'attachment; filename="forecast-runs.csv"')
     .send(csv);
+}
+
+export async function getOfferableCourses(_req, res) {
+  res.json({ items: await listOfferableCourses() });
 }
