@@ -1,0 +1,217 @@
+# ACOPS forecast — core logic (proposal, v5, 2026-12-20)
+
+**Status: proposal. Not approved by the team or the supervisor.** Where this doc conflicts with a locked team rule, the locked rule wins:
+- CS-only scope
+- senior project: 99 credits or concurrent for old-bylaw students
+- WP = withdrawn (doctor's ruling, 2026-12-07)
+- old-bylaw load limits as already locked
+- no minimum to open a section; the coordinator decides
+- a second run reproduces every column
+
+## 1. Target and scope
+- **Output:** forecast seats for each course offered in Spring 2027 (and later terms). From the seats come the lecture, lab and tutorial sections, at a fixed capacity for each section type.
+- **Who is modelled per student:** only CS students enrolled in Fall 2026. The model does not take "program" as an input.
+- **Other demand:** AI/BMD students and other schools' students in service courses (PHYS, MATH, ENGL, general education) enter as an aggregate input stream (§8). They are not modelled per student.
+
+## 2. Success targets (proposed; need team and supervisor sign-off)
+Measured by the rolling backtest (§10) on every registered course. They are judged on the 2 held-out terms, and the tuning terms are reported (see the scoring rules below):
+1. Seat WAPE at least 40% lower than the "same season last year" baseline.
+2. Section count within ±1 for at least 90% of course-terms. Scored on the P80 sections, which are the ones the coordinator opens. Middle-estimate sections are also reported.
+3. Calibration: actual demand ≤ P80 in 75–85% of course-terms. This is a one-sided check.
+4. Bias between −10% and +10%. Bias is the sum of (predicted − actual), divided by actual. It is measured on the modelled CS population plus only the streams that were actually supplied. A stream left at its default of 0 is excluded from both predicted and actual, and reported separately.
+5. A change is adopted only if it improves the result in most terms, not just on average.
+
+**Scoring rules (confirmed by the project lead, Omar, 2026-12-20; fixed before the re-score):**
+
+| Target | Scored on | Judged |
+|---|---|---|
+| 1. WAPE | v5 script, all registrations | Pooled, and better than baseline in every term |
+| 2. Sections ±1 | v5 script, all registrations | Per term: at least 90% in each term |
+| 3. P80 coverage | v5 script, all registrations | Pooled 75–85%, and no term under 65% |
+| 4. Bias | Modelled students only (enrolled the term before) | Per term: within ±10% in each term |
+
+- **Tuning terms (reported, not judged):** Fall 2024, Spring 2025, Fall 2025. **Judged terms:** Spring 2026, Fall 2026. Terms that use the fallback engine (Fall 2023, Spring 2024) are reported separately.
+- The two tables (all registrations vs modelled students) are labelled and never swapped.
+- For target 1, both conditions apply: the pooled 40% gain, and better than baseline in every term.
+- **Judged on the 2 held-out terms** (Spring 2026, Fall 2026), so "every term" means both. The 3 tuning terms are reported separately, and rule 5 applies there (2 of 3).
+- **Intake:** targets 1–3 are reported both "as run" (intake 0) and "intake supplied", and judged on "supplied", consistent with target 4. Supplied means the real counts, which flatters the model slightly, because a real input is an estimate. The held-out terms have no new starters in the data, so the two versions are identical there.
+- **Status on the judged terms, 2026-12-20 (held-out Spring 2026 and Fall 2026; team's pre-rule numbers, to be confirmed by the official re-score): 2 of 4 targets met.** Targets 1 and 2 are met. Target 3 is not (about 0.74 pooled, just under 75%). Target 4 is not (Spring 2026 at −14.0%). Both failures come from the same under-forecast centre. On the 3 tuning terms, Fall 2024 fails targets 1–3; that is reported, not judged.
+
+## 3. Data facts (ActiveStudentsAllProg_Anonymized.xlsx)
+- **Size and span:** 70,357 rows; 1,005 students; Fall 2016 – Fall 2026. 901 students are enrolled in Fall 2026 (all programs).
+- **Fall 2026 has no grades** because it is in progress. Outcomes of in-progress courses must therefore be modelled.
+- **No starters from Fall 2025 onward.** The 2025-bylaw intake is absent from the file.
+- **The file is a subset.** Section sizes in it are not real capacities, so capacity is an input.
+- **Labs and tutorials:** their enrolment equals lecture enrolment, and they are nested under lectures (lecture 01 → labs 01A and 01B).
+- **277 raw course IDs.** The alias table handles variants, cross-lists, "i" versions and TR.
+- **Grades are informative.** 82% of students retake after an F; about 1% after an A.
+- **WP anomaly (flag only):** WP is withdrawn by the doctor's ruling, but only about 1% retake after a WP.
+- **About 7% of enrolments break the listed prerequisites.**
+- **Some courses run only in certain seasons.**
+- **Survivorship bias:** the file excludes graduates and dismissed students. Do not train on aggregate historical counts, and report recent terms separately.
+
+## 4. Pipeline
+0. **Catalog**
+   - canonical IDs and aliases, credits, components (lecture/tutorial/lab), offering seasons, bylaw version, old↔new equivalences
+   - prerequisite graph: AND/OR, concurrent, standing, credit thresholds
+1. **Student snapshot at the cutoff**
+   - bylaw, track (General sheet if none), passed and in-progress courses, credits, CGPA, term index, standing
+2. **Monte Carlo over in-progress outcomes** (§9)
+   - each draw sets each student's pass/fail per in-progress course (method in §9)
+   - each draw then updates credits and CGPA
+   - **graduation:** if a student's remaining required credits reach 0 in the draw, the student has graduated and is removed from that draw
+   - each draw then applies that student's bylaw eligibility rules
+3. **Continuation, then choice**
+   - **Continuation:** this file cannot measure dropping out. Graduates and dismissed students are excluded (§3), so the learned rate is only "continues vs takes a leave", and it will be close to 1. It is learned as exactly that: of the students enrolled in term t who had not graduated, the share registered in t+1. Inputs: CGPA band (CGPA < 2.0 stands in for warning or dismissal risk, because the file holds no warning or dismissal data) and standing.
+   - Real drop-outs and dismissals are an aggregate input from the registrar (§8). The default is 0, flagged on the run page.
+   - **Choice:** P(take | continues, eligible). Inputs: plan lag, retake, season, track, CGPA band, graduating flag, and prerequisite status (§5).
+   - The choice model is trained only on students who continued, so leaving is not counted twice.
+   - Start with smoothed empirical rates. Switch to logistic regression or gradient boosting only if the backtest shows a gain.
+   - **Credit cap:** the bylaw cap (CGPA bands, the first-year cap, the graduating allowance), applied exactly as locked. When a draw's chosen courses exceed the cap, courses are dropped in the order of the locked cap walk (sheet order). A different order, such as dropping the lowest chance first, is adopted only if the backtest shows a gain.
+4. **Electives and general education** (§6)
+5. **Add the aggregate streams** (§8)
+6. **Seats → sections**
+   - lectures = ceil(P80 / lecture cap)
+   - labs = max(ceil(P80 / lab cap), lectures); tutorials the same way
+   - no minimum to open; the overflow is shown and the coordinator decides
+7. **Explanation for each course, by source**
+   - on-plan / behind / retake / outside prerequisites / new intake / each aggregate stream
+
+## 5. Soft prerequisites
+- **Meets the bylaw:** the normal learned chance.
+- **Does not meet it:** a small learned chance (historically about 7% of enrolments). This demand is shown as a separate source, "outside prerequisites", which the coordinator can switch off.
+- The bylaw still decides who counts as normal demand. The learned chance only measures exceptions.
+
+## 6. Electives and general education
+1. **Box demand comes from the choice model, not the sheet.** The team measured that the sheet position alone puts the box total off by 78–131%, because students fill pool boxes off-plan. For each student with an unfilled box, the model gives P(fills the box this term | box still open, plan lag for that box, season, credits remaining, graduating flag). The box total is the sum over students and draws.
+2. **Split across courses:** each course gets the box total × its recent share of that box in the same season. The share has a range.
+3. **Scoring:** judged on the box total. The per-course split is shown as a guide.
+4. **Other schools:** general-education courses also take students from other schools. That demand comes in through §8.
+
+## 7. Special student cases
+- **No track yet:** use the General sheet until the student chooses.
+- **Offering list, all terms:** the coordinator's list comes first. If it is missing for a regular term, use past same-season history. If it is missing for summer, use past-summer history. Either fallback is flagged on the run page.
+- **Summer:** apply the bylaw summer caps.
+- **2025-bylaw starters:** intake count × the 2025 first-term plan. From year 2 on, run them through the same per-student engine.
+
+## 8. Aggregate input streams
+For every stream, missing data defaults to 0 and is flagged on the run page. Each stream is scored after the term against actual registrations.
+
+| Stream | Source | Owner | Default if missing |
+|---|---|---|---|
+| New intake (2025 bylaw) | Admissions | TBD | 0, flagged |
+| Transfers in | Registrar | TBD | 0, flagged |
+| Returning from leave | Registrar | TBD | 0, flagged |
+| AI/BMD/other schools in service courses | Registrar / departments | TBD | 0, flagged |
+| Drop-outs / dismissals (subtracted) | Registrar | TBD | 0, flagged |
+
+## 9. Repeatability and the range method
+- **Repeatability:** a fixed random seed is stored with each run. The maths uses no clock and no random IDs, so the same input gives the same output.
+- **Monte Carlo parameters:**
+  - 1,000 draws (the default, stored with the run). The P80 should change by less than 1 seat between 1,000 and 2,000 draws; check this once in the backtest.
+  - Pass probability per in-progress course: logit(p) = logit(the course's historical pass rate) + β × (student CGPA − the course's mean CGPA). β is fitted on past terms.
+  - Time: 30 seconds per run is a monitored target, not a hard limit in code (a hard limit would fail Spring 2027 runs at 23–26 s). Phase times are logged per run. The engine is in Node. Keep per-course tallies in memory across draws, with no database writes per draw.
+- **Cutoff (defined to avoid two readings):** in this doc, the cutoff is the last term whose registrations are known. Its grades are hidden. For Spring 2027, the cutoff is Fall 2026. Note that the team engine uses "cutoff" to mean the last term with grades, which would be Summer 2026.
+- **Training settings, frozen before the backtest:**
+  - At each cutoff, train on every main-term transition (t → t+1) whose target term t+1 is at or before the cutoff. Use transitions from Fall 2022 onward only; earlier terms have too few students.
+  - The cutoff term's own grades stay hidden.
+  - Summer runs train on summer transitions only (past summers). If there are too few, use past-summer rates and flag the run.
+  - Pass base rate: if a course has fewer than 30 past graded attempts (or is new), use the department-wide pass rate for that course level (100/200/300/400) instead.
+  - Smoothing: the rate for each course × plan-lag cell is shrunk toward the course-level rate with strength k = 5 (equivalent to 5 pseudo-students).
+  - These settings change only by a recorded decision, never during scoring.
+- **The range has two parts:**
+  1. Monte Carlo spread (uncertainty in in-progress outcomes);
+  2. choice-model error. Monte Carlo alone understates the range. Widen it using the backtest residual quantiles for each course group.
+- **P80:** the 80th percentile of the combined distribution. Its coverage is checked in the backtest against target 3.
+
+## 10. Evidence plan
+1. Full rolling backtest:
+   - all registered courses
+   - the cutoff term's grades hidden
+   - judged on the held-out terms; the tuning and fallback terms are reported
+2. Prototype v2 and the team engine scored side by side on the same courses and terms.
+3. A dated results table in this doc.
+
+### Judged result: held-out terms (intake 0, no offering list; "as run" = "supplied" here)
+| Target | Spring 2026 | Fall 2026 | Met? |
+|---|---|---|---|
+| 1. Error, gain over baseline | 0.316 vs 0.841 (62%) | 0.291 vs 0.740 (61%) | Yes |
+| 2. P80 sections within ±1 | 96.0% | 96.1% | Yes |
+| 3. P80 coverage | 0.714 | 0.760 | No (about 0.74 pooled) |
+| 4. Bias, modelled students | −14.0% | −9.4% | No (Spring 2026 outside ±10%) |
+
+- These are the team's numbers from before the rules were fixed; the official re-score must confirm them.
+- **Scope limit:** the held-out terms contain no cohort the model never saw. The backtest therefore says nothing about how forecasts behave when a new cohort arrives.
+
+### In-sample results, 2026-12-20 (v5 in the team engine; reported by the team; not used for judging)
+The headline table comes from the v5 backtest script, scored on all registrations. It uses only what a real run has: intake 0, no offering list, all courses, Fall 2023 – Fall 2026. An automated check deletes the target term and every later term and confirms the numbers are identical; it passed in all 7 terms. **No summer term was backtested**, although v5 also runs for summer targets.
+
+| Target | v5 result (7 terms, in-sample) | Under the old pooled reading (superseded) |
+|---|---|---|
+| 1. WAPE at least 40% below baseline | 0.399 vs 0.684 (42% lower) | Yes, narrowly |
+| 2. P80 lecture sections within ±1 | 94.3% | Yes |
+| 3. Actual ≤ P80 in 75–85% | 0.640, with the §9 widening already applied (last 2 terms' errors, grouped by course size) | **No** |
+| 4. Bias within ±10% (as defined in §2: modelled population; streams at 0 excluded) | −9.5% pooled on students enrolled the term before. Per term: −4.4, −1.2, −15.9, −9.7, −12.1, −14.0, −9.4%. That is 3 of 7 terms outside ±10%, and every term is negative. On all registrations it is −23.6%, because the new-student stream is at 0 | Pooled: yes, narrowly. Per term: no |
+
+Per term, from the older backtest script, scored only on students enrolled the term before, with the same courses and students for both engines:
+
+| Term | Current engine | v5 |
+|---|---|---|
+| Fall 2023 | 0.529 | not used (too little history) |
+| Spring 2024 | 0.541 | not used (too little history) |
+| Fall 2024 | 0.431 | 0.307 |
+| Spring 2025 | 0.470 | 0.258 |
+| Fall 2025 | 0.381 | 0.318 |
+| Spring 2026 | 0.499 | 0.315 |
+| Fall 2026 | 0.456 | 0.291 |
+| All 7 terms | 0.465 | 0.353 |
+
+- v5 beats the current engine in all 5 terms where it applies, which meets the §2 rule 5.
+- Without an intake input, Fall 2023 and Fall 2024 (which had new cohorts) score 0.728 and 0.531 on all registrations, no better than last year's numbers. The intake input matters.
+- An offering list built from last year's same season was worse than no list (0.303 vs 0.287), so runs use no list. That comparison was measured with the real starter counts given.
+- Withdrawn: the earlier 0.277 figure (it used each term's real intake and the term's own registrations), and the earlier team-engine table (its backtest kept target-term new starters).
+- **Next for targets 3 and 4: diagnose before changing anything, on the tuning terms only.** Count which misses come from each likely cause:
+  1. a centre that is too low (the same under-forecast behind target 4);
+  2. widening based on only 2 terms and grouped by size, not by course type (sheet course / elective / gen-ed);
+  3. courses with a P80 of 0 that ran outside their usual season.
+- **Conditions on the under-forecast fix:**
+  - tune it on Fall 2024 – Fall 2025 only, and adopt it under rule 5 (better in 2 of 3 tuning terms);
+  - freeze it before looking at 2026;
+  - the re-score checks all four targets, because raising the centre can cost error or section accuracy;
+  - expect a smaller gain on the held-out terms (the existing calibration already adjusts the level), and report the result either way.
+
+**The backtest terms are no longer untouched.** Several settings were tuned on these same 7 terms: recency decay, the calibration step, the other-season fallback and the offering-list threshold. So the 7-term numbers are in-sample and flatter the model.
+- **Rule (confirmed by the project lead, 2026-12-20):** from now on, tune only on Fall 2024 – Fall 2025, and judge on Spring 2026 and Fall 2026.
+- Report the 7-term numbers as in-sample.
+- Spring 2026 and Fall 2026 are "held out from now on", not untouched: they were seen during earlier tuning.
+- **Decided 2026-12-20 (project lead): no new data will be requested.** There will be no intake number and no fresh extract after Spring 2027 registration. The evidence is the backtest on the data we have, judged on the held-out terms (Spring 2026, Fall 2026). Spring 2027 forecasts are outputs, not test results.
+
+**Not yet built or checked (as of 2026-12-20):**
+- a per-course flag on Year 1 and Year 2 sheet courses. Spring 2027 is missing the Fall 2025 and Fall 2026 starters, if they exist in reality. Today there is only a run-level warning;
+- labs = max(…, lectures) (the engine does only ceil(P80 / lab cap)). It is a safeguard and changes no current number;
+- whether graduation is applied inside a draw;
+- 4 of the 5 §8 streams (only new intake exists). Returning from leave is the one history can measure, so it needs no outside data;
+- the 1,000 vs 2,000 draws check;
+- scoring overrides after the term (§11);
+- the side-by-side comparison with the prototype (§10.2);
+- a summer backtest.
+
+**Prototype evidence (weak):** the prototype was tested on one term (Spring 2026) and 27 core courses, with WP = withdrawn.
+- Seat error (WAPE): 26.9%, against 86% for the naive "same season last year" baseline.
+- Sections: within ±1 for 96% of courses, exact for 52%.
+- This does not compare to v5's held-out result (all courses, Spring 2026 and Fall 2026: 0.316 and 0.291). The prototype covers 27 core courses on one term.
+
+## 11. Overrides
+- Every coordinator override is stored and audited, using the existing offering-decision record.
+- After the term, each override is scored against actual registrations, so the team learns where people beat the model.
+
+## 12. Open questions
+| Question | Owner | Due |
+|---|---|---|
+| Section capacity per course and component | TBD | TBD |
+| Spring 2027 offering list (and summer list) | TBD | TBD |
+| ~~2025-bylaw intake size and fresh extract~~ | Closed 2026-12-20: not available. Intake stays 0. Today there is a run-level warning that first- and second-year courses are low; the per-course flag is not built | — |
+| Old↔new course equivalence table | TBD | TBD |
+| Sign-off on the success targets (§2) | TBD | TBD |
+
+The owners must be named by the project lead. Until they are, this table cannot be acted on.
