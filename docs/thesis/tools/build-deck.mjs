@@ -114,7 +114,7 @@ image(s, fig("architecture.png"), 0.6, 1.5, 6.6, 5.3);
 bullets(s, [
   "React app in English and Arabic, light and dark.",
   "Node.js API holds every rule; the browser is never trusted for a role.",
-  "PostgreSQL with 31 tables: reference data, student record, forecasts, decisions, audit.",
+  "PostgreSQL with 39 tables: reference data, student record, forecasts, decisions, audit.",
   "Students, advisors, coordinators and administrators see only what their role allows.",
   "The AI explanation service is designed, not built (dashed).",
 ], 7.5, 1.7, 5.2, 4.9, 16);
@@ -203,7 +203,7 @@ roles.forEach(([letter, name, text], i) => {
   s.addText(text, { x: x + 1.3, y: y + 0.85, w: 4.4, h: 1.2, fontFace: BODY, fontSize: 16, color: INK, margin: 0, valign: "top", isTextBox: true });
 });
 s.addText("A prototype today: not deployed, not yet tested with users.", { x: 0.6, y: 6.5, w: 12.1, h: 0.4, fontFace: BODY, fontSize: 14, italic: true, color: MUTED, margin: 0, isTextBox: true });
-s.addNotes("Impact if deployed. Be honest that this is a prototype: it runs locally, has 274 automated tests that pass and a 25-step scenario on real data, but has not been deployed and has not been tested with coordinators or advisors yet.");
+s.addNotes("Impact if deployed. Be honest that this is a prototype: it runs locally, has 334 automated tests that pass and a 25-step scenario on real data, but has not been deployed and has not been tested with coordinators or advisors yet.");
 
 // ---------- 10. Responsible ----------
 s = pres.addSlide({ masterName: "CONTENT" });
