@@ -210,6 +210,7 @@ import {
   getForecastRunAccuracy,
   getForecastRuns,
   getForecastExport,
+  getOfferableCourses,
   postForecastRun,
 } from "../controllers/forecastRun.controller.js";
 import {
@@ -476,6 +477,12 @@ apiRouter.get(
   requireRole("coordinator"),
   validate({ query: forecastExportQuerySchema }),
   getForecastExport,
+);
+apiRouter.get(
+  "/forecast-runs/offerable-courses",
+  authenticate,
+  requireRole("coordinator"),
+  getOfferableCourses,
 );
 apiRouter.get(
   "/forecast-runs/:runId/courses",

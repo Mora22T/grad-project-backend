@@ -241,6 +241,25 @@ test("prediction (v5): the coordinator can leave out registrations above the cre
   assert.match(codeVersion(), /^[0-9a-f]{7,12}$|^unknown$/);
 });
 
+test("coordinator marks courses as offered: the season rule honours them, the route validates them", async () => {
+  const { internals } = await import("../src/services/forecastPredict.service.js");
+  const cache = new Map();
+  cache.marked = { type: "fall", ids: new Set(["424242"]) };
+  const data = { seatsByCourse: new Map() };
+  assert.equal(internals.offeredIn(data, cache, "424242", "fall", 99999), true);
+  assert.equal(internals.offeredIn(data, cache, "424242", "spring", 99999), false, "only the marked season");
+  assert.equal(internals.offeredIn(data, cache, "515151", "fall", 99999), false, "an unmarked course with no history");
+  const bad = await run({ targetTermId: target, informationCutoffTermId: cutoff, offeredCourseIds: [999999999] });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.json.error.code, "INVALID_OFFERED_COURSE");
+  const list = await call("GET", "/api/forecast-runs/offerable-courses", { cookie });
+  assert.equal(list.status, 200);
+  assert.ok(list.json.items.length > 0 && list.json.items.every((c) => c.id && c.code));
+  const ok = await run({ targetTermId: target, informationCutoffTermId: cutoff, offeredCourseIds: [list.json.items[0].id] });
+  assert.equal(ok.status, 201);
+  otherRunIds.push(ok.json.forecast_run_id);
+});
+
 test("a target further ahead than the next term keeps the rules and learned mix (no prediction columns)", async () => {
   const later = await termId(2027, "fall");
   const res = await run({ targetTermId: later, informationCutoffTermId: cutoff });

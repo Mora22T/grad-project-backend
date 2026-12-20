@@ -311,3 +311,16 @@ export async function exportForecastCsv({ termId, runId }) {
   }
   return `${lines.join("\n")}\n`;
 }
+
+// GET /api/forecast-runs/offerable-courses: the old-bylaw courses a coordinator can mark as offered in a run's term
+// (every course on a study-plan sheet or in an elective pool).
+export async function listOfferableCourses() {
+  const { rows } = await (await db()).query(
+    `SELECT DISTINCT c.id::int AS id, c.code, c.title, c.credits
+       FROM course c JOIN bylaw b ON b.id = c.bylaw_id AND b.code = 'old_cs'
+      WHERE c.id IN (SELECT course_id FROM plan_slot WHERE course_id IS NOT NULL
+                     UNION SELECT course_id FROM elective_pool_course)
+      ORDER BY c.code`,
+  );
+  return rows;
+}
