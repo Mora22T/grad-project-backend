@@ -19,6 +19,7 @@ const { values: args } = parseArgs({
     out: { type: "string" },
     top: { type: "string", default: "6" },
     "no-outside": { type: "boolean", default: false },
+    "no-above-cap": { type: "boolean", default: false }, // leave out registrations above the credit cap (council exceptions)
     decay: { type: "string" },
     misses: { type: "boolean", default: false },
     // Offering list: prior = courses with at least --list-min CS registrations in the same season a year before T (known
@@ -58,7 +59,7 @@ for (const label of args.terms.split(",")) {
   // New starters of T as the admissions input (their count only; what they take is learned from earlier starters). A real
   // run defaults to 0, so --no-intake gives the numbers a coordinator gets without entering an intake.
   const intake = args["no-intake"] ? 0 : [...data.byStudent.values()].filter((l) => l.length && l[0].term_order === target.order).length;
-  const options = { target, gradesThrough, knownThrough: R.order, draws: args.draws ? Number(args.draws) : PREDICT_SETTINGS.draws, includeOutside: !args["no-outside"], ...(args.decay ? { recencyDecay: Number(args.decay) } : {}), applyCap: !args["no-cap"], passShift: Number(args["pass-shift"]), calibrate: !args["no-calibrate"], ...(args.rounds ? { calibrationRounds: Number(args.rounds) } : {}), ...(args.floor ? { ratioFloor: Number(args.floor) } : {}), ...(args["small-floor"] ? { smallFloor: Number(args["small-floor"]) } : {}), offeringList: list, intake };
+  const options = { target, gradesThrough, knownThrough: R.order, draws: args.draws ? Number(args.draws) : PREDICT_SETTINGS.draws, includeOutside: !args["no-outside"], includeAboveCap: !args["no-above-cap"], ...(args.decay ? { recencyDecay: Number(args.decay) } : {}), applyCap: !args["no-cap"], passShift: Number(args["pass-shift"]), calibrate: !args["no-calibrate"], ...(args.rounds ? { calibrationRounds: Number(args.rounds) } : {}), ...(args.floor ? { ratioFloor: Number(args.floor) } : {}), ...(args["small-floor"] ? { smallFloor: Number(args["small-floor"]) } : {}), offeringList: list, intake };
   const p = predictTerm(data, options);
   const seconds = (Date.now() - started) / 1000;
   if (args["leak-check"]) {

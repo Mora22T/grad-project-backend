@@ -201,20 +201,30 @@ Intake 0, no offering list, 300 draws. Nothing is adopted or frozen yet.
 - **Range floor for small forecasts.** Adding Poisson seats (mean 1, 2, 4; option `smallFloor`) to the range of forecasts under 15 seats changes P80 coverage by at most +0.007. The misses are not narrow ranges: 20 of the 59 misses are courses with no forecast at all (155 seats), and the biggest ones among small forecasts are first-year courses of a starter cohort the run knows nothing about (Fall 2024: CSCI 101 283 registered against 0.5 forecast; CSCI 102 289 against 4.6; MATH 100 161 against 4.3) because intake is 0 by decision. **Not adopted**; default stays 0.
 - **Candidates left:** model the share of students who register above the cap (needs the cap decision above); an intake input for starter terms (decided not to ask for data).
 
-### Official re-score, 2026-12-20 (unchanged defaults, 1,000 draws, intake 0, no offering list, all registrations)
-No fix was adopted, so this is the engine as committed. Per term, WAPE against "same season last year" on the same courses; sections within one at P80; P80 coverage; bias on students enrolled the term before.
+### Registrations above the credit cap: a separate source (2026-12-20)
+- **Rule reading (reported by the project lead from Art. 16 of the old bylaw; I did not read the PDF here):** 19 hours; up to 21 only with the adviser's approval, CGPA above 3.0 and not the first year; 13 when CGPA is below 2.0; summer 7; the faculty council may approve exceptions case by case (Art. 19: observation with a reduced load of at least 13 when CGPA is below 2.0; Art. 31: what the bylaw does not cover goes to the council). So the cap reading in the code is right and the 218 over-cap registrations are exceptions the bylaw does not allow by itself. **The cap stays the rule.**
+- **W, WP, WF or I among them (tuning terms, 218 over-cap registrants):** 102 have a withdrawn or unresolved course (I 17, WP 71, WF 58, W 5 course rows); for 89 of them, taking those courses out puts the credits inside the cap, so they fit "registered within the cap, then swapped a course" or a late withdrawal. 116 have none and look like real exceptions. Seats were taken either way, so both count for demand. At the defense: "exceptions or swaps", not "exceptions" alone.
+- **Model:** for each cap value (13, 19, 21) the credits above the cap among students who registered at or above it, learned from past terms of the season before the cutoff (newer terms weigh more; a cap needs 20 weighted students). In a draw, a student whose chosen courses exceed the cap gets that allowance on top of it, and the courses that only fit because of it are the source `above_cap_exceptions` (stored in `demand_by_source`). Students who fill their cap go above it with about 1 chance in 3 (218 of 665 on the tuning terms). The graduating allowance is unchanged.
+- **Switch:** `POST /api/forecast-runs` takes `includeAboveCapExceptions` (default true), the same pattern as `includeOutsidePrerequisites`; off, the run's label says "without registrations above the credit cap" and the source is 0. Backtest flag `--no-above-cap`.
+- **Result on the tuning terms** (Fall 2024, Spring 2025, Fall 2025, 1,000 draws): bias on modelled students -15.8, -9.7, -12.0% -> -15.4, -8.1, -10.9%; P80 coverage 0.455, 0.553, 0.673 -> 0.477, 0.574, 0.694; error 0.530, 0.263, 0.326 -> 0.529, 0.259, 0.327; sections unchanged. Better in at least 2 of 3 terms on every measure but error (2 of 3), so adopted under rule 5. The effect is small (about 1 point of bias): most students at the cap want courses of 3 credits, so an allowance of 1-2 credits rarely fits one more.
+- **Run label** now ends with `code <commit>` (`GIT_COMMIT`, else the checkout's HEAD, else "unknown"): a seed reproduces a run only within one version of the code, so a second run is compared with a run of the same commit.
+
+### Official re-score, 2026-12-20, engine frozen (defaults, with the exception source; 1,000 draws, intake 0, no offering list, all registrations)
+Per term: WAPE against "same season last year" on the same courses; sections within one at P80; P80 coverage; bias on students enrolled the term before.
 
 | Term | Role | WAPE | Baseline | Sections +-1 | P80 coverage | Bias, modelled |
 |---|---|---|---|---|---|---|
 | Fall 2023 | fallback | 0.728 | 0.709 | 0.902 | 0.585 | -4.4% |
-| Spring 2024 | fallback | 0.335 | 0.668 | 0.977 | 0.698 | -1.1% |
-| Fall 2024 | tuning | 0.532 | 0.506 | 0.886 | 0.455 | -15.9% |
-| Spring 2025 | tuning | 0.263 | 0.531 | 0.957 | 0.574 | -9.7% |
-| Fall 2025 | tuning | 0.326 | 0.792 | 0.959 | 0.694 | -12.1% |
-| Spring 2026 | judged | 0.315 | 0.841 | 0.960 | 0.694 | -14.1% |
-| Fall 2026 | judged | 0.291 | 0.740 | 0.961 | 0.780 | -9.4% |
+| Spring 2024 | fallback | 0.338 | 0.668 | 0.977 | 0.674 | +0.9% |
+| Fall 2024 | tuning | 0.529 | 0.506 | 0.886 | 0.477 | -15.4% |
+| Spring 2025 | tuning | 0.259 | 0.531 | 0.957 | 0.574 | -8.1% |
+| Fall 2025 | tuning | 0.327 | 0.792 | 0.959 | 0.694 | -10.9% |
+| Spring 2026 | judged | 0.317 | 0.841 | 0.960 | 0.714 | -12.4% |
+| Fall 2026 | judged | 0.287 | 0.740 | 0.961 | 0.760 | -8.3% |
 
-Judged terms against the four targets: (1) error better than baseline: met in both (62% and 61% lower); (2) sections within one at least 90%: met (96.0%, 96.1%); (3) pooled P80 coverage 75-85%, no term under 65%: not met (pooled 0.737; no term under 65%); (4) bias within +-10% on modelled students in each term: not met (Spring 2026 -14.1%, Fall 2026 -9.4%). **2 of 4.** The judged terms are held out by agreement, not untouched: they were run in earlier rounds before the scoring rules were written. An earlier run of the same settings printed coverage 0.714 and 0.760 for these two terms; this run prints 0.694 and 0.780 (draw order changed by code edits since; the other columns agree within 0.001). Treat coverage as +-0.02.
+Judged terms against the four targets: (1) error better than baseline: met (62% and 61% lower); (2) sections within one at least 90%: met (96.0%, 96.1%); (3) pooled P80 coverage 75-85%, no term under 65%: not met (pooled 0.737; no term under 65%); (4) bias within +-10% on modelled students in each term: not met (Spring 2026 -12.4%, Fall 2026 -8.3%). **2 of 4**, the same as before the exception source (then -14.1% and -9.4%). The judged terms are held out by agreement, not untouched: they were run in earlier rounds before the scoring rules were written. Coverage moves by about 0.02 with a different draw order (the same settings printed 0.694 and 0.780 in an earlier run); treat it as +-0.02.
+
+**What the coverage misses are in the judged terms** (14 in Spring 2026, 12 in Fall 2026; no starter cohort exists in 2026, so this is not the Fall 2024 story): 7 and 5 of them are courses with a forecast under 0.5 and no range (190 and 167 seats): Spring 2026 CSCI 415, CSCI 490, CSCI 465, COMM 401 (38-43 registered each); Fall 2026 CSCI 465 (56), CSCI 467 (53), CSCI 315 (28), PSYC 201 (22). The rest are larger courses forecast too low with a range that does not reach: Spring 2026 CSCI 461 (68, P80 85, 178 registered) and SSCI 101 (65, P80 81, 174); Fall 2026 SSCI 105 (179, P80 222, 243), SSCI 102, ECEN 101C. These are track electives and general-education pool courses that students take away from their sheet position, plus courses the season rule treats as not offered; not a range-width problem (a wider small-forecast range changed coverage by 0.007 at most).
 
 
 **The backtest terms are no longer untouched.** Several settings were tuned on these same 7 terms: recency decay, the calibration step, the other-season fallback and the offering-list threshold. So the 7-term numbers are in-sample and flatter the model.

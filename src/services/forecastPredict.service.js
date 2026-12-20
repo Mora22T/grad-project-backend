@@ -46,6 +46,8 @@ export const PREDICT_SETTINGS = Object.freeze({
   ratioFloor: 0.5,
   // Extra seats (Poisson mean) added to the widened draws of small forecasts only: unmodelled registrations matter most there.
   smallFloor: 0,
+  // Weighted students at or above a cap needed before its exception allowance is used.
+  minAllowanceStudents: 20,
   // Same-season training terms a run needs before the prediction replaces the rules (real data 2026: 3-4).
   minTrainingTerms: 2,
 });
@@ -282,7 +284,14 @@ function transitionFacts(data, student, prev, next) {
       const registered = new Set(all.filter((a) => a.term_order === next.order).map((a) => a.course_id));
       const templateId = registered.size ? templateFor(data, student, before) : null;
       const studentPos = templateId ? position(planningPosition(before, next).study_year, next.term_type) : null;
-      fact = { state, registered, templateId, studentPos };
+      // Credits registered against the cap the bylaw gave the student (not for students whose remaining credits all fit:
+      // the graduating allowance has no cap). Training only: it shows how often students register above the cap.
+      let credits = 0;
+      for (const id of registered) { const c = data.courses.get(id); if (c && c.counts_toward_registration_cap !== false) credits += Number(c.credits ?? 0); }
+      const remaining = Number(student.graduation_credits) - state.passedCredits;
+      const cap = registered.size && remaining > credits ? matchCreditLimit({ limits: data.limitsByBylaw.get(student.bylaw_id) ?? [], bylawCode: student.bylaw_code,
+        termType: next.term_type, cgpa: state.cgpa, regularSemesters: countRegularSemestersBeforeTarget(before, next), firstSemester: false, graduating: false }).maximum : null;
+      fact = { state, registered, templateId, studentPos, credits, cap };
     }
   }
   cache.set(key, fact);
@@ -316,6 +325,7 @@ function train(data, ctx, target) {
   // history in this season (newly offered in it), instead of the average of all courses.
   const otherSeason = data.terms.filter((t) => isMain(t) && t.term_type !== season && t.order >= PREDICT_SETTINGS.firstTrainingOrder && t.order <= ctx.knownThrough);
   const cross = new Tally();
+  const aboveCap = new Map(); // cap -> (credits above it -> weight), students who registered at or above their cap
   const shares = new Map(); // pool -> course -> weighted picks
   const other = new Map();
   let otherStudents = 0;
@@ -330,6 +340,11 @@ function train(data, ctx, target) {
       const fact = transitionFacts(data, student, prev, next);
       if (!fact) continue;
       const { state, registered, templateId, studentPos } = fact;
+      if (same && fact.cap != null && fact.credits >= fact.cap) {
+        // Students who fill their cap: how far above it they registered (0 = exactly at it), by cap value.
+        const m = aboveCap.get(fact.cap) ?? aboveCap.set(fact.cap, new Map()).get(fact.cap);
+        m.set(fact.credits - fact.cap, (m.get(fact.credits - fact.cap) ?? 0) + w);
+      }
       if (same) {
         continuation.add(`${cgpaBand(state.cgpa)}:${standing(state.passedCredits)}`, registered.size > 0, w);
         observed.set(next.order, (observed.get(next.order) ?? 0) + 1);
@@ -379,7 +394,15 @@ function train(data, ctx, target) {
   const otherRates = new Map([...other].map(([id, n]) => [id, n / otherStudents]));
   // Training terms with real history behind them (at least 20 students seen), not just calendar terms.
   const trainedTerms = [...observed.values()].filter((n) => n >= 20).length;
-  return { choiceRate, boxRate, continueRate, shares, otherRates, transitions: trainedTerms };
+  // Cumulative lists for sampling; a cap seen in fewer than 20 weighted students gets no allowance.
+  const allowance = new Map();
+  for (const [cap, m] of aboveCap) {
+    const total = [...m.values()].reduce((x, y) => x + y, 0);
+    if (total < PREDICT_SETTINGS.minAllowanceStudents) continue;
+    let acc = 0;
+    allowance.set(cap, [...m].sort((x, y) => x[0] - y[0]).map(([extra, n]) => ({ extra, cum: (acc += n / total) })));
+  }
+  return { choiceRate, boxRate, continueRate, shares, otherRates, allowance, transitions: trainedTerms };
 }
 
 /** Pass model for in-progress courses: logit(p) = logit(course pass rate) + beta * (CGPA - course mean CGPA). */
@@ -432,7 +455,7 @@ function trainPass(data, gradesThrough) {
 
 // ---- prediction ----------------------------------------------------------------------------------------------------
 
-export const SOURCES = ["on_plan", "behind", "ahead", "retake", "grade_improvement", "outside_prerequisites", "after_wp", "elective_box", "other_courses", "new_intake"];
+export const SOURCES = ["on_plan", "behind", "ahead", "retake", "grade_improvement", "outside_prerequisites", "above_cap_exceptions", "after_wp", "elective_box", "other_courses", "new_intake"];
 const sizeGroup = (mean) => (mean < 15 ? "small" : mean < 60 ? "medium" : "large");
 
 /** Per starter, what the starters of the most recent same-season cohorts (before knownThrough) took in their first term. */
@@ -460,7 +483,7 @@ const sourceOf = (c) => (c.kind === "retake" || c.kind === "retake_wp" ? "retake
  * to `knownThrough` (in-progress courses are those in between). Returns per course: mean, the draws (for percentiles)
  * and the mean seats by source.
  */
-export function predictTerm(data, { target, gradesThrough, knownThrough, draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, includeOutside = true, recencyDecay, applyCap = true, passShift = 0, calibrate = PREDICT_SETTINGS.calibrate, calibrationRounds = PREDICT_SETTINGS.calibrationRounds, ratioFloor = PREDICT_SETTINGS.ratioFloor, smallFloor = PREDICT_SETTINGS.smallFloor, ratios = null, intake = 0, widen = true, offeringList = null }) {
+export function predictTerm(data, { target, gradesThrough, knownThrough, draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, includeOutside = true, recencyDecay, applyCap = true, passShift = 0, calibrate = PREDICT_SETTINGS.calibrate, calibrationRounds = PREDICT_SETTINGS.calibrationRounds, ratioFloor = PREDICT_SETTINGS.ratioFloor, smallFloor = PREDICT_SETTINGS.smallFloor, includeAboveCap = true, ratios = null, intake = 0, widen = true, offeringList = null }) {
   const t = { ...target, order: orderOf(target) };
   const ctx = { knownThrough, offered: new Map(), recencyDecay };
   // Level check on the last known term: predict R from what was known before it, compare with R's registrations by
@@ -551,9 +574,17 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
       // Graduating allowance: a student whose remaining credits fit in this term takes them all (no cap).
       const cap = !applyCap || o.remaining <= chosenCredits ? null : matchCreditLimit({ limits: s.limits, bylawCode: s.student.bylaw_code,
         termType: t.term_type, cgpa: o.cgpa, regularSemesters: s.regular, firstSemester: false, graduating: false }).maximum;
+      // Registering above the cap happens (council exceptions, swaps after a withdrawal): a student who wants more than
+      // the cap gets, with the learned chance, a few credits above it, and those seats are their own source.
+      let room = cap;
+      if (includeAboveCap && cap != null && chosenCredits > cap) {
+        const list = model.allowance.get(cap);
+        if (list) { const r = rand(); room = cap + (list.find((x) => r <= x.cum) ?? list[list.length - 1]).extra; }
+      }
       let load = 0;
       for (const it of chosen) {
-        if (cap != null && load + it.credits > cap) continue;
+        if (room != null && load + it.credits > room) continue;
+        const aboveBase = cap != null && load + it.credits > cap;
         let course = it.course;
         if (it.source === "elective_box") {
           const list = poolPick.get(it.poolId);
@@ -562,7 +593,7 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
           course = (list.find((x) => r <= x.cum) ?? list[list.length - 1]).course;
         }
         load += it.credits;
-        add(course, d, it.source);
+        add(course, d, aboveBase ? "above_cap_exceptions" : it.source);
       }
     }
     for (const { course, r } of others) {
@@ -719,7 +750,7 @@ const nextMainAfter = (term) => (term.term_type === "fall" ? orderOf({ academic_
  * Per course: mean (the headcount), p80 (sizes the sections) and low/high (10th/90th percentile), all three on the draws
  * widened by the method's errors on the last two known terms (as in scripts/forecast-v5-backtest.js), and mean seats by source.
  */
-export async function predictForRun(db, { target, cutoffOrder, intake = 0, includeOutside = true, draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, minTrainingTerms = PREDICT_SETTINGS.minTrainingTerms }) {
+export async function predictForRun(db, { target, cutoffOrder, intake = 0, includeOutside = true, includeAboveCap = true, draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, minTrainingTerms = PREDICT_SETTINGS.minTrainingTerms }) {
   const data = await loadPredictData(db);
   const targetOrder = orderOf(target);
   let knownThrough = -1;
@@ -729,7 +760,7 @@ export async function predictForRun(db, { target, cutoffOrder, intake = 0, inclu
   if (!lastMain) return null;
   const next = target.term_type === "summer" ? (lastMain.term_type === "spring" && lastMain.academic_year === target.academic_year ? targetOrder : null) : nextMainAfter(lastMain);
   if (next !== targetOrder) return null;
-  const p = predictTerm(data, { target, gradesThrough: cutoffOrder, knownThrough, draws, seed, intake, includeOutside });
+  const p = predictTerm(data, { target, gradesThrough: cutoffOrder, knownThrough, draws, seed, intake, includeOutside, includeAboveCap });
   // Too little history to learn from (a fresh database, the test fixtures): the rules decide instead.
   if (!p.students || p.trainingTerms < minTrainingTerms) return null;
   const courses = new Map();
@@ -744,5 +775,5 @@ export async function predictForRun(db, { target, cutoffOrder, intake = 0, inclu
       bySource: c.bySource,
     });
   }
-  return { courses, students: p.students, knownThrough, lastMainOrder: lastMain.order, draws, seed, includeOutside };
+  return { courses, students: p.students, knownThrough, lastMainOrder: lastMain.order, draws, seed, includeOutside, includeAboveCap };
 }

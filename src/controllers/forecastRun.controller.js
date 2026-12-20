@@ -31,6 +31,9 @@ export const createForecastRunSchema = z.strictObject({
   // Demand from students who register although a prerequisite is not passed (incl. after a WP in it). The coordinator
   // can leave it out of a run (design v5 section 5); stored in the run's label. Prediction runs only.
   includeOutsidePrerequisites: z.boolean().default(true),
+  // Registrations above the credit cap (council exceptions, swaps after a withdrawal), learned from past terms; a separate
+  // source in the run. The coordinator can leave it out; stored in the run's label. Prediction runs only.
+  includeAboveCapExceptions: z.boolean().default(true),
 });
 
 export const forecastRunsQuerySchema = z.strictObject({
