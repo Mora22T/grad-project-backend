@@ -216,7 +216,7 @@ FROM (VALUES
   ('old_cs', 2, 'fall_spring', 'default', NULL, 2.00, false, false, 13, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
   ('old_cs', 3, 'fall_spring', 'past_first_year', 3.00, NULL, false, false, 21, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
   ('old_cs', 4, 'fall_spring', 'default', NULL, NULL, false, false, 19, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
-  ('old_cs', 5, 'summer', 'graduating', NULL, NULL, false, false, 7, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11: summer maximum 7, no graduating exception. The earlier team decision of 9 (BRIEF.md §6, 2026-11-27) has no recorded doctor approval; reverted by Omar, 2026-12-21'),
+  ('old_cs', 5, 'summer', 'graduating', NULL, NULL, false, false, 9, NULL, 'Team decision (Omar, 2026-12-21): a graduating student may register 9 credits in summer, the default summer maximum stays 7 (Art. 16, p.11, which has no graduating exception). 9 is the 2025 bylaw graduating allowance (Art. 10). No doctor approval is recorded'),
   ('old_cs', 6, 'summer', 'default', NULL, NULL, false, false, 7, NULL, 'CS Old Bylaws.pdf, Art. 16, p.11'),
   ('bylaw_2025', 1, 'fall_spring', 'first_semester', NULL, NULL, false, false, 18, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9'),
   ('bylaw_2025', 2, 'fall_spring', 'graduating', NULL, NULL, false, false, 21, NULL, 'CS New Bylaws - 25.pdf, Art. 10, p.9; before the low-GPA row: team decision (BRIEF.md §6, 2026-11-27; Omar, 2026-11-28)'),
@@ -370,7 +370,7 @@ ON CONFLICT (bylaw_id, code) DO UPDATE SET
   updated_at = now();
 
 -- check: old_cs has 6 credit_limit rows: the fall/spring graduating row with no maximum (priority 1)
--- before the CGPA-below-2.00 row 13 (priority 2), and summer graduating 7 (priority 5) before summer
+-- before the CGPA-below-2.00 row 13 (priority 2), and summer graduating 9 (priority 5) before summer
 -- default 7 (priority 6); bylaw_2025 has 10 rows with 21 on the CGPA 3.00-3.30 band (priority 6)
 -- and the fall/spring graduating row 21 (priority 2) before the CGPA-below-2.00 row 12 (priority 4);
 -- old_cs has the 4 standing bands 0-36, 36-71, 71-106, 106+ (upper bound exclusive)
@@ -410,13 +410,13 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
     WHERE b.code = 'old_cs' AND cl.priority = 5 AND cl.term_type = 'summer'
-      AND cl.population = 'graduating' AND cl.max_credits = 7
+      AND cl.population = 'graduating' AND cl.max_credits = 9
   ) OR NOT EXISTS (
     SELECT 1 FROM credit_limit cl JOIN bylaw b ON b.id = cl.bylaw_id
     WHERE b.code = 'old_cs' AND cl.priority = 6 AND cl.term_type = 'summer'
       AND cl.population = 'default' AND cl.max_credits = 7
   ) THEN
-    RAISE EXCEPTION 'Expected old_cs summer graduating 7 at priority 5 and summer default 7 at priority 6';
+    RAISE EXCEPTION 'Expected old_cs summer graduating 9 at priority 5 and summer default 7 at priority 6';
   END IF;
 
   IF NOT EXISTS (

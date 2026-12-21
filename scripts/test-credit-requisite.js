@@ -332,7 +332,7 @@ test("old standing bands: 0-35, 36-70, 71-105, 106+ (maximum exclusive)", async 
   }
 });
 
-test("credit limits: old fall/spring graduating first, summer graduating 7 (Art. 16, no exception) before default 7; 2025 CGPA 3.00-3.30 is 21", async () => {
+test("credit limits: old fall/spring graduating first, summer graduating 9 (Omar, 2026-12-21) before default 7; 2025 CGPA 3.00-3.30 is 21", async () => {
   const limitsSql = await readFile(
     new URL("../db/queries/credit_limits_for_bylaw.sql", import.meta.url),
     "utf8",
@@ -342,7 +342,7 @@ test("credit limits: old fall/spring graduating first, summer graduating 7 (Art.
     .filter((r) => r.term_type === "summer")
     .map((r) => [r.priority, r.population, r.max_credits]);
   assert.deepEqual(oldSummer, [
-    [5, "graduating", 7],
+    [5, "graduating", 9],
     [6, "default", 7],
   ]);
   // The graduating allowance applies in fall and spring too and comes before the CGPA-below-2.00
