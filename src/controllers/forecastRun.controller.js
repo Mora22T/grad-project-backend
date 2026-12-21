@@ -8,6 +8,7 @@ import {
   listForecastPools,
   listForecastRuns,
   listOfferableCourses,
+  zeroForecastWarnings,
 } from "../services/forecastRunReads.service.js";
 import { createForecastRun } from "../services/forecastRulesEngine.service.js";
 import { AppError } from "../utils/AppError.js";
@@ -37,6 +38,8 @@ export const createForecastRunSchema = z.strictObject({
   includeAboveCapExceptions: z.boolean().default(true),
   // Courses the coordinator marks as offered in the target season, on top of what history says (prediction runs only).
   offeredCourseIds: z.array(positiveId).max(50).default([]),
+  // The level a prediction run's sections are sized on (P70 by default, Omar 2026-12-21); stored on each row and in the label.
+  sizingLevel: z.enum(["mean", "p70", "p80"]).default("p70"),
   // The coordinator's own headcount for a marked course; it replaces the model's number for that course.
   offeredEstimates: z.array(z.object({ courseId: positiveId, headcount: z.number().min(0).max(5000) }).strict()).max(50).default([]),
 });
@@ -115,6 +118,13 @@ export async function getForecastRunPools(req, res) {
 export async function getForecastRunAccuracy(req, res) {
   const { runId } = forecastRunParamsSchema.parse(req.params);
   const result = await forecastRunAccuracy(runId);
+  if (!result) throw new AppError(404, "FORECAST_RUN_NOT_FOUND", "No forecast run exists with that id.");
+  res.json(result);
+}
+
+export async function getForecastRunZeroWarnings(req, res) {
+  const { runId } = forecastRunParamsSchema.parse(req.params);
+  const result = await zeroForecastWarnings(runId);
   if (!result) throw new AppError(404, "FORECAST_RUN_NOT_FOUND", "No forecast run exists with that id.");
   res.json(result);
 }
