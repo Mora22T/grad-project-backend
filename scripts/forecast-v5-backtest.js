@@ -37,6 +37,12 @@ const { values: args } = parseArgs({
     legacy: { type: "boolean", default: false }, // the old predictTerm mode, not the path real runs use
     "leak-check": { type: "boolean", default: false }, // also predict with T and later deleted; numbers must not change
     "no-cap": { type: "boolean", default: false },
+    dump: { type: "string" },
+    "train-from": { type: "string" }, // first term the model learns from, e.g. 2016-fall (default: PREDICT_SETTINGS.firstTrainingOrder)
+    "train-through": { type: "string" }, // freeze the model: learn from terms up to this one only, e.g. 2024-summer (fixed train/test split) // per-course levels of the distribution, for the sizing study
+    "real-timing": { type: "boolean", default: false }, // real course timing experiment (PREDICT_SETTINGS.realTiming)
+    "gen-ed-group": { type: "boolean", default: false }, // general-education group experiment (PREDICT_SETTINGS.genEdGroup)
+    "top-up": { type: "boolean", default: false }, // load top-up experiment (PREDICT_SETTINGS.loadTopUp), production path only
     "no-calibrate": { type: "boolean", default: false },
     "no-intake": { type: "boolean", default: false },
     "pass-shift": { type: "string", default: "0" },
@@ -53,12 +59,17 @@ const codeOf = (id) => data.courses.get(id)?.code ?? id;
 if (args["offered-min"] || args["offered-share"] || args["offered-recent"]) setOfferedRule({ minOfferedSeats: Number(args["offered-min"] ?? PREDICT_SETTINGS.minOfferedSeats), minOfferedShare: Number(args["offered-share"] ?? PREDICT_SETTINGS.minOfferedShare), recentSeasonSeats: Number(args["offered-recent"] ?? PREDICT_SETTINGS.recentSeasonSeats) });
 const capOf = (id) => data.lecture.byCourse.get(id) ?? data.lecture.default;
 const results = [];
+const dump = [];
 function offeredList(order, min) {
   const n = new Map();
   for (const l of data.byStudent.values()) for (const a of l) if (a.term_order === order) n.set(a.course_id, (n.get(a.course_id) ?? 0) + 1);
   return new Set([...n].filter(([, c]) => c >= min).map(([id]) => id));
 }
 
+// Fixed train/test split: term labels to orders (year * 10 + spring 1, summer 2, fall 3).
+const orderOfLabel = (label) => { const [y, t] = label.split("-"); return Number(y) * 10 + { spring: 1, summer: 2, fall: 3 }[t]; };
+const split = { ...(args["train-from"] ? { trainFrom: orderOfLabel(args["train-from"]) } : {}), ...(args["train-through"] ? { trainThrough: orderOfLabel(args["train-through"]) } : {}) };
+if (args["train-from"] || args["train-through"]) console.log(`Training window: ${args["train-from"] ?? "default start (Fall 2022)"} to ${args["train-through"] ?? "the term before each test term (rolling)"}`);
 for (const label of args.terms.split(",")) {
   const [year, type] = label.split("-");
   const target = data.terms.find((t) => String(t.academic_year) === year && t.term_type === type);
@@ -78,7 +89,7 @@ for (const label of args.terms.split(",")) {
       const later = data.terms.filter((x) => x.order > R.order).map((x) => x.id);
       await client.query("DELETE FROM enrollment WHERE academic_term_id = ANY($1::bigint[])", [later]);
       await client.query("UPDATE enrollment SET attempt_state = 'active', letter = NULL WHERE academic_term_id = $1", [R.id]);
-      p = await predictForRun(client, { target: { academic_year: target.academic_year, term_type: target.term_type }, cutoffOrder: R.order, intake, draws: options.draws, includeOutside: options.includeOutside, includeAboveCap: options.includeAboveCap });
+      p = await predictForRun(client, { target: { academic_year: target.academic_year, term_type: target.term_type }, cutoffOrder: R.order, intake, draws: options.draws, includeOutside: options.includeOutside, includeAboveCap: options.includeAboveCap, ...(args["top-up"] ? { loadTopUp: true } : {}), ...(args["gen-ed-group"] ? { genEdGroup: true } : {}), ...(args["real-timing"] ? { realTiming: true } : {}), ...split });
     } finally {
       await client.query("ROLLBACK");
       client.release();
@@ -139,7 +150,8 @@ for (const label of args.terms.split(",")) {
       const recent = seats.filter((x) => x.type === type && x.order >= R.order + 1 - 20).length;
       console.log(`      zero ${codeOf(id).padEnd(9)} actual ${String(act).padStart(3)} (pop ${actualPop.get(id) ?? 0})  seats before: ${type} ${inType} of ${seats.length} (${seats.length ? Math.round(100 * inType / seats.length) : 0}%), recent ${type} ${recent}  offered by the rule: ${internals.offeredIn(data, new Map(), id, type, R.order + 1)}`);
     }
-    rows.push({ code: codeOf(id), mean, p80, act, pop: actualPop.get(id) ?? 0, lastYear: lastYear.get(id) ?? 0, bySource: c?.bySource });
+    if (args.dump) dump.push({ term: label, id, code: codeOf(id), size: cap, act, mean, q: Object.fromEntries([0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9].map((x) => [x, c?.at ? c.at(x) : mean])) });
+    rows.push({ id, code: codeOf(id), mean, p80, act, pop: actualPop.get(id) ?? 0, lastYear: lastYear.get(id) ?? 0, bySource: c?.bySource });
   }
   const r = {
     label, seconds, students: p.students, beta: p.beta, trainingTerms: p.trainingTerms,
@@ -152,12 +164,21 @@ for (const label of args.terms.split(",")) {
   results.push(r);
   const f = (x) => x.toFixed(3);
   console.log(`${label.padEnd(12)} WAPE ${f(r.wape)} base ${f(r.baseline)} gain ${(r.gain * 100).toFixed(0)}%  sec±1 P80 ${f(r.sectionsWithin1)} mid ${f(r.sectionsWithin1Mid)} exact ${f(r.sectionsExact)}  P80cov ${f(r.p80Coverage)} listed ${f(r.p80CoverageListed)}  bias pop ${f(r.biasPop)} all ${f(r.biasAll)}  pred ${r.predicted.toFixed(0)} pop ${r.actualPop} all ${r.actual}  n ${r.students} beta ${r.beta?.toFixed(2) ?? "-"} train ${r.trainingTerms ?? "-"} ${r.seconds.toFixed(1)}s`);
+  // General-education group (no-track pools with accepted substitutes): course-level error and the group total.
+  const genEd = new Set([...data.groupPools.values()].flatMap((m) => [...m]));
+  const g = rows.filter((x) => genEd.has(x.id));
+  const gAct = g.reduce((a, x) => a + x.act, 0), gPred = g.reduce((a, x) => a + x.mean, 0);
+  r.genEdWape = gAct ? g.reduce((a, x) => a + Math.abs(x.mean - x.act), 0) / gAct : null;
+  r.genEdTotal = gAct ? (gPred - gAct) / gAct : null;
+  console.log(`    gen-ed group: ${g.map((x) => `${x.code} ${x.mean.toFixed(0)}/${x.act}`).join(", ")}  course WAPE ${r.genEdWape?.toFixed(3)}  total ${gPred.toFixed(0)}/${gAct} (${(100 * r.genEdTotal).toFixed(1)}%)`);
   for (const w of r.worst) console.log(`    ${w.code.padEnd(9)} pred ${w.mean.toFixed(0).padStart(4)} (P80 ${w.p80.toFixed(0)}) actual ${w.act} (pop ${w.pop}) last-year ${w.lastYear}`);
 }
 console.log(`\nSettings: list ${args.list}${args.list === "none" ? "" : ` (>= ${args["list-min"]} CS registrations)`}, intake ${args["no-intake"] ? "0 (as a real run without input)" : "actual starters of T"}. Every measure is on all courses with a CS registration in T or a forecast of at least 0.5; the baseline on the same courses and registrations.`);
 const mean = (k) => results.reduce((a, r) => a + r[k], 0) / results.length;
 console.log(`\nMEAN (${results.length} terms)  WAPE ${mean("wape").toFixed(3)}  baseline ${mean("baseline").toFixed(3)}  gain ${(100 * (1 - mean("wape") / mean("baseline"))).toFixed(0)}%  sections±1 P80 ${mean("sectionsWithin1").toFixed(3)}  P80 coverage ${mean("p80Coverage").toFixed(3)} listed ${mean("p80CoverageListed").toFixed(3)}  bias pop ${mean("biasPop").toFixed(3)} all ${mean("biasAll").toFixed(3)}`);
+console.log(`GEN-ED GROUP  course WAPE ${mean("genEdWape").toFixed(3)}  total error ${(100 * mean("genEdTotal")).toFixed(1)}%`);
 const ok = (b) => (b ? "MET" : "not met");
 console.log(`TARGETS  1 gain>=40%: ${ok(1 - mean("wape") / mean("baseline") >= 0.4)}  2 sections>=90%: ${ok(mean("sectionsWithin1") >= 0.9)}  3 coverage 75-85% (all courses): ${ok(mean("p80Coverage") >= 0.75 && mean("p80Coverage") <= 0.85)}  4 |bias|<=10% (all registrations): ${ok(Math.abs(mean("biasAll")) <= 0.1)} (enrolled-last-term population: ${ok(Math.abs(mean("biasPop")) <= 0.1)})`);
+if (args.dump) await writeFile(args.dump, JSON.stringify(dump));
 if (args.out) await writeFile(args.out, JSON.stringify(results.map((r) => ({ ...r, worst: r.worst.map(({ bySource, ...w }) => ({ ...w, bySource })) })), null, 2));
 await pool.end();

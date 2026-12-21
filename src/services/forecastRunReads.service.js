@@ -3,7 +3,7 @@
 import { latestStarterOrder } from "./forecastIntake.service.js";
 import { sortAndPage } from "../utils/list.js";
 import { csvCell } from "./adminAudit.service.js";
-import { forecastRange } from "./forecastRulesEngine.utils.js";
+import { forecastRange, forecastSizing } from "./forecastRulesEngine.utils.js";
 
 const RUN_ROWS = `
   SELECT f.forecast_run_id AS id, f.forecast_run_id, f.academic_term_id::int AS academic_term_id,
@@ -13,6 +13,11 @@ const RUN_ROWS = `
          max(f.created_at) AS finished_at, count(*)::int AS course_count,
          count(*) FILTER (WHERE f.is_incomplete)::int AS incomplete_course_count,
          NULL::int AS students_without_template, NULL::text AS error_message,
+         CASE WHEN bool_or(f.headcount_p80 IS NOT NULL) THEN coalesce(min(f.sizing_level), 'p80') END AS sizing_level,
+         sum(f.implied_lecture_sections)::int AS lecture_sections,
+         CASE WHEN bool_or(f.headcount_p80 IS NOT NULL) THEN sum(CASE WHEN f.lecture_class_size > 0 THEN ceil(f.predicted_headcount / f.lecture_class_size) END)::int END AS lecture_sections_mean,
+         CASE WHEN bool_and(f.headcount_p70 IS NOT NULL OR f.headcount_p80 IS NULL) AND bool_or(f.headcount_p70 IS NOT NULL) THEN sum(CASE WHEN f.lecture_class_size > 0 THEN ceil(coalesce(f.headcount_p70, f.predicted_headcount) / f.lecture_class_size) END)::int END AS lecture_sections_p70,
+         CASE WHEN bool_or(f.headcount_p80 IS NOT NULL) THEN sum(CASE WHEN f.lecture_class_size > 0 THEN ceil(coalesce(f.headcount_p80, f.predicted_headcount) / f.lecture_class_size) END)::int END AS lecture_sections_p80,
          t.term_type, t.academic_year, ct.term_type AS cutoff_term_type,
          ct.academic_year AS cutoff_academic_year
     FROM offering_forecast f
@@ -68,6 +73,50 @@ export async function listForecastPools(runId) {
     [runId],
   );
   return rows;
+}
+
+// GET /api/forecast-runs/:runId/zero-forecast-warnings: courses that CS students took in numbers in the regular term
+// before the target, but that this run forecasts at (almost) zero. The engine counts a course only in the seasons history
+// shows it in, so a course that moves season (CSCI 315, CSCI 465, CSCI 482 in Fall 2026: 28, 56 and 8 registered) gets no
+// forecast; this lists them so the coordinator can mark them as offered or enter an estimate. A warning only: no number
+// changes. Threshold: at least ZERO_WARNING_MIN CS registrations in that previous term (chosen 2026-12-21 on Fall 2026).
+export const ZERO_WARNING_MIN = 20;
+export async function zeroForecastWarnings(runId) {
+  const run = await findRun(runId);
+  if (!run) return null;
+  const pool = await db();
+  const { rows: prev } = await pool.query(
+    `SELECT p.id::int AS id, p.academic_year, p.term_type
+       FROM academic_term t
+       JOIN academic_term p ON p.term_type <> 'summer'
+        AND (p.academic_year * 10 + CASE p.term_type WHEN 'spring' THEN 1 ELSE 3 END)
+          < (t.academic_year * 10 + CASE t.term_type WHEN 'spring' THEN 1 WHEN 'summer' THEN 2 ELSE 3 END)
+      WHERE t.id = $1 AND EXISTS (SELECT 1 FROM enrollment e WHERE e.academic_term_id = p.id)
+      ORDER BY p.academic_year DESC, CASE p.term_type WHEN 'spring' THEN 1 ELSE 3 END DESC LIMIT 1`,
+    [run.academic_term_id],
+  );
+  if (!prev.length) return { forecast_run_id: runId, previous_term: null, min_registrations: ZERO_WARNING_MIN, items: [] };
+  const { rows: items } = await pool.query(
+    `SELECT c.id::int AS course_id, c.code AS course_code, c.title AS course_title,
+            count(*)::int AS previous_term_registrations,
+            coalesce(max(f.predicted_headcount), 0)::float AS forecast
+       FROM enrollment e
+       JOIN student s ON s.id = e.student_id
+       JOIN program p ON p.id = s.program_id AND p.code = 'CS'
+       JOIN course c ON c.id = e.course_id
+       LEFT JOIN offering_forecast f ON f.forecast_run_id = $1::uuid AND f.course_id = c.id
+      WHERE e.academic_term_id = $2
+      GROUP BY c.id, c.code, c.title
+     HAVING count(*) >= $3 AND coalesce(max(f.predicted_headcount), 0) < 0.5
+      ORDER BY count(*) DESC, c.code`,
+    [runId, prev[0].id, ZERO_WARNING_MIN],
+  );
+  return {
+    forecast_run_id: runId,
+    previous_term: { academic_year: prev[0].academic_year, term_type: prev[0].term_type },
+    min_registrations: ZERO_WARNING_MIN,
+    items,
+  };
 }
 
 // GET /api/forecast-runs/:runId/accuracy: the run's forecast against the seats CS students actually hold in the target
@@ -138,7 +187,7 @@ const COURSE_ROWS = `
          f.unresolved_pair_count, f.null_cap_student_count,
          f.first_year_undefined_student_count, f.cap_flag_unknown_student_count,
          f.is_incomplete, f.source_reference, f.created_at,
-         f.headcount_p80, f.demand_by_source, f.headcount_low AS stored_low, f.headcount_high AS stored_high,
+         f.headcount_p80, f.headcount_p70, f.sizing_level, f.demand_by_source, f.headcount_low AS stored_low, f.headcount_high AS stored_high,
          COALESCE((SELECT array_agg(DISTINCT l.rule_number ORDER BY l.rule_number)
                      FROM forecast_line l
                     WHERE l.offering_forecast_id = f.id AND l.rule_number IS NOT NULL), '{}') AS rule_numbers
@@ -200,7 +249,7 @@ export async function listForecastCourses(runId, filters) {
     items: sorted.items.map((row) => {
       const { predicted_headcount_number: _n, ...original } = byId.get(row.offering_forecast_id);
       const { stored_low: low, stored_high: high, ...rest } = original;
-      return { ...rest, ...forecastRange(rest.predicted_headcount, rest.lecture_class_size, { low, high }) };
+      return { ...rest, ...forecastRange(rest.predicted_headcount, rest.lecture_class_size, { low, high }), ...forecastSizing(rest) };
     }),
   };
 }
@@ -240,6 +289,7 @@ export async function getForecastCourseDetail(runId, courseId) {
   return {
     ...forecast,
     ...forecastRange(forecast.predicted_headcount, forecast.lecture_class_size, { low, high }),
+    ...forecastSizing(forecast),
     course: {
       id: row.course_id,
       code: row.course_code,
@@ -261,7 +311,7 @@ export async function getForecastCourseDetail(runId, courseId) {
 const EXPORT_COLUMNS = [
   "run_id", "run_created_at", "target_term_year", "target_term_type", "cutoff_term_year",
   "cutoff_term_type", "course_code", "course_title", "credits", "bylaw_code", "method",
-  "predicted_headcount", "headcount_low", "headcount_high", "headcount_p80", "lecture_class_size", "tutorial_class_size", "lab_class_size",
+  "predicted_headcount", "headcount_low", "headcount_high", "headcount_p70", "headcount_p80", "sizing_level", "lecture_class_size", "tutorial_class_size", "lab_class_size",
   "implied_lecture_sections", "lecture_sections_low", "lecture_sections_high", "implied_tutorial_sections", "implied_lab_sections",
   "unresolved_pair_count", "null_cap_student_count", "first_year_undefined_student_count",
   "cap_flag_unknown_student_count", "is_incomplete", "lines_rule_1", "lines_rule_2",
@@ -281,7 +331,7 @@ export async function exportForecastCsv({ termId, runId }) {
             f.lab_class_size, f.implied_lecture_sections, f.implied_tutorial_sections,
             f.implied_lab_sections, f.unresolved_pair_count, f.null_cap_student_count,
             f.first_year_undefined_student_count, f.cap_flag_unknown_student_count,
-            f.is_incomplete, f.headcount_p80, f.headcount_low AS stored_low, f.headcount_high AS stored_high,
+            f.is_incomplete, f.headcount_p80, f.headcount_p70, f.sizing_level, f.headcount_low AS stored_low, f.headcount_high AS stored_high,
             f.demand_by_source,
             count(*) FILTER (WHERE l.rule_number = 1) AS lines_rule_1,
             count(*) FILTER (WHERE l.rule_number = 2) AS lines_rule_2,
@@ -305,7 +355,7 @@ export async function exportForecastCsv({ termId, runId }) {
   );
   const lines = [EXPORT_COLUMNS.join(",")];
   for (const raw of rows) {
-    const row = { ...raw, ...forecastRange(raw.predicted_headcount, raw.lecture_class_size, { low: raw.stored_low, high: raw.stored_high }),
+    const row = { ...raw, ...forecastRange(raw.predicted_headcount, raw.lecture_class_size, { low: raw.stored_low, high: raw.stored_high }), sizing_level: forecastSizing(raw).sizing_level,
       demand_by_source: raw.demand_by_source == null ? null : Object.entries(raw.demand_by_source).map(([k, v]) => `${k}=${v}`).join(" ") };
     lines.push(EXPORT_COLUMNS.map((c) => csvCell(row[c])).join(","));
   }

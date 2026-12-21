@@ -584,7 +584,7 @@ export function codeVersion() {
 
 // One course row from the prediction. Intake lines for starters before the target (adherence, forecastIntake) are not
 // in the prediction, so they are added on top. The rules' student lines stay stored as evidence; the number is the
-// prediction's. Sections are sized on P80.
+// prediction's. Sections are sized on the run's sizing level (P70 by default; mean or P80 by choice).
 function predictedRow(c, aggregate, lines, courseId) {
   const extra = lines.filter((line) => line.intake && asId(line.courseId) === courseId).reduce((sum, line) => sum + Number(line.p), 0);
   const round = (v) => Number(Math.max(0, v).toFixed(2));
@@ -592,6 +592,7 @@ function predictedRow(c, aggregate, lines, courseId) {
   if (extra > 0) bySource.new_intake = round((bySource.new_intake ?? 0) + extra);
   return {
     headcount: round((c?.mean ?? 0) + extra),
+    p70: round((c?.p70 ?? c?.p80 ?? 0) + extra),
     p80: round((c?.p80 ?? 0) + extra),
     low: round((c?.low ?? 0) + extra),
     high: round(Math.max((c?.high ?? 0) + extra, (c?.low ?? 0) + extra)),
@@ -599,9 +600,16 @@ function predictedRow(c, aggregate, lines, courseId) {
   };
 }
 
+// Section sizing of prediction runs (2026-12-21, Omar): P70 by default. Backtest on Fall 2024-Fall 2025, checked on Spring
+// and Fall 2026: P70 opened 18 fewer sections than P80 on the judged terms, exact 61% against 50%, 10 more students
+// without a seat (none if a 60-seat section may stretch to 75). The coordinator can choose mean, P70 or P80.
+export const SIZING_LEVELS = ["mean", "p70", "p80"];
+export const DEFAULT_SIZING_LEVEL = "p70";
+const SIZING_LABEL = { mean: "mean", p70: "P70", p80: "P80" };
+
 export const FALLBACK_SOURCE = "phase1-baseline v1; last-season fallback (no student-level demand)";
 
-export async function createForecastRun({ targetTermId, informationCutoffTermId, expectedIntake = [], fallback = true, learnedWeight = LEARNED_WEIGHT, predict = true, includeOutsidePrerequisites = true, includeAboveCapExceptions = true, offeredCourseIds = [], offeredEstimates = [] }) {
+export async function createForecastRun({ targetTermId, informationCutoffTermId, expectedIntake = [], fallback = true, learnedWeight = LEARNED_WEIGHT, predict = true, includeOutsidePrerequisites = true, includeAboveCapExceptions = true, offeredCourseIds = [], offeredEstimates = [], sizingLevel = DEFAULT_SIZING_LEVEL }) {
   // Phase times of every run are logged: one run of 2026-12-20 took 90 s and could not be reproduced (15-26 s since).
   const started = Date.now();
   const phases = {};
@@ -692,7 +700,7 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
     // Per course: a marked course with a typed number says so; one without says its number is the model's rough guess.
     const markNote = (courseId) => (estimates.has(String(courseId)) ? `; coordinator estimate ${estimates.get(String(courseId))}` : marked.some((course) => String(course.id) === String(courseId)) ? "; marked offered, no estimate (low confidence)" : "");
     const sourceOf = (courseId) => {
-      if (prediction) return `${PREDICT_SOURCE}; seed ${prediction.seed}, ${prediction.draws} draws${prediction.includeOutside ? "" : `; ${NO_OUTSIDE_LABEL}`}${prediction.includeAboveCap ? "" : `; ${NO_ABOVE_CAP_LABEL}`}${marked.length ? `; marked offered: ${marked.map((course) => course.code).join(", ")}` : ""}${markNote(courseId)}${prediction.cutoffMoved ? `; grades blank after ${prediction.gradesTerm ? `${prediction.gradesTerm.academic_year} ${prediction.gradesTerm.term_type}` : "the start"}, treated as in progress` : ""}; code ${codeVersion()}`;
+      if (prediction) return `${PREDICT_SOURCE}; seed ${prediction.seed}, ${prediction.draws} draws; sections sized on ${SIZING_LABEL[sizingLevel]}${prediction.includeOutside ? "" : `; ${NO_OUTSIDE_LABEL}`}${prediction.includeAboveCap ? "" : `; ${NO_ABOVE_CAP_LABEL}`}${marked.length ? `; marked offered: ${marked.map((course) => course.code).join(", ")}` : ""}${markNote(courseId)}${prediction.cutoffMoved ? `; grades blank after ${prediction.gradesTerm ? `${prediction.gradesTerm.academic_year} ${prediction.gradesTerm.term_type}` : "the start"}, treated as in progress` : ""}; code ${codeVersion()}`;
       let base = fallbackIds.has(courseId) ? FALLBACK_SOURCE : "phase1-baseline v1";
       if (marked.length) base += "; marked offered courses and estimates not used (not a prediction run)";
       if (!learned) return base;
@@ -709,7 +717,9 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
       if (!course) continue;
       const aggregate = aggregates.get(courseId);
       const typed = prediction ? estimates.get(String(courseId)) : undefined;
-      const predicted = typed !== undefined ? { headcount: typed, p80: typed, low: typed, high: typed, bySource: typed > 0 ? { coordinator_estimate: typed } : {} } : prediction ? predictedRow(prediction.courses.get(courseId), aggregate, sizingLines, courseId) : null;
+      const predicted = typed !== undefined ? { headcount: typed, p70: typed, p80: typed, low: typed, high: typed, bySource: typed > 0 ? { coordinator_estimate: typed } : {} } : prediction ? predictedRow(prediction.courses.get(courseId), aggregate, sizingLines, courseId) : null;
+      // The number the sections are sized on: the mean (headcount), P70 or P80, as the coordinator chose.
+      const sizedOn = predicted ? (sizingLevel === "mean" ? predicted.headcount : predicted[sizingLevel]) : null;
       const inserted = await client.query(insertForecastSql, [
         forecastRunId,
         targetTermId,
@@ -720,9 +730,9 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
         aggregate.lecture_class_size,
         aggregate.tutorial_class_size,
         aggregate.lab_class_size,
-        predicted ? calculateImpliedSections(predicted.p80, aggregate.lecture_class_size) : aggregate.implied_lecture_sections,
-        predicted ? calculateImpliedSections(predicted.p80, aggregate.tutorial_class_size) : aggregate.implied_tutorial_sections,
-        predicted ? calculateImpliedSections(predicted.p80, aggregate.lab_class_size) : aggregate.implied_lab_sections,
+        predicted ? calculateImpliedSections(sizedOn, aggregate.lecture_class_size) : aggregate.implied_lecture_sections,
+        predicted ? calculateImpliedSections(sizedOn, aggregate.tutorial_class_size) : aggregate.implied_tutorial_sections,
+        predicted ? calculateImpliedSections(sizedOn, aggregate.lab_class_size) : aggregate.implied_lab_sections,
         aggregate.unresolved_pair_count,
         aggregate.null_cap_student_count,
         aggregate.first_year_undefined_student_count,
@@ -732,6 +742,8 @@ export async function createForecastRun({ targetTermId, informationCutoffTermId,
         predicted?.low ?? null,
         predicted?.high ?? null,
         predicted ? JSON.stringify(predicted.bySource) : null,
+        predicted?.p70 ?? null,
+        predicted ? sizingLevel : null,
       ]);
       forecastIds.set(courseId, Number(inserted.rows[0].id));
     }
