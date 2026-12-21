@@ -350,11 +350,24 @@ This is "re-score #3, production path", 2026-12-20, on a copy of the real data, 
 
 ![Backtest](forecast-explained/08-backtest.png)
 
-Three terms were used to tune the settings. Two (Spring and Fall 2026) were agreed beforehand as the **judged** terms. Against the four targets set before scoring:
+**How we score.**
+- **Seat error (WAPE):** add up how many seats each course was off, in either direction, and divide by all the seats students really took. It is a percentage of the real seats.
+- **Accuracy score:** 100% − seat error. It is weighted by seats, so a big course counts more than a small one. It is not "the share of courses that were right".
+
+Three terms were used to tune the settings. Two (Spring and Fall 2026) were agreed beforehand as the **judged** terms:
+
+| | Spring 2026 | Fall 2026 |
+|---|---|---|
+| **Accuracy score, our simulation** | **70.4%** | **73.6%** |
+| Accuracy score, "same season last year" | 15.9% | 26.0% |
+| Seat error, our simulation | 29.6% | 26.4% |
+| Seat error, "same season last year" | 84.1% | 74.0% |
+
+Against the four targets set before scoring:
 
 | Target | Spring 2026 | Fall 2026 | Met? |
 |---|---|---|---|
-| 1. Seat error (WAPE) clearly below "same season last year" | 0.296 vs 0.841 | 0.264 vs 0.740 | Yes (about 65% lower) |
+| 1. Seat error clearly below "same season last year" | 29.6% vs 84.1% | 26.4% vs 74.0% | Yes (about 65% lower) |
 | 2. Lecture sections within ±1 in at least 90% of courses | 96.1% | 96.1% | Yes |
 | 3. Actual seats at or below P80 in 75–85% of courses | 78.0% | 78.0% | Yes |
 | 4. Bias within ±10% on the students we model | −11.4% | −9.9% | **No** (pooled −10.7%) |
@@ -373,43 +386,118 @@ The run could not see Fall 2026. The engine only reads terms before the target, 
 
 **Courses compared:** every course that was either forecast (at least 0.5 seats) or registered by a CS student. That is 51 courses: 48 forecast, 50 registered.
 
+**Headline: accuracy score 75.7%** (seat error 24.3%). "Same season last year" scores 26.0% on the same courses (seat error 74.0%).
+
 | Measure | Forecast | Actual | Result |
 |---|---|---|---|
-| Total seats, all CS students | 3,191 | 3,624 | 11.9% low |
-| Total seats, students we simulate (enrolled in Spring 2026) | 3,191 | 3,573 | 10.7% low |
-| Seat error (WAPE) | 0.243 | | "Same season last year" on the same courses: 0.740 |
-| Actual inside the likely range | | | 41 of 48 courses (85%) |
-| Actual at or below P80 | | | 38 of 48 courses (79%) |
-| Lecture sections within ±1 (on P80) | | | 42 of 45 courses (93%); exact in 29 |
-| Lecture sections, total | 96 on P80 (74 on the mean) | 75 needed for the real registrations | P80 opens 21 more than needed |
+| **Accuracy score** (100% − seat error) | | | **75.7%** (same season last year: 26.0%) |
+| Seat error (WAPE) | | | 24.3% (same season last year: 74.0%) |
+| Total seats, all CS students | 3,191 | 3,624 | 11.9% too low |
+| Total seats, students we simulate (enrolled in Spring 2026) | 3,191 | 3,573 | 10.7% too low |
+| Actual inside the likely range | | | 85% of courses (41 of 48) |
+| Actual at or below P80 | | | 79% of courses (38 of 48) |
+| Lecture sections within ±1 (on P80) | | | 93% of courses (42 of 45); exact in 64% (29 of 45) |
+| Lecture sections, total | 96 on P80 (74 on the mean) | 75 needed for the real registrations | P80 opens 28% more than needed |
 
 The 3,624 − 3,573 = 51 seats belong to CS students who were not enrolled in Spring 2026 and came back in Fall 2026. The simulation does not model them. There were no new starters in Fall 2026.
+
+**Accuracy by course size.** The bigger the course, the better the forecast:
+
+| Course size (real registrations) | Courses | Real seats | Seat error | Accuracy score |
+|---|---|---|---|---|
+| 100 or more | 11 | 2,145 | 14.5% | **85.5%** |
+| 30 to 99 | 22 | 1,242 | 36.6% | 63.4% |
+| Under 30 | 17 | 237 | 49.8% | 50.2% |
+| **All** | **50** | **3,624** | **24.3%** | **75.7%** |
+
+The size groups count only courses with registrations. Their errors use seat differences rounded to whole seats.
 
 ![Fall 2026 forecast against registrations](forecast-explained/09-fall2026-vs-actual.png)
 
 **What it tells us:**
-- **The big courses are close.** The Year 3 and Year 4 core courses (CSCI 463, 495, 415, 313, 311, 322) all landed inside their range, within about 10% of the actual.
+- **The big courses are close.** The large Year 3 and Year 4 core courses landed inside their range: CSCI 495 (9.3% off), 415 (8.2%), 313 (8.7%), 311 (2.2%) and 322 (9.5%). CSCI 463 was 17.0% low.
 - **The whole forecast runs about 11% low.** That matches the one target we did not meet in the backtest (bias).
-- **P80 is cautious with sections.** It suggests 96 lecture sections where 75 would have seated everyone. On the mean it would have been 74, and every course within one section. The margin is the price of being short in only about 1 course in 5 (here: 10 of 48).
+- **P80 is cautious with sections.** It suggests 96 lecture sections where 75 would have seated everyone (28% more). On the mean it would have been 74, and every course within one section. The margin is the price of being short in only about 1 course in 5 (here 21%, 10 of 48).
 - **The largest misses are general education and electives.** That is where students pick off their sheet:
 
-| Course | Forecast | Actual | Why, as far as we can tell |
-|---|---|---|---|
-| SSCI 301 | 175 | 243 | Gen-ed course taken earlier or later than the sheet says |
-| SSCI 102 | 49 | 110 | Same |
-| CSCI 465 | 0 | 56 | No forecast: history does not show it as a fall course, so it was not offered in the model. The coordinator can mark it as offered |
-| NSCI 102 | 47 | 94 | Gen-ed placement |
-| ARTS 205 | 100 | 54 | Over: students chose other gen-ed courses |
-| CSCI 463 | 217 | 261 | Sheet says Year 3 Spring, but students take it in Fall |
-| CSCI 467 | 10 | 53 | Track elective, taken off the sheet position |
-| MATH 203 | 33 | 74 | Not diagnosed |
-| CSCI 315 | 0 | 28 | No forecast, same reason as CSCI 465 (a spring course) |
+| Course | Forecast | Actual | Error | Why, as far as we can tell |
+|---|---|---|---|---|
+| SSCI 301 | 175 | 243 | 27.9% low | Gen-ed course taken earlier or later than the sheet says |
+| SSCI 102 | 49 | 110 | 55.7% low | Same |
+| CSCI 465 | 0 | 56 | 100% low | No forecast: history does not show it as a fall course, so it was not offered in the model. The coordinator can mark it as offered |
+| NSCI 102 | 47 | 94 | 49.8% low | Gen-ed placement |
+| ARTS 205 | 100 | 54 | 84.4% high | Students chose other gen-ed courses |
+| CSCI 463 | 217 | 261 | 17.0% low | Sheet says Year 3 Spring, but students take it in Fall |
+| CSCI 467 | 10 | 53 | 81.6% low | Track elective, taken off the sheet position |
+| MATH 203 | 33 | 74 | 55.1% low | Not diagnosed |
+| CSCI 315 | 0 | 28 | 100% low | No forecast, same reason as CSCI 465 (a spring course) |
+
+A percentage error on a small course looks large for a few seats. ENGL 001 is 149.5% off at 5 forecast against 2 real. That is why the headline score is weighted by seats.
+
+<details>
+<summary><b>Every course: forecast, actual and error in percent</b> (50 courses with Fall 2026 registrations)</summary>
+
+| Course | Forecast | Actual | Difference | Error | Inside range |
+|---|---|---|---|---|---|
+| CSCI 463 | 217 | 261 | -45 | 17.0% | yes |
+| CSCI 495 | 232 | 256 | -24 | 9.3% | yes |
+| CSCI 415 | 230 | 250 | -20 | 8.2% | yes |
+| SSCI 301 | 175 | 243 | -68 | 27.9% | yes |
+| CSCI 313 | 249 | 229 | +20 | 8.7% | yes |
+| CSCI 311 | 233 | 228 | +5 | 2.2% | yes |
+| CSCI 322 | 242 | 221 | +21 | 9.5% | yes |
+| MATH 301 | 124 | 132 | -8 | 6.3% | yes |
+| CSCI 490 | 117 | 111 | +6 | 5.7% | yes |
+| SSCI 102 | 49 | 110 | -61 | 55.7% | yes |
+| COMM 401 | 72 | 104 | -32 | 30.3% | no |
+| ARTS 201 | 105 | 96 | +9 | 9.7% | yes |
+| MATH 210 | 62 | 95 | -33 | 34.6% | no |
+| NSCI 102 | 47 | 94 | -47 | 49.8% | yes |
+| ENGL 202 | 72 | 89 | -17 | 18.7% | yes |
+| MATH 203 | 33 | 74 | -41 | 55.1% | yes |
+| CSCI 208 | 59 | 62 | -3 | 4.7% | yes |
+| CSCI 461 | 58 | 57 | +1 | 1.6% | yes |
+| ECEN 101C | 21 | 57 | -36 | 62.8% | no |
+| CSCI 465 | 0 | 56 | -56 | 100.0% | no forecast |
+| CSCI 417 | 59 | 55 | +4 | 6.4% | yes |
+| ARTS 205 | 100 | 54 | +46 | 84.4% | no |
+| CSCI 467 | 10 | 53 | -43 | 81.6% | no |
+| CSCI 419 | 87 | 52 | +35 | 66.6% | no |
+| ENGL 201 | 59 | 47 | +12 | 25.3% | yes |
+| CSCI 217 | 51 | 45 | +6 | 13.6% | yes |
+| CSCI 305 | 38 | 44 | -6 | 14.6% | yes |
+| CSCI 452 | 31 | 42 | -11 | 25.3% | yes |
+| SSCI 101 | 48 | 37 | +11 | 29.4% | yes |
+| HUMA 102 | 50 | 37 | +13 | 34.6% | yes |
+| MATH 112 | 22 | 35 | -13 | 36.7% | yes |
+| CSCI 221 | 26 | 31 | -5 | 15.0% | yes |
+| CSCI 496 | 24 | 30 | -6 | 20.9% | yes |
+| CSCI 315 | 0 | 28 | -28 | 100.0% | no forecast |
+| ENGL 102 | 36 | 27 | +9 | 33.2% | yes |
+| PHYS 101C | 12 | 26 | -14 | 55.0% | yes |
+| PSYC 201 | 2 | 22 | -20 | 91.5% | no |
+| MATH 211 | 23 | 20 | +3 | 16.7% | yes |
+| MATH 201 | 31 | 20 | +11 | 52.7% | yes |
+| CSCI 207 | 15 | 18 | -3 | 19.1% | yes |
+| CSCI 205 | 8 | 13 | -5 | 39.5% | yes |
+| PSCI 201 | 17 | 13 | +4 | 34.1% | yes |
+| MATH 111 | 10 | 11 | -1 | 9.8% | yes |
+| CSCI 451 | 8 | 10 | -2 | 22.5% | yes |
+| ENGL 101 | 11 | 8 | +3 | 39.3% | yes |
+| CSCI 482 | 0 | 8 | -8 | 100.0% | no forecast |
+| MATH 100 | 4 | 5 | -1 | 13.6% | yes |
+| CSCI 102 | 2 | 3 | -1 | 25.7% | yes |
+| CSCI 112 | 5 | 3 | +2 | 75.3% | yes |
+| ENGL 001 | 5 | 2 | +3 | 149.5% | yes |
+
+Error = |forecast − actual| ÷ actual. Forecasts are rounded to whole seats. CSCI 101 had 0.8 seats forecast and nobody registered, so it is not listed.
+</details>
 
 **Found while checking:** SSCI 301 (forecast 175) and PSYC 201 have **no lecture class size**, so the run suggests no sections for them. Both need a row in the `class_size` table. This is not fixed in this document.
 
 **Honest limits of this check:**
 - Fall 2026 is one of the two **judged** terms. It was seen during earlier tuning rounds, so this is a fair check but not a brand-new test.
-- Re-score #3 gave Fall 2026 a WAPE of 0.264, coverage 78% and bias −9.9%. This run gives 0.243, 79% and −10.7% on a slightly different definition of "students we simulate". The small differences were not diagnosed. The likely cause is that the backtest replays on a copy, while this run reads the live database.
+- Re-score #3 gave Fall 2026 a seat error of 26.4% (accuracy 73.6%), coverage 78% and bias −9.9%. This run gives 24.3% (accuracy 75.7%), 79% and −10.7% on a slightly different definition of "students we simulate". The small differences were not diagnosed. The likely cause is that the backtest replays on a copy, while this run reads the live database.
 - It is **one term**. It says the method works on a term like this one. It is not a promise about Spring 2027.
 
 Tried and dropped, because the backtest got worse or did not improve:
@@ -443,8 +531,9 @@ Tried and dropped, because the backtest got worse or did not improve:
 | **Headcount** | Mean seats of a course over the 1,000 draws |
 | **P80** | 80th percentile: in 80% of the draws the course needs this many seats or fewer. Sections are sized on it |
 | **Likely range** | 10th to 90th percentile of the widened draws |
-| **WAPE** | Weighted absolute percentage error: total absolute seat error ÷ total actual seats. 0.30 means 30 seats off per 100 registered |
-| **Bias** | (forecast − actual) ÷ actual. Negative means too low |
+| **Seat error (WAPE)** | Weighted absolute percentage error: total absolute seat error ÷ total actual seats. 30% means 30 seats off per 100 registered |
+| **Accuracy score** | 100% − seat error. Weighted by seats, so big courses count more |
+| **Bias** | (forecast − actual) ÷ actual, in percent. Negative means too low |
 | **Lag** | How far a sheet course is from the student's current position (behind, on time, ahead) |
 | **Box** | An elective or general-education slot on the sheet, filled by any course of its pool |
 | **Cutoff** | The last term whose grades the forecast may read |
