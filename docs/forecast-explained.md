@@ -290,7 +290,7 @@ The student-level lines of Table 8 are still stored as evidence. The same rows f
 
 ## 13. Worked example: CSCI 315 in Spring 2027
 
-Source: run `2940b186`, 21 Dec 2026, target Spring 2027, cutoff Summer 2026, intake 0, both switches on.
+Source: run `8f769b5e`, 21 Dec 2026, target Spring 2027, cutoff Summer 2026, intake 0, both switches on, sections sized on P70 (the default since 21 Dec 2026).
 
 | Where the demand comes from | Seats |
 |---|---|
@@ -306,9 +306,10 @@ Source: run `2940b186`, 21 Dec 2026, target Spring 2027, cutoff Summer 2026, int
 | Measure | Seats |
 |---|---|
 | Likely range (10th–90th percentile) | 149.78 – 299.32 |
+| P70 | 269.29 |
 | P80 | 283.83 |
-| Lecture sections (60 seats) | 5 |
-| Lab sections (30 seats) | 10 |
+| Lecture sections (60 seats, on P70) | 5 |
+| Lab sections (30 seats, on P70) | 9 |
 
 **Why not all 267 Fall 2024 starters who still owe CSCI 315?** In some draws a prerequisite they are taking now is failed. Some don't register at all, and some hit the credit cap. The split was not traced student by student. The same example on the older run `c0b62e1d` is in `docs/defense/worked-example-csci315.md`.
 
@@ -316,17 +317,17 @@ Source: run `2940b186`, 21 Dec 2026, target Spring 2027, cutoff Summer 2026, int
 
 ## 14. Spring 2027 in four groups
 
-Source: run `2940b186`. The P80 totals are sums of course P80s, not a P80 of the group.
+Source: run `8f769b5e`. The P70 and P80 totals are sums of course values, not a P70 or P80 of the group. Sections are sized on P70.
 
 ![Categories](forecast-explained/07-categories.png)
 
-| Group | Courses with demand | Expected headcount | Sum of P80 | Lecture | Tutorial | Lab |
-|---|---|---|---|---|---|---|
-| General elective (ENGL, HUMA, ARTS, SSCI, NSCI, PSCI) | 14 | 574 | 847 | 27 | 0 | 0 |
-| CS elective (track pools, CSCI 482) | 6 | 562 | 741 | 14 | 0 | 25 |
-| CS core (other CSCI, projects, internships) | 19 | 1,670 | 2,230 | 41 | 3 | 64 |
-| Math core (MATH, PHYS, ECEN) | 10 | 181 | 377 | 11 | 15 | 2 |
-| **Total** | **49** | **2,987** | | **93** | | |
+| Group | Courses with demand | Expected headcount | Sum of P70 | Sum of P80 | Lecture | Tutorial | Lab |
+|---|---|---|---|---|---|---|---|
+| General elective (ENGL, HUMA, ARTS, SSCI, NSCI, PSCI) | 14 | 574 | 749 | 847 | 26 | 0 | 0 |
+| CS elective (track pools, CSCI 482) | 6 | 562 | 688 | 741 | 14 | 0 | 24 |
+| CS core (other CSCI, projects, internships) | 19 | 1,670 | 2,055 | 2,230 | 39 | 3 | 62 |
+| Math core (MATH, PHYS, ECEN) | 10 | 181 | 308 | 377 | 11 | 14 | 2 |
+| **Total** | **49** | **2,987** | **3,800** | **4,195** | **90** | **17** | **88** |
 
 Placement notes:
 - **ENGL** is a requirement, not an elective. It was put in the general group because no other group fits.
@@ -380,7 +381,7 @@ Read these numbers honestly:
 
 ### 15.1 Fall 2026 in the app: forecast against what actually happened
 
-On 21 Dec 2026 we made a normal run in the app for **Fall 2026**: run `efea80d7`, cutoff Summer 2026, intake 0, both switches on, nothing marked offered.
+On 21 Dec 2026 we made a normal run in the app for **Fall 2026**: run `8a653f2d`, cutoff Summer 2026, intake 0, both switches on, nothing marked offered, sections sized on P70 (the default since 21 Dec 2026).
 
 The run could not see Fall 2026. The engine only reads terms before the target, and an automated test checks this. But Fall 2026 registrations are in our data. So unlike Spring 2027, we can put the forecast next to what CS students really registered, course by course.
 
@@ -396,8 +397,8 @@ The run could not see Fall 2026. The engine only reads terms before the target, 
 | Total seats, students we simulate (enrolled in Spring 2026) | 3,191 | 3,573 | 10.7% too low |
 | Actual inside the likely range | | | 85% of courses (41 of 48) |
 | Actual at or below P80 | | | 79% of courses (38 of 48) |
-| Lecture sections within ±1 (on P80) | | | 93% of courses (42 of 45); exact in 64% (29 of 45) |
-| Lecture sections, total | 96 on P80 (74 on the mean) | 75 needed for the real registrations | P80 opens 28% more than needed |
+| Lecture sections within ±1 (on P70) | | | 98% of courses (47 of 48); exact in 63% (30 of 48) |
+| Lecture sections, total | 95 on P70 (78 on the mean, 101 on P80) | 81 needed for the real registrations | P70 opens 17% more than needed |
 
 The 3,624 − 3,573 = 51 seats belong to CS students who were not enrolled in Spring 2026 and came back in Fall 2026. The simulation does not model them. There were no new starters in Fall 2026.
 
@@ -417,7 +418,7 @@ The size groups count only courses with registrations. Their errors use seat dif
 **What it tells us:**
 - **The big courses are close.** The large Year 3 and Year 4 core courses landed inside their range: CSCI 495 (9.3% off), 415 (8.2%), 313 (8.7%), 311 (2.2%) and 322 (9.5%). CSCI 463 was 17.0% low.
 - **The whole forecast runs about 11% low.** That matches the one target we did not meet in the backtest (bias).
-- **P80 is cautious with sections.** It suggests 96 lecture sections where 75 would have seated everyone (28% more). On the mean it would have been 74, and every course within one section. The margin is the price of being short in only about 1 course in 5 (here 21%, 10 of 48).
+- **P70 is cautious with sections.** It suggests 95 lecture sections where 81 would have seated everyone (17% more). On the mean it would have been 78, and on P80 101. The margin is the price of being short less often than on the mean.
 - **The largest misses are general education and electives.** That is where students pick off their sheet:
 
 | Course | Forecast | Actual | Error | Why, as far as we can tell |
@@ -436,73 +437,74 @@ A percentage error on a small course looks large for a few seats. ENGL 001 is 14
 
 #### Course by course: what we predicted against what students actually registered
 
-Fall 2026, run `efea80d7`. Every course that was forecast or that a CS student registered for, ordered by real registrations.
+Fall 2026, run `8a653f2d`. Every course that was forecast or that a CS student registered for, ordered by real registrations.
 
 - **Predicted:** the mean over the draws.
 - **Likely range:** 10th to 90th percentile.
 - **Error:** |predicted − actual| ÷ actual.
-- **Sections:** lecture sections the run suggested (on P80) / lecture sections the real registrations needed (actual ÷ lecture size, rounded up).
+- **Accuracy:** 100% − error, shown as 0% when the error is 100% or more.
+- **Sections:** lecture sections the run suggested (on P70) / lecture sections the real registrations needed (actual ÷ lecture size, rounded up).
 - **"—":** no value. That means no forecast, no lecture size, or nobody registered.
 
-| # | Course | Title | Predicted | Likely range | P80 | Actual | Difference | Error | In range | At or below P80 | Sections predicted / needed |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | CSCI 463 | Introduction to Computer Networks | 217 | 133–294 | 263 | 261 | -45 | 17.0% | yes | yes | 5 / 5 |
-| 2 | CSCI 495 | Senior Project I | 232 | 143–320 | 283 | 256 | -24 | 9.3% | yes | yes | 2 / 1 |
-| 3 | CSCI 415 | Compiler Design | 230 | 139–307 | 275 | 250 | -20 | 8.2% | yes | yes | 5 / 5 |
-| 4 | SSCI 301 | Project Management | 175 | 109–249 | 216 | 243 | -68 | 27.9% | yes | no | — |
-| 5 | CSCI 313 | Software Engineering | 249 | 151–339 | 307 | 229 | +20 | 8.7% | yes | yes | 6 / 4 |
-| 6 | CSCI 311 | Computer Architecture | 233 | 146–316 | 286 | 228 | +5 | 2.2% | yes | yes | 5 / 4 |
-| 7 | CSCI 322 | Data Analysis | 242 | 150–336 | 297 | 221 | +21 | 9.5% | yes | yes | 5 / 4 |
-| 8 | MATH 301 | Linear Algebra | 124 | 78–180 | 152 | 132 | -8 | 6.3% | yes | yes | 3 / 3 |
-| 9 | CSCI 490 | Industrial/Research Training | 117 | 75–159 | 141 | 111 | +6 | 5.7% | yes | yes | 1 / 1 |
-| 10 | SSCI 102 | Selected Topics in World Cultures & Diversity | 49 | 30–113 | 89 | 110 | -61 | 55.7% | yes | no | 2 / 2 |
-| 11 | COMM 401 | Internship & Service Learning | 72 | 44–104 | 89 | 104 | -32 | 30.3% | no | no | 1 / 1 |
-| 12 | ARTS 201 | ARTS 201 (title not in the bylaw tables) | 105 | 64–150 | 130 | 96 | +9 | 9.7% | yes | yes | 3 / 2 |
-| 13 | MATH 210 | Calculus III | 62 | 37–91 | 78 | 95 | -33 | 34.6% | no | no | 2 / 2 |
-| 14 | NSCI 102 | Selected Topics in Natural Sciences | 47 | 28–116 | 91 | 94 | -47 | 49.8% | yes | no | 2 / 2 |
-| 15 | ENGL 202 | Communication & Presentation Skills | 72 | 45–101 | 88 | 89 | -17 | 18.7% | yes | no | 4 / 4 |
-| 16 | MATH 203 | Differential Equations | 33 | 20–83 | 66 | 74 | -41 | 55.1% | yes | no | 2 / 2 |
-| 17 | CSCI 208 | Analysis Design of Algorithms | 59 | 37–153 | 112 | 62 | -3 | 4.7% | yes | yes | 2 / 2 |
-| 18 | CSCI 461 | Introduction to Big Data | 58 | 38–148 | 111 | 57 | +1 | 1.6% | yes | yes | 2 / 1 |
-| 19 | ECEN 101C | Electric Circuits | 21 | 12–56 | 42 | 57 | -36 | 62.8% | no | no | 1 / 1 |
-| 20 | CSCI 465 | Introduction to Parallel Computing | 0 | — | — | 56 | -56 | 100.0% | no forecast | — | — |
-| 21 | CSCI 417 | Machine Intelligence | 59 | 35–142 | 111 | 55 | +4 | 6.4% | yes | yes | 2 / 1 |
-| 22 | ARTS 205 | ARTS 205 (title not in the bylaw tables) | 100 | 61–150 | 122 | 54 | +46 | 84.4% | no | yes | 3 / 1 |
-| 23 | CSCI 467 | Data Mining and Analytics | 10 | 2–42 | 33 | 53 | -43 | 81.6% | no | no | 1 / 1 |
-| 24 | CSCI 419 | Theory of Computing | 87 | 54–124 | 107 | 52 | +35 | 66.6% | no | yes | 2 / 1 |
-| 25 | ENGL 201 | Writing Skills | 59 | 38–153 | 112 | 47 | +12 | 25.3% | yes | yes | 5 / 2 |
-| 26 | CSCI 217 | Advanced Computer Programming and Concepts | 51 | 32–113 | 93 | 45 | +6 | 13.6% | yes | yes | 2 / 1 |
-| 27 | CSCI 305 | Database Systems | 38 | 23–90 | 73 | 44 | -6 | 14.6% | yes | yes | 2 / 1 |
-| 28 | CSCI 452 | 3D Computer Graphics and Visualization | 31 | 19–74 | 58 | 42 | -11 | 25.3% | yes | yes | 1 / 1 |
-| 29 | HUMA 102 | Introduction to Ethics | 50 | 29–117 | 94 | 37 | +13 | 34.6% | yes | yes | 2 / 1 |
-| 30 | SSCI 101 | Selected Topics in Egyptian & Arab Heritage | 48 | 29–121 | 93 | 37 | +11 | 29.4% | yes | yes | 2 / 1 |
-| 31 | MATH 112 | Calculus II | 22 | 13–55 | 43 | 35 | -13 | 36.7% | yes | yes | 1 / 1 |
-| 32 | CSCI 221 | Logic Design | 26 | 16–64 | 50 | 31 | -5 | 15.0% | yes | yes | 1 / 1 |
-| 33 | CSCI 496 | Senior Project II | 24 | 15–58 | 46 | 30 | -6 | 20.9% | yes | yes | 1 / 1 |
-| 34 | CSCI 315 | Operating Systems | 0 | — | — | 28 | -28 | 100.0% | no forecast | — | — |
-| 35 | ENGL 102 | English 102 | 36 | 21–89 | 67 | 27 | +9 | 33.2% | yes | yes | 3 / 2 |
-| 36 | PHYS 101C | Physics I | 12 | 2–54 | 41 | 26 | -14 | 55.0% | yes | yes | 1 / 1 |
-| 37 | PSYC 201 | PSYC 201 (title not in the bylaw tables) | 2 | 0–14 | 10 | 22 | -20 | 91.5% | no | no | — |
-| 38 | MATH 201 | Introduction to Probability & Statistics | 31 | 19–79 | 60 | 20 | +11 | 52.7% | yes | yes | 1 / 1 |
-| 39 | MATH 211 | Discrete Mathematics | 23 | 14–58 | 46 | 20 | +3 | 16.7% | yes | yes | 1 / 1 |
-| 40 | CSCI 207 | Fundamentals of Data Structures & Algorithms | 15 | 3–62 | 49 | 18 | -3 | 19.1% | yes | yes | 1 / 1 |
-| 41 | PSCI 201 | PSCI 201 (title not in the bylaw tables) | 17 | 9–44 | 35 | 13 | +4 | 34.1% | yes | yes | 1 / 1 |
-| 42 | CSCI 205 | Introduction to Computer Systems | 8 | 1–38 | 28 | 13 | -5 | 39.5% | yes | yes | 1 / 1 |
-| 43 | MATH 111 | Analytical Geometry & Calculus I | 10 | 2–42 | 31 | 11 | -1 | 9.8% | yes | yes | 1 / 1 |
-| 44 | CSCI 451 | Digital Image Processing | 8 | 1–34 | 26 | 10 | -2 | 22.5% | yes | yes | 1 / 1 |
-| 45 | ENGL 101 | English 101 | 11 | 2–46 | 38 | 8 | +3 | 39.3% | yes | yes | 2 / 1 |
-| 46 | CSCI 482 | CSCI 482 (title not in the bylaw tables) | 0 | — | — | 8 | -8 | 100.0% | no forecast | — | — |
-| 47 | MATH 100 | Pre-calculus | 4 | 0–22 | 17 | 5 | -1 | 13.6% | yes | yes | 1 / 1 |
-| 48 | CSCI 112 | Intermediate Programming | 5 | 0–26 | 20 | 3 | +2 | 75.3% | yes | yes | 1 / 1 |
-| 49 | CSCI 102 | Introduction to Programming | 2 | 0–14 | 10 | 3 | -1 | 25.7% | yes | yes | 1 / 1 |
-| 50 | ENGL 001 | Intensive English | 5 | 0–26 | 19 | 2 | +3 | 149.5% | yes | yes | 1 / 1 |
-| 51 | CSCI 101 | Computer & Information Skills | 1 | 0–10 | 6 | 0 | +1 | — | yes | yes | 1 / 0 |
-| | **Total** | | **3,191** | | | **3,624** | **−433** | **24.3% seat error, 75.7% accuracy** | **85%** | **79%** | **96 / 75** |
+| # | Course | Title | Predicted | Likely range | P80 | Actual | Difference | Error | Accuracy | In range | At or below P80 | Sections predicted / needed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | CSCI 463 | Introduction to Computer Networks | 217 | 133–294 | 263 | 261 | -45 | 17.0% | 83.0% | yes | yes | 4 / 5 |
+| 2 | CSCI 495 | Senior Project I | 232 | 143–320 | 283 | 256 | -24 | 9.3% | 90.7% | yes | yes | 1 / 1 |
+| 3 | CSCI 415 | Compiler Design | 230 | 139–307 | 275 | 250 | -20 | 8.2% | 91.8% | yes | yes | 5 / 5 |
+| 4 | SSCI 301 | Project Management | 175 | 109–249 | 216 | 243 | -68 | 27.9% | 72.1% | yes | no | 4 / 5 |
+| 5 | CSCI 313 | Software Engineering | 249 | 151–339 | 307 | 229 | +20 | 8.7% | 91.3% | yes | yes | 5 / 4 |
+| 6 | CSCI 311 | Computer Architecture | 233 | 146–316 | 286 | 228 | +5 | 2.2% | 97.8% | yes | yes | 5 / 4 |
+| 7 | CSCI 322 | Data Analysis | 242 | 150–336 | 297 | 221 | +21 | 9.5% | 90.5% | yes | yes | 5 / 4 |
+| 8 | MATH 301 | Linear Algebra | 124 | 78–180 | 152 | 132 | -8 | 6.3% | 93.7% | yes | yes | 3 / 3 |
+| 9 | CSCI 490 | Industrial/Research Training | 117 | 75–159 | 141 | 111 | +6 | 5.7% | 94.3% | yes | yes | 1 / 1 |
+| 10 | SSCI 102 | Selected Topics in World Cultures & Diversity | 49 | 30–113 | 89 | 110 | -61 | 55.7% | 44.3% | yes | no | 2 / 2 |
+| 11 | COMM 401 | Internship & Service Learning | 72 | 44–104 | 89 | 104 | -32 | 30.3% | 69.7% | no | no | 1 / 1 |
+| 12 | ARTS 201 | ARTS 201 (title not in the bylaw tables) | 105 | 64–150 | 130 | 96 | +9 | 9.7% | 90.3% | yes | yes | 2 / 2 |
+| 13 | MATH 210 | Calculus III | 62 | 37–91 | 78 | 95 | -33 | 34.6% | 65.4% | no | no | 2 / 2 |
+| 14 | NSCI 102 | Selected Topics in Natural Sciences | 47 | 28–116 | 91 | 94 | -47 | 49.8% | 50.2% | yes | no | 2 / 2 |
+| 15 | ENGL 202 | Communication & Presentation Skills | 72 | 45–101 | 88 | 89 | -17 | 18.7% | 81.3% | yes | no | 4 / 4 |
+| 16 | MATH 203 | Differential Equations | 33 | 20–83 | 66 | 74 | -41 | 55.1% | 44.9% | yes | no | 1 / 2 |
+| 17 | CSCI 208 | Analysis Design of Algorithms | 59 | 37–153 | 112 | 62 | -3 | 4.7% | 95.3% | yes | yes | 2 / 2 |
+| 18 | CSCI 461 | Introduction to Big Data | 58 | 38–148 | 111 | 57 | +1 | 1.6% | 98.4% | yes | yes | 2 / 1 |
+| 19 | ECEN 101C | Electric Circuits | 21 | 12–56 | 42 | 57 | -36 | 62.8% | 37.2% | no | no | 1 / 1 |
+| 20 | CSCI 465 | Introduction to Parallel Computing | 0 | — | — | 56 | -56 | 100.0% | 0.0% | no forecast | — | — |
+| 21 | CSCI 417 | Machine Intelligence | 59 | 35–142 | 111 | 55 | +4 | 6.4% | 93.6% | yes | yes | 2 / 1 |
+| 22 | ARTS 205 | ARTS 205 (title not in the bylaw tables) | 100 | 61–150 | 122 | 54 | +46 | 84.4% | 15.6% | no | yes | 2 / 1 |
+| 23 | CSCI 467 | Data Mining and Analytics | 10 | 2–42 | 33 | 53 | -43 | 81.6% | 18.4% | no | no | 1 / 1 |
+| 24 | CSCI 419 | Theory of Computing | 87 | 54–124 | 107 | 52 | +35 | 66.6% | 33.4% | no | yes | 2 / 1 |
+| 25 | ENGL 201 | Writing Skills | 59 | 38–153 | 112 | 47 | +12 | 25.3% | 74.7% | yes | yes | 5 / 2 |
+| 26 | CSCI 217 | Advanced Computer Programming and Concepts | 51 | 32–113 | 93 | 45 | +6 | 13.6% | 86.4% | yes | yes | 2 / 1 |
+| 27 | CSCI 305 | Database Systems | 38 | 23–90 | 73 | 44 | -6 | 14.6% | 85.4% | yes | yes | 2 / 1 |
+| 28 | CSCI 452 | 3D Computer Graphics and Visualization | 31 | 19–74 | 58 | 42 | -11 | 25.3% | 74.7% | yes | yes | 1 / 1 |
+| 29 | HUMA 102 | Introduction to Ethics | 50 | 29–117 | 94 | 37 | +13 | 34.6% | 65.4% | yes | yes | 2 / 1 |
+| 30 | SSCI 101 | Selected Topics in Egyptian & Arab Heritage | 48 | 29–121 | 93 | 37 | +11 | 29.4% | 70.6% | yes | yes | 2 / 1 |
+| 31 | MATH 112 | Calculus II | 22 | 13–55 | 43 | 35 | -13 | 36.7% | 63.3% | yes | yes | 1 / 1 |
+| 32 | CSCI 221 | Logic Design | 26 | 16–64 | 50 | 31 | -5 | 15.0% | 85.0% | yes | yes | 1 / 1 |
+| 33 | CSCI 496 | Senior Project II | 24 | 15–58 | 46 | 30 | -6 | 20.9% | 79.1% | yes | yes | 1 / 1 |
+| 34 | CSCI 315 | Operating Systems | 0 | — | — | 28 | -28 | 100.0% | 0.0% | no forecast | — | — |
+| 35 | ENGL 102 | English 102 | 36 | 21–89 | 67 | 27 | +9 | 33.2% | 66.8% | yes | yes | 3 / 2 |
+| 36 | PHYS 101C | Physics I | 12 | 2–54 | 41 | 26 | -14 | 55.0% | 45.0% | yes | yes | 1 / 1 |
+| 37 | PSYC 201 | PSYC 201 (title not in the bylaw tables) | 2 | 0–14 | 10 | 22 | -20 | 91.5% | 8.5% | no | no | 1 / 1 |
+| 38 | MATH 201 | Introduction to Probability & Statistics | 31 | 19–79 | 60 | 20 | +11 | 52.7% | 47.3% | yes | yes | 1 / 1 |
+| 39 | MATH 211 | Discrete Mathematics | 23 | 14–58 | 46 | 20 | +3 | 16.7% | 83.3% | yes | yes | 1 / 1 |
+| 40 | CSCI 207 | Fundamentals of Data Structures & Algorithms | 15 | 3–62 | 49 | 18 | -3 | 19.1% | 80.9% | yes | yes | 1 / 1 |
+| 41 | PSCI 201 | PSCI 201 (title not in the bylaw tables) | 17 | 9–44 | 35 | 13 | +4 | 34.1% | 65.9% | yes | yes | 1 / 1 |
+| 42 | CSCI 205 | Introduction to Computer Systems | 8 | 1–38 | 28 | 13 | -5 | 39.5% | 60.5% | yes | yes | 1 / 1 |
+| 43 | MATH 111 | Analytical Geometry & Calculus I | 10 | 2–42 | 31 | 11 | -1 | 9.8% | 90.2% | yes | yes | 1 / 1 |
+| 44 | CSCI 451 | Digital Image Processing | 8 | 1–34 | 26 | 10 | -2 | 22.5% | 77.5% | yes | yes | 1 / 1 |
+| 45 | ENGL 101 | English 101 | 11 | 2–46 | 38 | 8 | +3 | 39.3% | 60.7% | yes | yes | 2 / 1 |
+| 46 | CSCI 482 | CSCI 482 (title not in the bylaw tables) | 0 | — | — | 8 | -8 | 100.0% | 0.0% | no forecast | — | — |
+| 47 | MATH 100 | Pre-calculus | 4 | 0–22 | 17 | 5 | -1 | 13.6% | 86.4% | yes | yes | 1 / 1 |
+| 48 | CSCI 112 | Intermediate Programming | 5 | 0–26 | 20 | 3 | +2 | 75.3% | 24.7% | yes | yes | 1 / 1 |
+| 49 | CSCI 102 | Introduction to Programming | 2 | 0–14 | 10 | 3 | -1 | 25.7% | 74.3% | yes | yes | 1 / 1 |
+| 50 | ENGL 001 | Intensive English | 5 | 0–26 | 19 | 2 | +3 | 149.5% | 0.0% | yes | yes | 1 / 1 |
+| 51 | CSCI 101 | Computer & Information Skills | 1 | 0–10 | 6 | 0 | +1 | — | — | yes | yes | 1 / 0 |
+| | **Total** | | **3,191** | | | **3,624** | **−433** | **24.3% seat error** | **75.7%** | **85%** | **79%** | **95 / 81** |
 
-Predicted values are rounded to whole seats, so the column adds up to about 3,191 (exact 3,191.08). The totals for "in range" and "at or below P80" count the 48 forecast courses. The section total counts the 46 courses that have a lecture size (CSCI 101 included: 1 predicted, 0 needed).
+Predicted values are rounded to whole seats, so the column adds up to about 3,191 (exact 3,191.08). The totals for "in range" and "at or below P80" count the 48 forecast courses. The section total counts the 48 forecast courses that have a lecture size (CSCI 101 included: 1 predicted, 0 needed). The accuracy total is the seat-weighted score, not an average of the course percentages.
 
 
-**Found while checking:** SSCI 301 (forecast 175) and PSYC 201 have **no lecture class size**, so the run suggests no sections for them. Both need a row in the `class_size` table. This is not fixed in this document.
+**Found while checking, now fixed:** SSCI 301 and PSYC 201 had no lecture class size, so the first run suggested no sections for them. Seed 026 gave both a provisional lecture size of 60; run `8a653f2d` suggests 4 and 1 sections.
 
 **Honest limits of this check:**
 - Fall 2026 is one of the two **judged** terms. It was seen during earlier tuning rounds, so this is a fair check but not a brand-new test.
@@ -597,4 +599,4 @@ Lecture sections within ±1: 87% frozen, 94% relearning. Bias: −17% frozen, �
 | Reads and CSV | `src/services/forecastRunReads.service.js` | |
 | Backtest | `scripts/forecast-v5-backtest.js` | `npm run forecast:v5-backtest` |
 
-Figures: `docs/forecast-explained/`. The diagram sources are the `.mmd` files and the chart sources are the `.svg` files. Their numbers come from run `2940b186` and from re-score #3 in `docs/forecast-core-logic-v5.md`.
+Figures: `docs/forecast-explained/`. The diagram sources are the `.mmd` files and the chart sources are the `.svg` files. Their numbers come from runs `8f769b5e` (Spring 2027) and `8a653f2d` (Fall 2026) and from re-score #3 in `docs/forecast-core-logic-v5.md`.
