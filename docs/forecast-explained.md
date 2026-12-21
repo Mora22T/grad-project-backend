@@ -365,6 +365,53 @@ Read these numbers honestly:
 - **The judged terms are held out by agreement, not untouched.** They were seen during earlier tuning rounds.
 - **They are not a promise for Spring 2027.** That term is predicted, not tested.
 
+### 15.1 Fall 2026 in the app: forecast against what actually happened
+
+On 21 Dec 2026 we made a normal run in the app for **Fall 2026**: run `efea80d7`, cutoff Summer 2026, intake 0, both switches on, nothing marked offered.
+
+The run could not see Fall 2026. The engine only reads terms before the target, and an automated test checks this. But Fall 2026 registrations are in our data. So unlike Spring 2027, we can put the forecast next to what CS students really registered, course by course.
+
+**Courses compared:** every course that was either forecast (at least 0.5 seats) or registered by a CS student. That is 51 courses: 48 forecast, 50 registered.
+
+| Measure | Forecast | Actual | Result |
+|---|---|---|---|
+| Total seats, all CS students | 3,191 | 3,624 | 11.9% low |
+| Total seats, students we simulate (enrolled in Spring 2026) | 3,191 | 3,573 | 10.7% low |
+| Seat error (WAPE) | 0.243 | | "Same season last year" on the same courses: 0.740 |
+| Actual inside the likely range | | | 41 of 48 courses (85%) |
+| Actual at or below P80 | | | 38 of 48 courses (79%) |
+| Lecture sections within ±1 (on P80) | | | 42 of 45 courses (93%); exact in 29 |
+| Lecture sections, total | 96 on P80 (74 on the mean) | 75 needed for the real registrations | P80 opens 21 more than needed |
+
+The 3,624 − 3,573 = 51 seats belong to CS students who were not enrolled in Spring 2026 and came back in Fall 2026. The simulation does not model them. There were no new starters in Fall 2026.
+
+![Fall 2026 forecast against registrations](forecast-explained/09-fall2026-vs-actual.png)
+
+**What it tells us:**
+- **The big courses are close.** The Year 3 and Year 4 core courses (CSCI 463, 495, 415, 313, 311, 322) all landed inside their range, within about 10% of the actual.
+- **The whole forecast runs about 11% low.** That matches the one target we did not meet in the backtest (bias).
+- **P80 is cautious with sections.** It suggests 96 lecture sections where 75 would have seated everyone. On the mean it would have been 74, and every course within one section. The margin is the price of being short in only about 1 course in 5 (here: 10 of 48).
+- **The largest misses are general education and electives.** That is where students pick off their sheet:
+
+| Course | Forecast | Actual | Why, as far as we can tell |
+|---|---|---|---|
+| SSCI 301 | 175 | 243 | Gen-ed course taken earlier or later than the sheet says |
+| SSCI 102 | 49 | 110 | Same |
+| CSCI 465 | 0 | 56 | No forecast: history does not show it as a fall course, so it was not offered in the model. The coordinator can mark it as offered |
+| NSCI 102 | 47 | 94 | Gen-ed placement |
+| ARTS 205 | 100 | 54 | Over: students chose other gen-ed courses |
+| CSCI 463 | 217 | 261 | Sheet says Year 3 Spring, but students take it in Fall |
+| CSCI 467 | 10 | 53 | Track elective, taken off the sheet position |
+| MATH 203 | 33 | 74 | Not diagnosed |
+| CSCI 315 | 0 | 28 | No forecast, same reason as CSCI 465 (a spring course) |
+
+**Found while checking:** SSCI 301 (forecast 175) and PSYC 201 have **no lecture class size**, so the run suggests no sections for them. Both need a row in the `class_size` table. This is not fixed in this document.
+
+**Honest limits of this check:**
+- Fall 2026 is one of the two **judged** terms. It was seen during earlier tuning rounds, so this is a fair check but not a brand-new test.
+- Re-score #3 gave Fall 2026 a WAPE of 0.264, coverage 78% and bias −9.9%. This run gives 0.243, 79% and −10.7% on a slightly different definition of "students we simulate". The small differences were not diagnosed. The likely cause is that the backtest replays on a copy, while this run reads the live database.
+- It is **one term**. It says the method works on a term like this one. It is not a promise about Spring 2027.
+
 Tried and dropped, because the backtest got worse or did not improve:
 - a learned model alone instead of the simulation;
 - splitting box demand by past seats;
