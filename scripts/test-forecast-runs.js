@@ -464,6 +464,42 @@ test("export: one CSV row per run and course, every result column, line counts, 
   );
   assert.equal(rows.length - 1, db[0].n);
   assert.ok(!one.text.includes("student_id"));
+  // The comparison with the same term one year earlier: CS registrations per course, empty when that term has none.
+  for (const col of ["previous_year_term", "previous_year_registered", "change_vs_previous_year", "change_vs_previous_year_pct"])
+    assert.ok(header.includes(col), col);
+  const cells = (line) => {
+    const out = [];
+    let cell = "", quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (quoted) {
+        if (ch === '"' && line[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') quoted = false; else cell += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ",") { out.push(cell); cell = ""; } else cell += ch;
+    }
+    out.push(cell);
+    return out;
+  };
+  const at = (name) => header.indexOf(name);
+  const { rows: prevTerm } = await pool.query(
+    `SELECT p.id FROM academic_term t JOIN academic_term p ON p.term_type = t.term_type AND p.academic_year = t.academic_year - 1 WHERE t.id = $1`,
+    [target],
+  );
+  for (const line of rows.slice(1)) {
+    const c = cells(line);
+    const code = c[at("course_code")];
+    if (!prevTerm.length) { assert.equal(c[at("previous_year_registered")], ""); continue; }
+    const { rows: seen } = await pool.query(
+      `SELECT count(DISTINCT e.student_id)::int AS n FROM enrollment e JOIN student s ON s.id = e.student_id
+         JOIN program pr ON pr.id = s.program_id AND pr.code = 'CS' JOIN course k ON k.id = e.course_id
+        WHERE e.academic_term_id = $1 AND k.code = $2`,
+      [prevTerm[0].id, code],
+    );
+    const hasData = (await pool.query("SELECT 1 FROM enrollment WHERE academic_term_id = $1 LIMIT 1", [prevTerm[0].id])).rowCount > 0;
+    if (!hasData) { assert.equal(c[at("previous_year_registered")], "", code); continue; }
+    assert.equal(Number(c[at("previous_year_registered")]), seen[0].n, code);
+    assert.equal(Number(c[at("change_vs_previous_year")]), Number(c[at("predicted_headcount")]) - seen[0].n, code);
+  }
   const all = await call("GET", `/api/forecast-runs/export?termId=${target}`, { cookie });
   assert.ok(all.text.trim().split("\n").length - 1 >= 2 * db[0].n, "every run of the term");
   assert.equal((await call("GET", "/api/forecast-runs/export", { cookie })).status, 400);
