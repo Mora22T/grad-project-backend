@@ -1,0 +1,5 @@
+flowchart TD
+  H["Illustrative student, made up (not real data)<br/>credit cap 19, chose 22 credits in this draw"] --> c1
+  c1["#1 CSCI 221 retake, 4 cr<br/>retakes come first<br/>load 4: kept"] --> c2["#2 CSCI 305, 3 cr<br/>load 7: kept"] --> c3["#3 CSCI 315, 3 cr<br/>load 10: kept"] --> c4["#4 CSCI 417, 3 cr<br/>load 13: kept"]
+  c4 --> c5["#5 CSCI 419, 3 cr<br/>load 16: kept"] --> c6["#6 elective box, 3 cr<br/>load 19: kept"] --> c7["#7 course without its prerequisite, 3 cr<br/>such courses come last<br/>19 + 3 = 22 is over 19: dropped"]
+  style c7 fill:#f6d5cd,stroke:#C8553D
