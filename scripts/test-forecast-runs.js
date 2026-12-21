@@ -381,6 +381,13 @@ test("run list, course rows and course detail have the coordinator shapes", asyn
     Number(top.predicted_headcount) >=
       Number(courses.json.items.at(-1).predicted_headcount),
   );
+  // Every course row says whether its forecast looks off against last year, and why.
+  for (const item of courses.json.items) {
+    assert.equal(typeof item.needs_review, "boolean");
+    assert.ok(Array.isArray(item.review_reasons));
+    assert.equal(item.needs_review, item.review_reasons.length > 0);
+    for (const r of item.review_reasons) assert.ok(["zero_forecast", "far_from_last_year", "new_demand"].includes(r));
+  }
   for (const key of [
     "course_title",
     "credits",

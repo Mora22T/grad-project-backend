@@ -3,7 +3,7 @@
 import { latestStarterOrder } from "./forecastIntake.service.js";
 import { sortAndPage } from "../utils/list.js";
 import { csvCell } from "./adminAudit.service.js";
-import { forecastRange, forecastSizing } from "./forecastRulesEngine.utils.js";
+import { forecastRange, forecastReviewReasons, forecastSizing } from "./forecastRulesEngine.utils.js";
 
 const RUN_ROWS = `
   SELECT f.forecast_run_id AS id, f.forecast_run_id, f.academic_term_id::int AS academic_term_id,
@@ -201,6 +201,12 @@ async function previousYearSeats(pool, termId) {
   return { label, seats: rows.length ? new Map(rows.map((r) => [r.course_id, r.seats])) : null };
 }
 
+// needs_review / review_reasons: the forecast looks off against last year's registrations (forecastReviewReasons).
+function reviewColumns(previous, courseId, forecast) {
+  const reasons = previous.seats == null ? [] : forecastReviewReasons(forecast, previous.seats.get(courseId) ?? 0);
+  return { needs_review: reasons.length > 0, review_reasons: reasons };
+}
+
 // The comparison columns of one course row. change = forecast (whole seats) minus last year's registrations.
 function previousYearColumns(previous, courseId, forecast) {
   if (previous.seats == null) {
@@ -260,6 +266,7 @@ export async function listForecastCourses(runId, filters) {
       return {
         ...row,
         ...previousYearColumns(previous, row.course_id, row.predicted_headcount),
+        ...reviewColumns(previous, row.course_id, row.predicted_headcount),
         predicted_headcount_number: Number(row.predicted_headcount),
         decision_status: decided(decision) ? "decided" : "pending",
         decision,
