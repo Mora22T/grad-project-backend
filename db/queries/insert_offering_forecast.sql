@@ -21,6 +21,8 @@
 --   $19 - headcount_low (numeric, null likewise)
 --   $20 - headcount_high (numeric, null likewise)
 --   $21 - demand_by_source (jsonb, null likewise)
+--   $22 - headcount_p70 (numeric, null likewise)
+--   $23 - sizing_level (text: mean, p70 or p80; null likewise)
 -- Returns:
 --   id (bigint)
 -- Ordering: None (single row).
@@ -46,7 +48,9 @@ INSERT INTO offering_forecast (
   headcount_p80,
   headcount_low,
   headcount_high,
-  demand_by_source
+  demand_by_source,
+  headcount_p70,
+  sizing_level
 ) VALUES (
   $1::uuid,
   $2::bigint,
@@ -68,6 +72,8 @@ INSERT INTO offering_forecast (
   $18::numeric,
   $19::numeric,
   $20::numeric,
-  $21::jsonb
+  $21::jsonb,
+  $22::numeric,
+  $23::text
 )
 RETURNING id;
