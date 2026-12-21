@@ -551,6 +551,25 @@ export function forecastRange(predictedHeadcount, lectureClassSize, stored = nul
 }
 
 /**
+ * Why a course's forecast looks wrong, so the coordinator checks it before deciding (Omar, 2026-12-21; the thresholds are
+ * a proposal, not a bylaw rule). It compares the forecast with the CS registrations of the same term one year earlier:
+ *  - zero_forecast: the forecast is under 1 seat but at least REVIEW.minSeats registered last year;
+ *  - far_from_last_year: the forecast is under half or over twice last year's seats and the gap is at least minSeats;
+ *  - new_demand: nobody registered last year (the data has that term) but the forecast is at least minSeats.
+ * `previousRegistered` is null when the data has no registrations for last year's term: nothing is compared then.
+ */
+export const REVIEW = { minSeats: 20, lowRatio: 0.5, highRatio: 2 };
+export function forecastReviewReasons(forecast, previousRegistered) {
+  if (previousRegistered == null) return [];
+  const seats = Math.round(Number(forecast));
+  const gap = Math.abs(seats - previousRegistered);
+  if (seats < 1) return previousRegistered >= REVIEW.minSeats ? ["zero_forecast"] : [];
+  if (previousRegistered === 0) return seats >= REVIEW.minSeats ? ["new_demand"] : [];
+  const ratio = seats / previousRegistered;
+  return gap >= REVIEW.minSeats && (ratio < REVIEW.lowRatio || ratio > REVIEW.highRatio) ? ["far_from_last_year"] : [];
+}
+
+/**
  * Section sizing of a stored course row: the level its sections were sized on (mean, p70 or p80; null on rows without a
  * prediction, which size on the headcount), the number used, and the sections every level would give per component.
  * Prediction rows stored before 2026-12-21 have no level and no P70: they were sized on P80, and P70 is null for them.
