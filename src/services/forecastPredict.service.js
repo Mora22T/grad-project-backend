@@ -28,7 +28,7 @@ export const orderOf = (term) => Number(term.academic_year) * 10 + TYPE[term.ter
 export const PREDICT_SETTINGS = Object.freeze({
   draws: 1000,
   seed: 20261220,
-  firstTrainingOrder: 20223, // transitions into Fall 2022 or later
+  firstTrainingOrder: 20223, // transitions into Fall 2022 or later (options trainFrom / trainThrough override, for split tests)
   smoothing: 5, // pseudo-students pulling a cell toward its parent rate
   minPassAttempts: 30, // fewer graded attempts: the pass rate of the course level
   // A course counts as offered in a season with at least 2 seats and 2% of its seats there, or at least 2 seats in that
@@ -52,6 +52,20 @@ export const PREDICT_SETTINGS = Object.freeze({
   smallFloor: 0,
   // Weighted students at or above a cap needed before its exception allowance is used.
   minAllowanceStudents: 20,
+  // Load top-up (experiment, 2026-12-21): a student whose chosen courses fall short of the credit load students like them
+  // register (learned per cap and standing) adds their next most likely candidates up to that load, never above the cap.
+  // Real students replace a course they cannot take; independent picks leave the gap empty (tuning-term bias -10.9%).
+  loadTopUp: false,
+  // General-education group (experiment, 2026-12-21): a named sheet slot whose course belongs to a pool with no track (the
+  // general-education pool) is read as a slot of that pool. Any passed pool course, or a course accepted in place of a
+  // member (slot_accepted_course), fills one; open slots pick a course by past shares, never one the student passed.
+  genEdGroup: false,
+  // Real timing (experiment, 2026-12-21): a named sheet course sits at the plan position where students really took it
+  // for the first time (median over the last `timingYears` years before the known data, at least `timingMin` students),
+  // instead of the sheet's position. Lags, and so the learned rates, are read against that position.
+  realTiming: false,
+  timingYears: 3,
+  timingMin: 30,
   // Same-season training terms a run needs before the prediction replaces the rules (real data 2026: 3-4).
   minTrainingTerms: 2,
 });
@@ -96,6 +110,11 @@ export async function loadPredictData(db) {
        FROM requisite r LEFT JOIN standing_band sb ON sb.id = r.standing_band_id ORDER BY r.course_id, r.group_number, r.id`);
   const poolRows = await q("SELECT elective_pool_id::text AS pool_id, course_id::text AS course_id FROM elective_pool_course ORDER BY 1, 2");
   const courses = await q("SELECT id::text AS id, code, credits, counts_toward_registration_cap FROM course ORDER BY id");
+  const groupRows = await q(`SELECT ep.id::text AS pool_id, epc.course_id::text AS course_id FROM elective_pool ep
+       JOIN elective_pool_course epc ON epc.elective_pool_id = ep.id WHERE ep.track_id IS NULL
+     UNION SELECT ep.id::text, sac.accepted_course_id::text FROM elective_pool ep
+       JOIN elective_pool_course epc ON epc.elective_pool_id = ep.id
+       JOIN slot_accepted_course sac ON sac.slot_course_id = epc.course_id WHERE ep.track_id IS NULL ORDER BY 1, 2`);
   const limits = await q("SELECT * FROM credit_limit ORDER BY id");
   const sizes = await q("SELECT component, course_id::text AS course_id, size FROM class_size ORDER BY id");
 
@@ -108,6 +127,13 @@ export async function loadPredictData(db) {
   for (const list of byStudent.values()) list.sort((a, b) => a.term_order - b.term_order);
   const pools = new Map();
   for (const r of poolRows) (pools.get(r.pool_id) ?? pools.set(r.pool_id, new Set()).get(r.pool_id)).add(r.course_id);
+  // General-education group: no-track pools with their members' accepted substitutes; course -> pool for named slots.
+  const groupPools = new Map();
+  const groupOf = new Map();
+  for (const r of groupRows) {
+    (groupPools.get(r.pool_id) ?? groupPools.set(r.pool_id, new Set()).get(r.pool_id)).add(r.course_id);
+    if (pools.get(r.pool_id)?.has(r.course_id)) groupOf.set(r.course_id, r.pool_id);
+  }
   const lecture = { default: 60, byCourse: new Map() };
   for (const s of sizes) if (s.component === "lecture") (s.course_id == null ? (lecture.default = s.size) : lecture.byCourse.set(s.course_id, s.size));
   return {
@@ -118,6 +144,8 @@ export async function loadPredictData(db) {
     slotsByTemplate: group(slots, "template_id"),
     reqByCourse: group(requisites, "course_id"),
     pools,
+    groupPools,
+    groupOf,
     courses: new Map(courses.map((c) => [c.id, { ...c, credits: Number(c.credits) }])),
     limitsByBylaw: group(limits, "bylaw_id"),
     lecture,
@@ -126,6 +154,43 @@ export async function loadPredictData(db) {
 }
 
 // ---- small helpers -------------------------------------------------------------------------------------------------
+
+// Last term the model learns from: the known data, or earlier when the model is frozen (option trainThrough, a fixed
+// train/test split). Student records are still read up to knownThrough: they are the input, not something learned.
+const learnedThrough = (ctx) => (ctx.trainThrough == null ? ctx.knownThrough : Math.min(ctx.knownThrough, ctx.trainThrough));
+const trainStart = (ctx) => ctx.trainFrom ?? PREDICT_SETTINGS.firstTrainingOrder;
+
+// Real timing: course -> median plan position of first attempts in main terms, from (knownThrough - years, knownThrough].
+const timingCache = new WeakMap();
+function realTimingOf(data, knownThrough) {
+  const perData = timingCache.get(data) ?? timingCache.set(data, new Map()).get(data);
+  if (perData.has(knownThrough)) return perData.get(knownThrough);
+  const from = knownThrough - 10 * PREDICT_SETTINGS.timingYears;
+  const positions = new Map();
+  for (const list of data.byStudent.values()) {
+    const seen = new Set();
+    for (const a of list) {
+      if (a.term_order > knownThrough) break;
+      if (seen.has(a.course_id)) continue;
+      seen.add(a.course_id);
+      if (a.term_order <= from || a.term_type === "summer") continue;
+      const term = { term_type: a.term_type, academic_year: a.academic_year };
+      const pos = position(planningPosition(list.filter((x) => x.term_order < a.term_order), term).study_year, a.term_type);
+      (positions.get(a.course_id) ?? positions.set(a.course_id, []).get(a.course_id)).push(pos);
+    }
+  }
+  const out = new Map();
+  for (const [id, list] of positions) {
+    if (list.length < PREDICT_SETTINGS.timingMin) continue;
+    list.sort((x, y) => x - y);
+    out.set(id, list[Math.floor(list.length / 2)]);
+  }
+  perData.set(knownThrough, out);
+  return out;
+}
+
+// Pool members as the model sees them: with the general-education group on, a no-track pool also holds accepted courses.
+const membersOf = (data, ctx, poolId) => (ctx?.genEdGroup && data.groupPools?.get(poolId)) || data.pools.get(poolId) || new Set();
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -157,14 +222,46 @@ class Tally {
 
 // ---- the student's state at a point in time ------------------------------------------------------------------------
 
-function templateFor(data, student, seen) {
+function trackOf(seen) {
   const codes = new Set(seen.map((a) => a.code));
   const media = [...codes].some((c) => MEDIA.has(c));
   const big = [...codes].some((c) => BIG_DATA.has(c));
-  const track = media && big ? "general" : media ? "media" : big ? "big_data" : "general";
+  return media && big ? "general" : media ? "media" : big ? "big_data" : null;
+}
+
+// `track` forces a track (the track-share step); otherwise it comes from the track courses taken (none = General).
+function templateFor(data, student, seen, track = null) {
+  const codes = new Set(seen.map((a) => a.code));
+  const chosen = track ?? trackOf(seen) ?? "general";
   const english = codes.has("ENGL 001") ? "intensive" : "english_1";
   const math = codes.has("MATH 100") ? "precalculus" : "calculus_1";
-  return data.templates.find((t) => t.bylaw_id === student.bylaw_id && t.track === track && t.english_path === english && t.math_path === math)?.id ?? null;
+  return data.templates.find((t) => t.bylaw_id === student.bylaw_id && t.track === chosen && t.english_path === english && t.math_path === math)?.id ?? null;
+}
+
+// Track shares (experiment, option `trackShares`): which track students chose once they could. Reference: the two most
+// recent fall cohorts (20+ students) whose Year 3 Spring is known (first fall + 28 <= knownThrough), counting only students
+// who reached 71 passed credits by then. Both tracks, or none, count as General. Newer cohort 1, older 0.5.
+const TRACK_DECISION_POSITION = 5; // position(3, "spring"): track courses start here; a target at or before it is undecided
+function trackShares(data, knownThrough) {
+  const firstTerm = new Map();
+  for (const [sid, list] of data.byStudent) if (list.length) firstTerm.set(sid, list[0].term_order);
+  const cohorts = data.terms.filter((x) => x.term_type === "fall" && x.order + 28 <= knownThrough)
+    .map((x) => ({ x, ids: data.students.map((s) => s.student_id).filter((sid) => firstTerm.get(sid) === x.order) }))
+    .filter((c) => c.ids.length >= 20).slice(-2);
+  const tally = { big_data: 0, media: 0, general: 0 };
+  for (const [i, c] of cohorts.entries()) {
+    const w = 0.5 ** (cohorts.length - 1 - i);
+    for (const sid of c.ids) {
+      const seen = (data.byStudent.get(sid) ?? []).filter((a) => a.term_order <= knownThrough);
+      if (calculatePassedCredits(seen) < 71) continue;
+      tally[trackOf(seen) ?? "general"] += w;
+    }
+  }
+  const total = tally.big_data + tally.media + tally.general;
+  if (!total) return null;
+  let acc = 0;
+  return { shares: Object.fromEntries(Object.entries(tally).map(([k, v]) => [k, v / total])), cohorts: cohorts.map((c) => c.x.order),
+    list: Object.entries(tally).map(([track, v]) => ({ track, cum: (acc += v / total) })) };
 }
 
 /** Facts the choice model needs, from attempts with known outcomes (in-progress ones already resolved by the caller). */
@@ -217,8 +314,11 @@ function candidatesFor(data, ctx, student, templateId, state, term, studentPos) 
   const named = new Set();
   const boxes = [];
   for (const slot of slots) {
-    const gap = position(Number(slot.study_year), slot.term_type) - studentPos;
-    if (slot.course_id) {
+    const sheetPos = position(Number(slot.study_year), slot.term_type);
+    const gap = (slot.course_id && ctx.timing?.get(slot.course_id) != null ? ctx.timing.get(slot.course_id) : sheetPos) - studentPos;
+    if (slot.course_id && ctx.genEdGroup && data.groupOf.has(slot.course_id)) {
+      boxes.push({ poolId: data.groupOf.get(slot.course_id), gap, position: Number(slot.position) });
+    } else if (slot.course_id) {
       named.add(slot.course_id);
       if (state.passed.has(slot.course_id)) continue;
       const prev = best.get(slot.course_id);
@@ -234,7 +334,7 @@ function candidatesFor(data, ctx, student, templateId, state, term, studentPos) 
   const courses = [];
   for (const [courseId, b] of best) {
     const course = data.courses.get(courseId);
-    if (!course || !offeredIn(data, ctx.offered, courseId, term.term_type, ctx.knownThrough + 1)) continue;
+    if (!course || !offeredIn(data, ctx.offered, courseId, term.term_type, learnedThrough(ctx) + 1)) continue;
     let kind = state.wp.has(courseId) ? "retake_wp" : "retake";
     if (!state.owed.has(courseId)) {
       const concurrent = course.code === "CSCI 495" ? onTime : 0;
@@ -255,7 +355,7 @@ function candidatesFor(data, ctx, student, templateId, state, term, studentPos) 
   // Repeats of a passed course (the highest grade counts, so some students retake to improve it), by best letter group.
   for (const [courseId, points] of state.bestPoints) {
     const course = data.courses.get(courseId);
-    if (!course || !offeredIn(data, ctx.offered, courseId, term.term_type, ctx.knownThrough + 1)) continue;
+    if (!course || !offeredIn(data, ctx.offered, courseId, term.term_type, learnedThrough(ctx) + 1)) continue;
     const grade = points >= 3.7 ? "A" : points >= 2.7 ? "B" : points >= 1.7 ? "C" : "D";
     courses.push({ courseId, kind: "repeat", lag: grade, credits: course.credits, position: 3000 });
   }
@@ -264,8 +364,10 @@ function candidatesFor(data, ctx, student, templateId, state, term, studentPos) 
   const byPool = new Map();
   for (const box of boxes.sort((a, b) => a.position - b.position)) (byPool.get(box.poolId) ?? byPool.set(box.poolId, []).get(box.poolId)).push(box);
   for (const [poolId, list] of byPool) {
-    const members = data.pools.get(poolId) ?? new Set();
-    const filled = [...state.passed].filter((id) => members.has(id) && !named.has(id)).length;
+    const members = membersOf(data, ctx, poolId);
+    // In the group, a failed or withdrawn member is retaken (a retake candidate) and so takes one of the slots too.
+    const retaken = ctx.genEdGroup && data.groupPools.has(poolId) ? [...state.owed].filter((id) => members.has(id)).length : 0;
+    const filled = retaken + [...state.passed].filter((id) => members.has(id) && !named.has(id)).length;
     for (const box of list.slice(filled)) open.push({ poolId, lag: lagBucket(box.gap), position: box.position, credits: 3 });
   }
   return { courses, boxes: open, named };
@@ -282,9 +384,9 @@ function cacheOf(data) {
 }
 
 /** One student's move from `prev` to `next`: null when not enrolled in prev or nothing left to pass. */
-function transitionFacts(data, student, prev, next) {
+function transitionFacts(data, student, prev, next, eventualThrough = null) {
   const cache = cacheOf(data).facts;
-  const key = `${student.student_id}|${prev.order}|${next.order}`;
+  const key = `${student.student_id}|${prev.order}|${next.order}|${eventualThrough ?? ""}`;
   if (cache.has(key)) return cache.get(key);
   const all = data.byStudent.get(student.student_id) ?? [];
   let fact = null;
@@ -293,7 +395,11 @@ function transitionFacts(data, student, prev, next) {
     const state = stateOf(before);
     if (Number(student.graduation_credits) - state.passedCredits > 0) {
       const registered = new Set(all.filter((a) => a.term_order === next.order).map((a) => a.course_id));
-      const templateId = registered.size ? templateFor(data, student, before) : null;
+      // With track shares, a past transition uses the track the student had chosen by the last known term (data before
+      // the cutoff only), so the learned rates read "a Big Data student at this position", not "an undecided one".
+      // Only the track is taken from later data; the English and math paths stay what was known at the time.
+      const templateId = registered.size ? templateFor(data, student, before, eventualThrough == null ? null
+        : trackOf(all.filter((a) => a.term_order <= eventualThrough)) ?? "general") : null;
       const studentPos = templateId ? position(planningPosition(before, next).study_year, next.term_type) : null;
       // Credits registered against the cap the bylaw gave the student (not for students whose remaining credits all fit:
       // the graduating allowance has no cap). Training only: it shows how often students register above the cap.
@@ -312,7 +418,7 @@ function transitionFacts(data, student, prev, next) {
 // Candidates also depend on what counts as offered (history before knownThrough + 1); training never uses a list.
 function trainingCandidates(data, ctx, student, templateId, state, next, studentPos) {
   const cache = cacheOf(data).candidates;
-  const key = `${student.student_id}|${next.order}|${ctx.knownThrough}`;
+  const key = `${student.student_id}|${next.order}|${learnedThrough(ctx)}|${templateId}|${ctx.genEdGroup ? "g" : ""}|${ctx.timing ? "t" : ""}`;
   if (!cache.has(key)) cache.set(key, candidatesFor(data, ctx, student, templateId, state, next, studentPos));
   return cache.get(key);
 }
@@ -331,12 +437,13 @@ function train(data, ctx, target) {
   const choice = new Tally();
   const box = new Tally();
   const k = PREDICT_SETTINGS.smoothing;
-  const transitions = data.terms.filter((t) => t.term_type === season && t.order >= PREDICT_SETTINGS.firstTrainingOrder && t.order <= ctx.knownThrough);
+  const transitions = data.terms.filter((t) => t.term_type === season && t.order >= trainStart(ctx) && t.order <= learnedThrough(ctx));
   // Main terms of the other season too, only for each course's rate across seasons: the fallback for a course with no
   // history in this season (newly offered in it), instead of the average of all courses.
-  const otherSeason = data.terms.filter((t) => isMain(t) && t.term_type !== season && t.order >= PREDICT_SETTINGS.firstTrainingOrder && t.order <= ctx.knownThrough);
+  const otherSeason = data.terms.filter((t) => isMain(t) && t.term_type !== season && t.order >= trainStart(ctx) && t.order <= learnedThrough(ctx));
   const cross = new Tally();
   const aboveCap = new Map(); // cap -> (credits above it -> weight), students who registered at or above their cap
+  const loads = new Map(); // "cap|standing" and "cap" -> (credits registered -> weight), students with a cap who registered
   const shares = new Map(); // pool -> course -> weighted picks
   const other = new Map();
   let otherStudents = 0;
@@ -348,7 +455,7 @@ function train(data, ctx, target) {
     const yearsBack = (target.order - next.order) / 10;
     const w = (ctx.recencyDecay ?? PREDICT_SETTINGS.recencyDecay) ** Math.max(0, Math.round(yearsBack) - 1);
     for (const student of data.students) {
-      const fact = transitionFacts(data, student, prev, next);
+      const fact = transitionFacts(data, student, prev, next, ctx.trackShares ? ctx.knownThrough : null);
       if (!fact) continue;
       const { state, registered, templateId, studentPos } = fact;
       if (same && fact.cap != null && fact.credits >= fact.cap) {
@@ -364,6 +471,23 @@ function train(data, ctx, target) {
       const cand = trainingCandidates(data, ctx, student, templateId, state, next, studentPos);
       for (const c of cand.courses) cross.add(`${c.courseId}|${c.kind}`, registered.has(c.courseId), w);
       if (!same) continue;
+      if (fact.cap != null) {
+        // Load on what the simulation itself picks from (candidates and open boxes, within the cap): "other courses" and
+        // credits above the cap have their own sources, so they stay out of the load the top-up aims for.
+        let load = 0;
+        for (const c of cand.courses) if (registered.has(c.courseId)) load += c.credits;
+        const boxPools = new Map();
+        for (const b of cand.boxes) boxPools.set(b.poolId, (boxPools.get(b.poolId) ?? 0) + 1);
+        for (const [poolId, n] of boxPools) {
+          const members = membersOf(data, ctx, poolId);
+          load += 3 * Math.min(n, [...registered].filter((id) => members.has(id) && !cand.named.has(id) && !cand.courses.some((c) => c.courseId === id)).length);
+        }
+        load = Math.min(load, fact.cap);
+        for (const key of [`${fact.cap}|${standing(state.passedCredits)}`, `${fact.cap}`]) {
+          const m = loads.get(key) ?? loads.set(key, new Map()).get(key);
+          m.set(load, (m.get(load) ?? 0) + w);
+        }
+      }
       for (const c of cand.courses) {
         const label = registered.has(c.courseId);
         choice.add(`${c.courseId}|${c.kind}|${c.lag}`, label, w);
@@ -375,7 +499,7 @@ function train(data, ctx, target) {
       const candidateIds = new Set(cand.courses.map((c) => c.courseId));
       const used = new Set();
       for (const b of cand.boxes) {
-        const members = data.pools.get(b.poolId) ?? new Set();
+        const members = membersOf(data, ctx, b.poolId);
         const pick = [...registered].find((id) => members.has(id) && !cand.named.has(id) && !candidateIds.has(id) && !used.has(id));
         if (pick) used.add(pick);
         box.add(`${b.poolId}|${b.lag}`, Boolean(pick), w);
@@ -413,7 +537,16 @@ function train(data, ctx, target) {
     let acc = 0;
     allowance.set(cap, [...m].sort((x, y) => x[0] - y[0]).map(([extra, n]) => ({ extra, cum: (acc += n / total) })));
   }
-  return { choiceRate, boxRate, continueRate, shares, otherRates, allowance, transitions: trainedTerms };
+  // Load lists for sampling: the cap-and-standing cell with 20+ weighted students, else the cap alone.
+  const loadList = new Map();
+  for (const [key, m] of loads) {
+    const total = [...m.values()].reduce((x, y) => x + y, 0);
+    if (total < PREDICT_SETTINGS.minAllowanceStudents) continue;
+    let acc = 0;
+    loadList.set(key, [...m].sort((x, y) => x[0] - y[0]).map(([credits, n]) => ({ credits, cum: (acc += n / total) })));
+  }
+  const loadFor = (cap, passedCredits) => loadList.get(`${cap}|${standing(passedCredits)}`) ?? loadList.get(`${cap}`) ?? null;
+  return { choiceRate, boxRate, continueRate, shares, otherRates, allowance, loadFor, transitions: trainedTerms };
 }
 
 /** Pass model for in-progress courses: logit(p) = logit(course pass rate) + beta * (CGPA - course mean CGPA). */
@@ -494,12 +627,13 @@ const sourceOf = (c) => (c.kind === "retake" || c.kind === "retake_wp" ? "retake
  * to `knownThrough` (in-progress courses are those in between). Returns per course: mean, the draws (for percentiles)
  * and the mean seats by source.
  */
-export function predictTerm(data, { target, gradesThrough, knownThrough, draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, includeOutside = true, recencyDecay, applyCap = true, passShift = 0, calibrate = PREDICT_SETTINGS.calibrate, calibrationRounds = PREDICT_SETTINGS.calibrationRounds, ratioFloor = PREDICT_SETTINGS.ratioFloor, smallFloor = PREDICT_SETTINGS.smallFloor, includeAboveCap = true, markedOffered = null, ratios = null, intake = 0, widen = true, offeringList = null }) {
+export function predictTerm(data, { target, gradesThrough, knownThrough, draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, includeOutside = true, recencyDecay, applyCap = true, passShift = 0, calibrate = PREDICT_SETTINGS.calibrate, calibrationRounds = PREDICT_SETTINGS.calibrationRounds, ratioFloor = PREDICT_SETTINGS.ratioFloor, smallFloor = PREDICT_SETTINGS.smallFloor, includeAboveCap = true, markedOffered = null, ratios = null, intake = 0, widen = true, offeringList = null, useTrackShares = false, loadTopUp = PREDICT_SETTINGS.loadTopUp, genEdGroup = PREDICT_SETTINGS.genEdGroup, realTiming = PREDICT_SETTINGS.realTiming, trainFrom = null, trainThrough = null }) {
   const t = { ...target, order: orderOf(target) };
-  const ctx = { knownThrough, offered: new Map(), recencyDecay };
+  const ctx = { knownThrough, offered: new Map(), recencyDecay, trackShares: useTrackShares, genEdGroup, trainFrom, trainThrough, timing: realTiming ? realTimingOf(data, knownThrough) : null };
+  const learnedUpTo = learnedThrough(ctx);
   // Level check on the last known term: predict R from what was known before it, compare with R's registrations by
   // source, and scale this term's rates by the ratio (students take more courses each year than past rates say).
-  const ratio = ratios ?? (calibrate ? calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds: calibrationRounds, ratioFloor }) : null);
+  const ratio = ratios ?? (calibrate ? calibrationRatios(data, { knownThrough: learnedUpTo, recencyDecay, applyCap, rounds: calibrationRounds, ratioFloor, useTrackShares, loadTopUp, genEdGroup, realTiming, trainFrom, trainThrough }) : null);
   const scale = (source, p) => (ratio ? Math.min(0.99, p * (ratio[source] ?? 1)) : p);
   const model = train(data, ctx, t);
   // The coordinator's offering list for the target term, when given, replaces history (after training, which reads
@@ -508,8 +642,9 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
   // Courses marked as offered in this season are added to what history says; their rate comes from the course's other
   // season or from all courses of the same kind, since training saw no registration in this season.
   if (markedOffered?.length) ctx.offered.marked = { type: t.term_type, ids: new Set([...markedOffered].map(String)) };
-  const pass = trainPass(data, gradesThrough);
+  const pass = trainPass(data, trainThrough == null ? gradesThrough : Math.min(gradesThrough, trainThrough));
   const lastMain = [...data.terms].reverse().find((x) => x.order <= knownThrough && (t.term_type === "summer" ? x.term_type === "spring" : isMain(x)));
+  const shares = useTrackShares ? trackShares(data, knownThrough) : null;
   const rand = mulberry32(seed);
   const courseIndex = new Map();
   const idx = (id) => courseIndex.get(id) ?? courseIndex.set(id, courseIndex.size).get(id);
@@ -522,25 +657,31 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
     const templateId = templateFor(data, student, all);
     if (!templateId) continue;
     const studentPos = position(planningPosition(all, t).study_year, t.term_type);
+    // Track shares: a student with no track course who has not reached the track years yet gets, in each draw, the
+    // track that earlier cohorts chose (see trackShares), and that track's sheet.
+    const alts = shares && studentPos <= TRACK_DECISION_POSITION && !trackOf(all)
+      ? shares.list.map((x) => ({ ...x, templateId: templateFor(data, student, all, x.track) })).filter((x) => x.templateId)
+      : null;
     const baseCgpa = calculateCgpa(known);
     const limits = data.limitsByBylaw.get(student.bylaw_id) ?? [];
     const regular = countRegularSemestersBeforeTarget(all, t);
     perStudent.push({
-      student, templateId, studentPos, known, regular, limits,
+      student, templateId, alts, studentPos, known, regular, limits,
       pending: pending.map((a) => ({ ...a, p: sigmoid(logit(clampP(pass.passProb(a.course_id, a.code, baseCgpa))) + passShift), wp: pass.wpShare(a.course_id) })),
       cache: new Map(),
     });
   }
   // One student's options for one pattern of in-progress outcomes (cached: most draws repeat a pattern).
-  const optionsFor = (s, mask) => {
-    if (s.cache.has(mask)) return s.cache.get(mask);
+  const optionsFor = (s, mask, templateId = s.templateId) => {
+    const cacheKey = `${mask}|${templateId}`;
+    if (s.cache.has(cacheKey)) return s.cache.get(cacheKey);
     // mask: bit i set = passed; bit i + 15 set = did not pass with a WP (withdrawn by the ruling).
     const resolved = [...s.known, ...s.pending.map((a, i) => (mask & (1 << i) ? { ...a, attempt_state: "passed" }
       : mask & (1 << (i + 15)) ? { ...a, attempt_state: "withdrawn", letter: "WP" } : { ...a, attempt_state: "failed", letter: "F" }))];
     const state = stateOf(resolved);
     const out = { graduated: Number(s.student.graduation_credits) - state.passedCredits <= 0 };
     if (!out.graduated) {
-      const cand = candidatesFor(data, ctx, s.student, s.templateId, state, t, s.studentPos);
+      const cand = candidatesFor(data, ctx, s.student, templateId, state, t, s.studentPos);
       out.continueP = model.continueRate(state);
       out.items = [
         ...cand.courses.filter((c) => includeOutside || (c.kind !== "out" && c.kind !== "out_wp")).map((c) => ({ ...c, p: scale(sourceOf(c), model.choiceRate(c)), course: idx(c.courseId), source: sourceOf(c) })),
@@ -548,18 +689,20 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
       ].sort((a, b) => a.position - b.position);
       out.remaining = Number(s.student.graduation_credits) - state.passedCredits;
       out.cgpa = state.cgpa;
+      out.passedCredits = state.passedCredits;
+      out.passed = state.passed;
     }
-    s.cache.set(mask, out);
+    s.cache.set(cacheKey, out);
     return out;
   };
   // Pool course shares (same season, newer picks weigh more), as cumulative lists for sampling.
   const poolPick = new Map();
   for (const [poolId, m] of model.shares) {
-    const list = [...m].filter(([id]) => offeredIn(data, ctx.offered, id, t.term_type, knownThrough + 1));
+    const list = [...m].filter(([id]) => offeredIn(data, ctx.offered, id, t.term_type, learnedUpTo + 1));
     const total = list.reduce((a, [, w]) => a + w, 0);
     if (!total) continue;
     let acc = 0;
-    poolPick.set(poolId, list.map(([id, w]) => { acc += w / total; return { course: idx(id), cum: acc }; }));
+    poolPick.set(poolId, list.map(([id, w]) => { acc += w / total; return { course: idx(id), id, cum: acc }; }));
   }
   // seats[course][draw]: one column per course, created when the course first appears in any draw.
   const seats = new Map();
@@ -570,7 +713,7 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
     sources.set(key, (sources.get(key) ?? 0) + 1);
   };
   // Other courses: offered ones only; their count per draw is a binomial over the students who continue.
-  const others = [...model.otherRates].filter(([id]) => offeredIn(data, ctx.offered, id, t.term_type, knownThrough + 1)).map(([id, r]) => ({ course: idx(id), r: scale("other_courses", r) }));
+  const others = [...model.otherRates].filter(([id]) => offeredIn(data, ctx.offered, id, t.term_type, learnedUpTo + 1)).map(([id, r]) => ({ course: idx(id), r: scale("other_courses", r) }));
   const normal = () => { const u = Math.max(rand(), 1e-12); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand()); };
   for (let d = 0; d < draws; d++) {
     let continuing = 0;
@@ -580,11 +723,31 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
         if (rand() < s.pending[i].p) mask |= 1 << i;
         else if (rand() < s.pending[i].wp) mask |= 1 << (i + 15);
       }
-      const o = optionsFor(s, mask);
+      let tid = s.templateId;
+      if (s.alts?.length) { const r = rand(); tid = (s.alts.find((x) => r <= x.cum) ?? s.alts[s.alts.length - 1]).templateId; }
+      const o = optionsFor(s, mask, tid);
       if (o.graduated || rand() >= o.continueP) continue;
       continuing += 1;
-      const chosen = o.items.filter((it) => rand() < it.p);
-      const chosenCredits = chosen.reduce((a, it) => a + it.credits, 0);
+      let chosen = o.items.filter((it) => rand() < it.p);
+      let chosenCredits = chosen.reduce((a, it) => a + it.credits, 0);
+      if (loadTopUp && applyCap && o.remaining > chosenCredits) {
+        const base = matchCreditLimit({ limits: s.limits, bylawCode: s.student.bylaw_code, termType: t.term_type, cgpa: o.cgpa,
+          regularSemesters: s.regular, firstSemester: false, graduating: false }).maximum;
+        const list = base != null ? model.loadFor(base, o.passedCredits) : null;
+        if (list) {
+          const r = rand();
+          const target = Math.min(base, (list.find((x) => r <= x.cum) ?? list[list.length - 1]).credits);
+          if (chosenCredits < target) {
+            const picked = new Set(chosen);
+            for (const it of [...o.items].filter((x) => !picked.has(x) && x.kind !== "repeat").sort((a, b) => b.p - a.p)) {
+              if (chosenCredits + it.credits > target) continue;
+              chosen.push(it);
+              chosenCredits += it.credits;
+            }
+            chosen = chosen.sort((a, b) => a.position - b.position);
+          }
+        }
+      }
       // Graduating allowance: a student whose remaining credits fit in this term takes them all (no cap).
       const cap = !applyCap || o.remaining <= chosenCredits ? null : matchCreditLimit({ limits: s.limits, bylawCode: s.student.bylaw_code,
         termType: t.term_type, cgpa: o.cgpa, regularSemesters: s.regular, firstSemester: false, graduating: false }).maximum;
@@ -596,6 +759,7 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
         if (list) { const r = rand(); room = cap + (list.find((x) => r <= x.cum) ?? list[list.length - 1]).extra; }
       }
       let load = 0;
+      const taken = genEdGroup ? new Set() : null;
       for (const it of chosen) {
         if (room != null && load + it.credits > room) continue;
         const aboveBase = cap != null && load + it.credits > cap;
@@ -603,8 +767,19 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
         if (it.source === "elective_box") {
           const list = poolPick.get(it.poolId);
           if (!list) continue;
-          const r = rand();
-          course = (list.find((x) => r <= x.cum) ?? list[list.length - 1]).course;
+          if (genEdGroup) {
+            // Never a course the student passed or already takes this term: draw among the rest by their shares.
+            const open = list.filter((x) => !o.passed.has(x.id) && !taken.has(x.course) && !chosen.some((c) => c.course === x.course))
+              .map((x) => ({ ...x, w: x.cum - (list[list.indexOf(x) - 1]?.cum ?? 0) }));
+            const total = open.reduce((a, x) => a + x.w, 0);
+            if (!total) continue;
+            let r = rand() * total;
+            course = (open.find((x) => (r -= x.w) <= 0) ?? open[open.length - 1]).course;
+            taken.add(course);
+          } else {
+            const r = rand();
+            course = (list.find((x) => r <= x.cum) ?? list[list.length - 1]).course;
+          }
         }
         load += it.credits;
         add(course, d, aboveBase ? "above_cap_exceptions" : it.source);
@@ -626,7 +801,7 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
   // New starters in the target term (an input, e.g. from admissions): count x what the last starters of this season
   // registered in their first term, per starter. Added to every draw as a fixed amount (source "new_intake").
   if (intake > 0) {
-    for (const [id, rate] of starterRates(data, t, knownThrough)) {
+    for (const [id, rate] of starterRates(data, t, learnedUpTo)) {
       const extra = intake * rate;
       const entry = result.get(id) ?? { mean: 0, values: new Float64Array(draws), bySource: Object.fromEntries(SOURCES.map((x) => [x, 0])) };
       entry.values = entry.values.map((v) => v + extra);
@@ -637,7 +812,7 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
   }
   // Range, part 2 (v5 section 9): the draws only carry the in-progress and choice randomness. Each course's draws are
   // widened by the per-course errors of this same method on the last two known terms (backcast), by size group.
-  const residuals = widen ? backcastResiduals(data, { knownThrough, recencyDecay, applyCap, calibrationRounds, ratioFloor }) : null;
+  const residuals = widen ? backcastResiduals(data, { knownThrough: learnedUpTo, recencyDecay, applyCap, calibrationRounds, ratioFloor, useTrackShares, loadTopUp, genEdGroup, realTiming, trainFrom, trainThrough }) : null;
   if (residuals) {
     for (const entry of result.values()) {
       const list = residuals[sizeGroup(entry.mean)];
@@ -650,7 +825,7 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
     const poisson = (lambda) => { const limit = Math.exp(-lambda); let n = 0; for (let p = rand(); p > limit; p *= rand()) n += 1; return n; };
     for (const entry of result.values()) if (sizeGroup(entry.mean) === "small") entry.widened = (entry.widened ?? entry.values).map((v) => v + poisson(smallFloor));
   }
-  return { courses: result, students: perStudent.length, beta: pass.beta, trainingTerms: model.transitions, courseIds: ids };
+  return { courses: result, students: perStudent.length, beta: pass.beta, trainingTerms: model.transitions, courseIds: ids, trackShares: shares, undecided: perStudent.filter((x) => x.alts).length };
 }
 
 /**
@@ -658,12 +833,12 @@ export function predictTerm(data, { target, gradesThrough, knownThrough, draws =
  * it (grades of the term before R hidden, as now), and R's registrations are classified by source with the real
  * outcomes. Each ratio is shrunk toward 1 (20 pseudo-seats) and kept within 0.5-2.
  */
-function calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds = 1, ratioFloor = PREDICT_SETTINGS.ratioFloor }) {
+function calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds = 1, ratioFloor = PREDICT_SETTINGS.ratioFloor, useTrackShares = false, loadTopUp = PREDICT_SETTINGS.loadTopUp, genEdGroup = PREDICT_SETTINGS.genEdGroup, realTiming = PREDICT_SETTINGS.realTiming, trainFrom = null, trainThrough = null }) {
   const R = [...data.terms].reverse().find((x) => x.order <= knownThrough && isMain(x));
   const P = R && previousMain(data, R.order);
   const G = P && [...data.terms].reverse().find((x) => x.order < P.order);
   if (!G) return null;
-  const ctx = { knownThrough: P.order, offered: new Map() };
+  const ctx = { knownThrough: P.order, offered: new Map(), genEdGroup, trainFrom, trainThrough, timing: realTiming ? realTimingOf(data, P.order) : null };
   const actual = {};
   const inP = new Set();
   for (const student of data.students) {
@@ -671,12 +846,14 @@ function calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds 
     if (!all.some((a) => a.term_order === P.order)) continue;
     inP.add(student.student_id);
     const before = all.filter((a) => a.term_order <= P.order);
-    const templateId = templateFor(data, student, before);
+    // With track shares, R's seats are classified on the sheet of the track the student had chosen by R (the same rule
+    // training uses), not on General for every undecided student, or on-plan and box ratios pull against each other.
+    const templateId = templateFor(data, student, before, useTrackShares ? trackOf(all.filter((a) => a.term_order <= R.order)) ?? "general" : null);
     if (!templateId) continue;
     const state = stateOf(before);
     const cand = candidatesFor(data, ctx, student, templateId, state, R, position(planningPosition(before, R).study_year, R.term_type));
     const byId = new Map(cand.courses.map((c) => [c.courseId, c]));
-    const boxMembers = new Set(cand.boxes.flatMap((b) => [...(data.pools.get(b.poolId) ?? [])]));
+    const boxMembers = new Set(cand.boxes.flatMap((b) => [...membersOf(data, ctx, b.poolId)]));
     for (const a of all) {
       if (a.term_order !== R.order) continue;
       const c = byId.get(a.course_id);
@@ -691,7 +868,7 @@ function calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds 
   const cap = rounds > 1 ? 4 : 2;
   let out = null;
   for (let round = 0; round < rounds; round++) {
-    const p = predictTerm(data, { target: R, gradesThrough: G.order, knownThrough: P.order, draws: 100, recencyDecay, applyCap, calibrate: false, ratios: out, widen: false });
+    const p = predictTerm(data, { target: R, gradesThrough: G.order, knownThrough: P.order, draws: 100, recencyDecay, applyCap, calibrate: false, ratios: out, widen: false, useTrackShares, loadTopUp, genEdGroup, realTiming, trainFrom, trainThrough });
     const predicted = {};
     for (const c of p.courses.values()) for (const [k, v] of Object.entries(c.bySource)) predicted[k] = (predicted[k] ?? 0) + v;
     const next = {};
@@ -706,7 +883,7 @@ function calibrationRatios(data, { knownThrough, recencyDecay, applyCap, rounds 
  * (level check included, its starters as the intake input), against what was registered. Returns actual / predicted
  * per course, by size group; a course's draws are later multiplied by one of these at random.
  */
-function backcastResiduals(data, { knownThrough, recencyDecay, applyCap, calibrationRounds, ratioFloor }) {
+function backcastResiduals(data, { knownThrough, recencyDecay, applyCap, calibrationRounds, ratioFloor, useTrackShares = false, loadTopUp = PREDICT_SETTINGS.loadTopUp, genEdGroup = PREDICT_SETTINGS.genEdGroup, realTiming = PREDICT_SETTINGS.realTiming, trainFrom = null, trainThrough = null }) {
   const out = { small: [], medium: [], large: [] };
   const mains = data.terms.filter((x) => x.order <= knownThrough && isMain(x)).slice(-2);
   for (const M of mains) {
@@ -714,7 +891,7 @@ function backcastResiduals(data, { knownThrough, recencyDecay, applyCap, calibra
     const G = P && [...data.terms].reverse().find((x) => x.order < P.order);
     if (!G) continue;
     const starters = new Set([...data.byStudent].filter(([, l]) => l.length && l[0].term_order === M.order).map(([sid]) => sid));
-    const r = predictTerm(data, { target: M, gradesThrough: G.order, knownThrough: P.order, draws: 100, recencyDecay, applyCap, calibrationRounds, ratioFloor, widen: false, intake: starters.size });
+    const r = predictTerm(data, { target: M, gradesThrough: G.order, knownThrough: P.order, draws: 100, recencyDecay, applyCap, calibrationRounds, ratioFloor, widen: false, intake: starters.size, useTrackShares, loadTopUp, genEdGroup, realTiming, trainFrom, trainThrough });
     const seats = new Map();
     for (const [sid, list] of data.byStudent) {
       const counted = starters.has(sid) || list.some((a) => a.term_order === P.order);
@@ -739,7 +916,7 @@ export function quantile(values, q) {
 }
 
 // For scripts that diagnose the model (backtest only).
-export const internals = { candidatesFor, stateOf, templateFor, train, position, offeredIn };
+export const internals = { candidatesFor, stateOf, templateFor, train, position, offeredIn, realTimingOf };
 
 /**
  * The same data without any registration in `fromOrder` or later (grades and registrations both). Used to prove that a
@@ -764,8 +941,8 @@ const nextMainAfter = (term) => (term.term_type === "fall" ? orderOf({ academic_
  * Per course: mean (the headcount), p80 (sizes the sections) and low/high (10th/90th percentile), all three on the draws
  * widened by the method's errors on the last two known terms (as in scripts/forecast-v5-backtest.js), and mean seats by source.
  */
-export async function predictForRun(db, { target, cutoffOrder, intake = 0, includeOutside = true, includeAboveCap = true, markedOffered = [], draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, minTrainingTerms = PREDICT_SETTINGS.minTrainingTerms }) {
-  const data = await loadPredictData(db);
+export async function predictForRun(db, { target, cutoffOrder, intake = 0, includeOutside = true, includeAboveCap = true, markedOffered = [], draws = PREDICT_SETTINGS.draws, seed = PREDICT_SETTINGS.seed, minTrainingTerms = PREDICT_SETTINGS.minTrainingTerms, useTrackShares = false, loadTopUp = PREDICT_SETTINGS.loadTopUp, genEdGroup = PREDICT_SETTINGS.genEdGroup, realTiming = PREDICT_SETTINGS.realTiming, trainFrom = null, trainThrough = null, data: preloaded = null }) {
+  const data = preloaded ?? await loadPredictData(db);
   const targetOrder = orderOf(target);
   let knownThrough = -1;
   for (const list of data.byStudent.values()) for (const a of list) if (a.term_order < targetOrder && a.term_order > knownThrough) knownThrough = a.term_order;
@@ -782,7 +959,7 @@ export async function predictForRun(db, { target, cutoffOrder, intake = 0, inclu
   for (const list of data.byStudent.values()) for (const a of list) if (a.attempt_state === "active" && a.term_order < firstBlank) firstBlank = a.term_order;
   const gradesThrough = Math.min(cutoffOrder, firstBlank - 1);
   const gradesTerm = [...data.terms].reverse().find((x) => x.order <= gradesThrough);
-  const p = predictTerm(data, { target, gradesThrough, knownThrough, draws, seed, intake, includeOutside, includeAboveCap, markedOffered });
+  const p = predictTerm(data, { target, gradesThrough, knownThrough, draws, seed, intake, includeOutside, includeAboveCap, markedOffered, useTrackShares, loadTopUp, genEdGroup, realTiming, trainFrom, trainThrough });
   // Too little history to learn from (a fresh database, the test fixtures): the rules decide instead.
   if (!p.students || p.trainingTerms < minTrainingTerms) return null;
   const courses = new Map();
@@ -791,11 +968,14 @@ export async function predictForRun(db, { target, cutoffOrder, intake = 0, inclu
     // The widened draws are not centred on the mean, so keep the range and P80 from falling below it.
     courses.set(String(id), {
       mean: c.mean,
+      p70: Math.max(c.mean, quantile(spread, 0.7)),
       p80: Math.max(c.mean, quantile(spread, 0.8)),
       low: Math.min(c.mean, quantile(spread, 0.1)),
       high: Math.max(c.mean, quantile(spread, 0.9)),
       bySource: c.bySource,
     });
+    // Any level of the widened distribution, for sizing studies (backtest --dump); not enumerable, so never stored or compared.
+    Object.defineProperty(courses.get(String(id)), "at", { value: (q) => Math.max(q >= 0.5 ? c.mean : 0, quantile(spread, q)) });
   }
-  return { courses, students: p.students, knownThrough, lastMainOrder: lastMain.order, draws, seed, includeOutside, includeAboveCap, markedOffered, gradesThrough, gradesTerm, cutoffMoved: gradesThrough < cutoffOrder };
+  return { courses, trackShares: p.trackShares, undecided: p.undecided, students: p.students, knownThrough, lastMainOrder: lastMain.order, draws, seed, includeOutside, includeAboveCap, markedOffered, gradesThrough, gradesTerm, cutoffMoved: gradesThrough < cutoffOrder };
 }
