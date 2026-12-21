@@ -187,7 +187,7 @@ test("prediction (v5): same seed same numbers, low <= mean <= P80 <= high, sourc
   assert.ok(one && one.students > 0, "the fixtures have students enrolled in Spring 2026");
   assert.deepEqual([...two.courses], [...one.courses]);
   for (const [id, c] of one.courses) {
-    assert.ok(c.low <= c.mean + 1e-9 && c.mean <= c.p80 + 1e-9 && c.p80 <= c.high + 1e-9, id);
+    assert.ok(c.low <= c.mean + 1e-9 && c.mean <= c.p70 + 1e-9 && c.p70 <= c.p80 + 1e-9 && c.p80 <= c.high + 1e-9, id);
     const sources = Object.values(c.bySource).reduce((sum, v) => sum + v, 0);
     assert.ok(Math.abs(sources - c.mean) < 1e-6, id);
   }
@@ -295,6 +295,29 @@ test("coordinator marks courses as offered: the season rule honours them, the ro
   otherRunIds.push(withEstimate.json.forecast_run_id);
 });
 
+test("section sizing level: P70 by default, mean or P80 by choice, anything else refused", async () => {
+  const bad = await run({ targetTermId: target, informationCutoffTermId: cutoff, sizingLevel: "p90" });
+  assert.equal(bad.status, 400);
+  const { forecastSizing } = await import("../src/services/forecastRulesEngine.utils.js");
+  const sizes = { lecture_class_size: 60, tutorial_class_size: 30, lab_class_size: null };
+  // A new prediction row: sized on its stored level; every level's sections are given.
+  const row = { predicted_headcount: "100.00", headcount_p70: "118.00", headcount_p80: "125.00", sizing_level: "p70", ...sizes };
+  const sized = forecastSizing(row);
+  assert.equal(sized.sizing_level, "p70");
+  assert.equal(sized.sized_on, 118);
+  assert.deepEqual(sized.sections_by_level.mean, { headcount: 100, lecture: 2, tutorial: 4, lab: null });
+  assert.deepEqual(sized.sections_by_level.p70, { headcount: 118, lecture: 2, tutorial: 4, lab: null });
+  assert.deepEqual(sized.sections_by_level.p80, { headcount: 125, lecture: 3, tutorial: 5, lab: null });
+  // A prediction row stored before 2026-12-21: sized on P80, no P70.
+  const old = forecastSizing({ predicted_headcount: "100.00", headcount_p70: null, headcount_p80: "125.00", sizing_level: null, ...sizes });
+  assert.equal(old.sizing_level, "p80");
+  assert.equal(old.sized_on, 125);
+  assert.equal(old.sections_by_level.p70, null);
+  // A rules row (no prediction): sized on the headcount, no levels.
+  assert.deepEqual(forecastSizing({ predicted_headcount: "100.00", headcount_p70: null, headcount_p80: null, sizing_level: null, ...sizes }),
+    { sizing_level: null, sized_on: null, sections_by_level: null });
+});
+
 test("a target further ahead than the next term keeps the rules and learned mix (no prediction columns)", async () => {
   const later = await termId(2027, "fall");
   const res = await run({ targetTermId: later, informationCutoffTermId: cutoff });
@@ -374,6 +397,7 @@ test("run list, course rows and course detail have the coordinator shapes", asyn
   assert.ok(Number(top.headcount_low) <= Number(top.predicted_headcount));
   assert.ok(Number(top.headcount_high) >= Number(top.predicted_headcount));
   assert.ok("headcount_p80" in top && "demand_by_source" in top);
+  for (const key of ["headcount_p70", "sizing_level", "sized_on", "sections_by_level"]) assert.ok(key in top, key);
   const incomplete = await call(
     "GET",
     `/api/forecast-runs/${runId}/courses?is_incomplete=true`,
@@ -542,6 +566,17 @@ test("expected intake: adds the stated starters to their sheet courses, is store
   if (!accuracy.json.available) assert.equal(accuracy.json.weighted_error, null);
   const missing = await call("GET", "/api/forecast-runs/00000000-0000-0000-0000-000000000000/accuracy", { cookie });
   assert.equal(missing.status, 404);
+  // Zero-forecast warnings: every listed course had at least the threshold of CS registrations in the previous regular
+  // term and is forecast under 0.5 seats by this run.
+  const warnings = await call("GET", `/api/forecast-runs/${plain.json.forecast_run_id}/zero-forecast-warnings`, { cookie });
+  assert.equal(warnings.status, 200);
+  assert.ok(Array.isArray(warnings.json.items));
+  for (const item of warnings.json.items) {
+    assert.ok(item.previous_term_registrations >= warnings.json.min_registrations);
+    assert.ok(item.forecast < 0.5);
+  }
+  const noWarnings = await call("GET", "/api/forecast-runs/00000000-0000-0000-0000-000000000000/zero-forecast-warnings", { cookie });
+  assert.equal(noWarnings.status, 404);
   const list = await call("GET", `/api/forecast-runs?termId=${start}`, { cookie });
   const row = list.json.items.find((item) => item.forecast_run_id === withIntake.json.forecast_run_id);
   assert.equal(row.expected_intake.length, 1);
