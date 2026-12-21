@@ -221,6 +221,7 @@ import {
   getForecastRunCourseDetail,
   getForecastRunCourses,
   getForecastRunPools,
+  getForecastRunZeroWarnings,
   getForecastRunAccuracy,
   getForecastRuns,
   getForecastExport,
@@ -595,6 +596,12 @@ apiRouter.get(
   authenticate,
   requireRole("coordinator"),
   getForecastRunAccuracy,
+);
+apiRouter.get(
+  "/forecast-runs/:runId/zero-forecast-warnings",
+  authenticate,
+  requireRole("coordinator"),
+  getForecastRunZeroWarnings,
 );
 apiRouter.get(
   "/forecast-runs/:runId/courses/:courseId",

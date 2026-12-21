@@ -549,3 +549,25 @@ export function forecastRange(predictedHeadcount, lectureClassSize, stored = nul
     lecture_sections_high: size ? Math.ceil(high / size) : null,
   };
 }
+
+/**
+ * Section sizing of a stored course row: the level its sections were sized on (mean, p70 or p80; null on rows without a
+ * prediction, which size on the headcount), the number used, and the sections every level would give per component.
+ * Prediction rows stored before 2026-12-21 have no level and no P70: they were sized on P80, and P70 is null for them.
+ */
+export function forecastSizing(row) {
+  const level = row.sizing_level ?? (row.headcount_p80 != null ? "p80" : null);
+  if (level == null) return { sizing_level: null, sized_on: null, sections_by_level: null };
+  const values = { mean: row.predicted_headcount, p70: row.headcount_p70, p80: row.headcount_p80 };
+  const sections = (value, size) => (value == null || size == null ? null : calculateImpliedSections(Number(value), size));
+  const sectionsByLevel = {};
+  for (const key of ["mean", "p70", "p80"]) {
+    sectionsByLevel[key] = values[key] == null ? null : {
+      headcount: Number(values[key]),
+      lecture: sections(values[key], row.lecture_class_size),
+      tutorial: sections(values[key], row.tutorial_class_size),
+      lab: sections(values[key], row.lab_class_size),
+    };
+  }
+  return { sizing_level: level, sized_on: values[level] == null ? null : Number(values[level]), sections_by_level: sectionsByLevel };
+}
