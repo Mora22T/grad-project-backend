@@ -14,6 +14,7 @@ import {
   calculatePassedCredits,
   computeBehindPlanRates,
   forecastRange,
+  forecastReviewReasons,
   countRegularSemestersBeforeTarget,
   isWithinFirstYear,
   planningPosition,
@@ -426,4 +427,18 @@ test("a course with no components but its own seat number is one group of that s
   const sizes = calculateClassSizes(componentsForSizing([], { lecture: 270 }), { ...FORECAST_CLASS_SIZES, lecture: 270 });
   assert.equal(sizes.lecture, 270);
   assert.equal(calculateImpliedSections(222, sizes.lecture), 1);
+});
+
+test("review reasons: a forecast far from last year's same term is flagged, small or unknown ones are not", () => {
+  assert.deepEqual(forecastReviewReasons(0, 243), ["zero_forecast"]);
+  assert.deepEqual(forecastReviewReasons("0.40", 25), ["zero_forecast"]);
+  assert.deepEqual(forecastReviewReasons(0, 19), []); // too few last year to matter
+  assert.deepEqual(forecastReviewReasons(2, 111), ["far_from_last_year"]);
+  assert.deepEqual(forecastReviewReasons(230, 33), ["far_from_last_year"]);
+  assert.deepEqual(forecastReviewReasons(233, 243), []);
+  assert.deepEqual(forecastReviewReasons(8, 3), []); // over twice, but the gap is under 20 seats
+  assert.deepEqual(forecastReviewReasons(60, 0), ["new_demand"]);
+  assert.deepEqual(forecastReviewReasons(12, 0), []);
+  assert.deepEqual(forecastReviewReasons(100, null), []); // last year's term has no registrations: nothing to compare
+  assert.deepEqual(forecastReviewReasons(0, 0), []);
 });
