@@ -516,6 +516,37 @@ Tried and dropped, because the backtest got worse or did not improve:
 - more rounds of the level check;
 - a stricter "offered in season" rule.
 
+### 15.2 A fixed train/test split (checked, not used)
+
+*Run 2026-12-21 on a copy of the real data, same production path as re-score #3. Options `trainFrom` / `trainThrough` in the engine, `--train-from` / `--train-through` in `npm run forecast:v5-backtest`. Off by default: real runs do not use them.*
+
+**The question.** The data covers 2016 to 2026. Does the method still work if it learns from the older years only and is then tested on years it never saw?
+
+**What we did.**
+- The model learned from **Fall 2016 to Summer 2024 only**, and was then **frozen**. Every learned part stopped there: choice and box rates, continuation, the pass model, the level check, the range widening, the first-term rates of new students, and which seasons a course runs in.
+- It was tested on **every term from Fall 2024 to Fall 2026**, without learning anything new.
+- Only the students' own records (who is enrolled, what they passed) were read up to the term before each test term. They are the input the forecast starts from, not something learned.
+
+**Results** (accuracy score = 100% − seat error, all CS registrations):
+
+| Test term | Frozen at Summer 2024 | Relearns before each term (how the app works) | "Same season last year" |
+|---|---|---|---|
+| Fall 2024 | **76.7%** | 76.4% | 49.3% |
+| Spring 2025 | **74.4%** | 74.9% | 46.8% |
+| Fall 2025 | **59.1%** | 67.4% | 20.8% |
+| Spring 2026 | **56.3%** | 70.3% | 15.9% |
+| Fall 2026 | **42.5%** | 73.6% | 26.0% |
+| **Average** | **61.8%** | **72.5%** | 31.8% |
+
+Lecture sections within ±1: 87% frozen, 94% relearning. Bias: −17% frozen, −12% relearning.
+
+**What it tells us.**
+1. **The method works on years it never saw.** Frozen at 2024, it still beats "same season last year" in every test term (61.8% against 31.8% on average). For the first year after training it is as good as the live system (about 75%).
+2. **A frozen model goes stale in its second year.** In 2025–2026 the large 2023 cohort reached Year 3–4 courses (track electives, Senior Project, internship) that almost nobody had reached before Summer 2024. A model frozen then has barely seen those courses. This is a data effect, not a bug.
+3. **The years before 2022 add almost nothing.** Learning from 2016 instead of Fall 2022 gives the same average (72.5% either way). The file is the *active students* list, so the early years hold only the few long-staying students still enrolled (3–60 CS students a term before Fall 2022, against 141–709 after).
+
+**Why we do not use it.** A real run relearns from all data up to its cutoff every time it is started, so the forecast never runs on a stale model. The relearning column is how the system is actually used, and its numbers are the ones in §15 and §15.1. The fixed split is kept as extra evidence that the method generalises, and as the reason to start a new run each term instead of reusing an old one.
+
 ---
 
 ## 16. Limits, said plainly
