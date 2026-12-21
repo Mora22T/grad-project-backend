@@ -1,0 +1,9 @@
+flowchart TD
+  Q["New forecast run<br/>target term + cutoff"] --> N{"Is the target the term right after<br/>the newest registrations?"}
+  N -- "no (e.g. Fall 2027 today)" --> F["Rules + learned mix<br/>50% Table 8 rules, 50% learned model"]
+  N -- yes --> H{"At least 2 past terms of this season<br/>with 20+ students to learn from?"}
+  H -- no --> F
+  H -- yes --> P["Student-level Monte Carlo simulation<br/>(this document)"]
+  F --> LS["Sheet course with no demand at all:<br/>last season's seats, scaled"]
+  P --> O["Stored per course: mean, P80,<br/>range, sources, sections"]
+  LS --> O

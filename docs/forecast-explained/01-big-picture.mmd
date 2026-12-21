@@ -1,0 +1,10 @@
+flowchart LR
+  A[("Registrar extract<br/>enrolments + letter grades")] --> B["Student snapshot<br/>passed, owed, credits, CGPA,<br/>study-plan sheet, position"]
+  R[("Rules<br/>study-plan sheets, prerequisites,<br/>credit limits, elective pools")] --> B
+  A --> L["Learn from past terms<br/>same season, newer years count more"]
+  B --> S["Simulate next term<br/>1,000 times, every student"]
+  L --> S
+  S --> D["Per course: 1,000 seat counts"]
+  D --> M["Mean = expected headcount<br/>10th-90th percentile = likely range<br/>80th percentile = P80"]
+  M --> X["Sections = ceil(P80 / class size)"]
+  X --> C{{"Coordinator decides<br/>what to open"}}
