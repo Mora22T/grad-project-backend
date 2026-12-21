@@ -1,0 +1,13 @@
+flowchart TD
+  S(["One student, one draw"]) --> IP["Courses in progress now:<br/>draw pass / fail / WP for each"]
+  IP --> G{"Credits passed reach<br/>the degree total?"}
+  G -- yes --> GR(["Graduated: no seats this draw"])
+  G -- no --> CO{"Continues next term?<br/>(chance by CGPA band x standing)"}
+  CO -- no --> OUT(["Leave / break: no seats"])
+  CO -- yes --> CA["List candidates:<br/>sheet courses, retakes, behind / ahead,<br/>outside-prerequisite, open elective boxes"]
+  CA --> PK["Keep each candidate with its learned chance"]
+  PK --> CAP{"Chosen credits above<br/>the credit cap?"}
+  CAP -- no --> SEAT
+  CAP -- yes --> AC["Walk in sheet order, drop what does not fit<br/>(a learned few may go above the cap)"]
+  AC --> SEAT["Each kept course = 1 seat,<br/>tagged with its source"]
+  SEAT --> BX["Elective box: pick the actual course<br/>by past same-season picks"]
