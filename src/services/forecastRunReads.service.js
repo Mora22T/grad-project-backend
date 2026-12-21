@@ -321,6 +321,7 @@ const EXPORT_COLUMNS = [
 
 // GET /api/forecast-runs/export: every course row of the term's runs (or one run), newest run
 // first, all result columns plus the pair-line counts per rule. No student ids (evidence-format.md).
+const SEAT_COLUMNS = ["predicted_headcount", "headcount_low", "headcount_high", "headcount_p70", "headcount_p80"];
 export async function exportForecastCsv({ termId, runId }) {
   const { rows } = await (await db()).query(
     `SELECT f.forecast_run_id AS run_id, f.created_at AS run_created_at,
@@ -356,7 +357,10 @@ export async function exportForecastCsv({ termId, runId }) {
   const lines = [EXPORT_COLUMNS.join(",")];
   for (const raw of rows) {
     const row = { ...raw, ...forecastRange(raw.predicted_headcount, raw.lecture_class_size, { low: raw.stored_low, high: raw.stored_high }), sizing_level: forecastSizing(raw).sizing_level,
-      demand_by_source: raw.demand_by_source == null ? null : Object.entries(raw.demand_by_source).map(([k, v]) => `${k}=${v}`).join(" ") };
+      demand_by_source: raw.demand_by_source == null ? null : Object.entries(raw.demand_by_source).map(([k, v]) => `${k}=${Math.round(Number(v))}`).join(" ") };
+    // Seats are exported as whole numbers (2026-12-21); the stored values keep their decimals and the sections are
+    // already counted from them.
+    for (const c of SEAT_COLUMNS) if (row[c] != null) row[c] = Math.round(Number(row[c]));
     lines.push(EXPORT_COLUMNS.map((c) => csvCell(row[c])).join(","));
   }
   return `${lines.join("\n")}\n`;
