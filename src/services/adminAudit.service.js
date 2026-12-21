@@ -156,7 +156,8 @@ const CSV_COLUMNS = [
 export function csvCell(value) {
   if (value === null || value === undefined) return "";
   let text = value instanceof Date ? value.toISOString() : String(value);
-  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  // A real number cannot be a formula, so a negative one (-3) keeps its sign and stays a number in Excel.
+  if (typeof value !== "number" && /^[=+\-@]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 

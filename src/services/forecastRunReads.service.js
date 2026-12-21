@@ -176,6 +176,46 @@ const decided = (decision) =>
   decision != null &&
   [decision.lecture_open, decision.tutorial_open, decision.lab_open].some((flag) => flag !== null);
 
+// The same term one year earlier (Fall 2026 -> Fall 2025): how many CS students registered for each course, to put next
+// to the forecast. Registrations are the enrollment rows, whatever the grade. Null seats mean the data has no
+// registrations for that term, which is not the same as 0.
+async function previousYearSeats(pool, termId) {
+  const { rows: [prev] } = await pool.query(
+    `SELECT p.id::int AS id, p.academic_year, p.term_type
+       FROM academic_term t
+       JOIN academic_term p ON p.term_type = t.term_type AND p.academic_year = t.academic_year - 1
+      WHERE t.id = $1`,
+    [termId],
+  );
+  if (!prev) return { label: null, seats: null };
+  const { rows } = await pool.query(
+    `SELECT e.course_id::int AS course_id, count(DISTINCT e.student_id)::int AS seats
+       FROM enrollment e
+       JOIN student s ON s.id = e.student_id
+       JOIN program pr ON pr.id = s.program_id AND pr.code = 'CS'
+      WHERE e.academic_term_id = $1
+      GROUP BY e.course_id`,
+    [prev.id],
+  );
+  const label = `${prev.term_type} ${prev.academic_year}`;
+  return { label, seats: rows.length ? new Map(rows.map((r) => [r.course_id, r.seats])) : null };
+}
+
+// The comparison columns of one course row. change = forecast (whole seats) minus last year's registrations.
+function previousYearColumns(previous, courseId, forecast) {
+  if (previous.seats == null) {
+    return { previous_year_term: previous.label, previous_year_registered: null, change_vs_previous_year: null, change_vs_previous_year_pct: null };
+  }
+  const registered = previous.seats.get(courseId) ?? 0;
+  const change = Math.round(Number(forecast)) - registered;
+  return {
+    previous_year_term: previous.label,
+    previous_year_registered: registered,
+    change_vs_previous_year: change,
+    change_vs_previous_year_pct: registered > 0 ? Math.round((100 * change) / registered) : null,
+  };
+}
+
 const COURSE_ROWS = `
   SELECT f.id::int AS offering_forecast_id, f.forecast_run_id,
          f.academic_term_id::int AS academic_term_id,
@@ -212,12 +252,14 @@ export async function listForecastCourses(runId, filters) {
   );
   if (!rows.length) return null;
   const decisions = await decisionsFor(rows[0].academic_term_id);
+  const previous = await previousYearSeats(await db(), rows[0].academic_term_id);
   const text = (filters.q ?? "").toLowerCase();
   const items = rows
     .map((row) => {
       const decision = decisions.get(row.course_id) ?? null;
       return {
         ...row,
+        ...previousYearColumns(previous, row.course_id, row.predicted_headcount),
         predicted_headcount_number: Number(row.predicted_headcount),
         decision_status: decided(decision) ? "decided" : "pending",
         decision,
@@ -311,7 +353,7 @@ export async function getForecastCourseDetail(runId, courseId) {
 const EXPORT_COLUMNS = [
   "run_id", "run_created_at", "target_term_year", "target_term_type", "cutoff_term_year",
   "cutoff_term_type", "course_code", "course_title", "credits", "bylaw_code", "method",
-  "predicted_headcount", "headcount_low", "headcount_high", "headcount_p70", "headcount_p80", "sizing_level", "lecture_class_size", "tutorial_class_size", "lab_class_size",
+  "predicted_headcount", "previous_year_term", "previous_year_registered", "change_vs_previous_year", "change_vs_previous_year_pct", "headcount_low", "headcount_high", "headcount_p70", "headcount_p80", "sizing_level", "lecture_class_size", "tutorial_class_size", "lab_class_size",
   "implied_lecture_sections", "lecture_sections_low", "lecture_sections_high", "implied_tutorial_sections", "implied_lab_sections",
   "unresolved_pair_count", "null_cap_student_count", "first_year_undefined_student_count",
   "cap_flag_unknown_student_count", "is_incomplete", "lines_rule_1", "lines_rule_2",
@@ -327,7 +369,7 @@ export async function exportForecastCsv({ termId, runId }) {
     `SELECT f.forecast_run_id AS run_id, f.created_at AS run_created_at,
             t.academic_year AS target_term_year, t.term_type AS target_term_type,
             ct.academic_year AS cutoff_term_year, ct.term_type AS cutoff_term_type,
-            c.code AS course_code, c.title AS course_title, c.credits, b.code AS bylaw_code,
+            c.id::int AS course_id, c.code AS course_code, c.title AS course_title, c.credits, b.code AS bylaw_code,
             f.method, f.predicted_headcount, f.lecture_class_size, f.tutorial_class_size,
             f.lab_class_size, f.implied_lecture_sections, f.implied_tutorial_sections,
             f.implied_lab_sections, f.unresolved_pair_count, f.null_cap_student_count,
@@ -355,8 +397,9 @@ export async function exportForecastCsv({ termId, runId }) {
     [termId, runId ?? null],
   );
   const lines = [EXPORT_COLUMNS.join(",")];
+  const previous = rows.length ? await previousYearSeats(await db(), termId) : { label: null, seats: null };
   for (const raw of rows) {
-    const row = { ...raw, ...forecastRange(raw.predicted_headcount, raw.lecture_class_size, { low: raw.stored_low, high: raw.stored_high }), sizing_level: forecastSizing(raw).sizing_level,
+    const row = { ...raw, ...previousYearColumns(previous, raw.course_id, raw.predicted_headcount), ...forecastRange(raw.predicted_headcount, raw.lecture_class_size, { low: raw.stored_low, high: raw.stored_high }), sizing_level: forecastSizing(raw).sizing_level,
       demand_by_source: raw.demand_by_source == null ? null : Object.entries(raw.demand_by_source).map(([k, v]) => `${k}=${Math.round(Number(v))}`).join(" ") };
     // Seats are exported as whole numbers (2026-12-21); the stored values keep their decimals and the sections are
     // already counted from them.
